@@ -32,9 +32,7 @@ locals {
   # vc2-2c-4gb: 2 vCPU, 4GB RAM, 80GB SSD, $20/mo
   plan = "vc2-2c-4gb"  # 2 vCPU, 4GB RAM
 
-  # Vultr OS IDs (use data source to get dynamically).
-  # Vultr publishes major-release labels, not point-release labels
-  # (Pigsty baseline: Debian 12.15 / 13.7).
+  # Look up the OS ID using Vultr's label for each Debian major release.
   # Debian 12: os_id = 2136
   # Debian 13: os_id = 2625
   os_map = {

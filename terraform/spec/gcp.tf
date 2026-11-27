@@ -53,8 +53,7 @@ locals {
     arm64 = "t2a-standard-2"   # 2 vCPU, 8 GiB (Tau T2A Arm)
   }
 
-  # Debian image families in project debian-cloud.
-  # Families are rolling per major release (Pigsty baseline: Debian 12.15 / 13.7).
+  # Each debian-cloud image family tracks one major release and architecture.
   image_family_map = {
     amd64 = {
       d12 = "debian-12"

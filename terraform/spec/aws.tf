@@ -47,9 +47,7 @@ locals {
     arm64 = "t4g.medium"    # 2 vCPU, 4 GiB (Graviton2)
   }
 
-  # Debian AMI owner: 136693071363 (Debian official)
-  # Debian AMI names are rolling per major release; select the latest official
-  # image for the major version (Pigsty baseline: Debian 12.15 / 13.7).
+  # Select the latest official Debian AMI for the requested release and architecture.
   ami_name_map = {
     amd64 = {
       d12 = "debian-12-amd64-*"

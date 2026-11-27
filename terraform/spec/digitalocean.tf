@@ -37,8 +37,7 @@ locals {
   # s-2vcpu-4gb: 2 vCPU, 4GB RAM, 80GB SSD, $24/mo
   droplet_size = "s-2vcpu-4gb" # 2 vCPU, 4GB RAM
 
-  # DigitalOcean retired its Debian 12 image. Use the rolling Debian 13 slug
-  # (Pigsty upstream baseline: Debian 13.7).
+  # DigitalOcean retired Debian 12. The Debian 13 slug tracks new builds.
   image_map = {
     d13 = "debian-13-x64"
   }

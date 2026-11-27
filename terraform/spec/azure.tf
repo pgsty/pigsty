@@ -47,9 +47,7 @@ locals {
     arm64 = "Standard_B2ps_v2"   # 2 vCPU, 4 GiB (Arm-based)
   }
 
-  # Debian image references.
-  # Azure Marketplace versions are selected with "latest" for each major release
-  # (Pigsty baseline: Debian 12.15 / 13.7).
+  # Use the latest Debian Marketplace image for each major release and architecture.
   image_map = {
     amd64 = {
       d12 = {
