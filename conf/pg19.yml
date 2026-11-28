@@ -10,11 +10,11 @@
 #==============================================================#
 
 # This is the PostgreSQL 19 beta variant of meta.yml.
-# It enables the PGDG beta repository and installs a minimal PG19 runtime.
+# It installs a minimal PG19 runtime from the PGDG repos in the pgsql module.
 #
 # Usage:
 #   curl https://repo.pigsty.io/get | bash
-#   ./configure -c pg19
+#   ./configure -g -c pg19
 #   ./deploy.yml
 
 all:
@@ -29,14 +29,14 @@ all:
     #----------------------------------------------#
     pg-meta:
       hosts:
-        10.10.10.10: { pg_seq: 1, pg_role: primary }
-        #x.xx.xx.xx: { pg_seq: 2, pg_role: replica }
-        #x.xx.xx.xy: { pg_seq: 3, pg_role: offline }
+        10.10.10.10: { pg_seq: 1, pg_role: primary } # <---- primary instance with read-write capability
+        #x.xx.xx.xx: { pg_seq: 2, pg_role: replica } # <---- read only replica for read-only online traffic
+        #x.xx.xx.xy: { pg_seq: 3, pg_role: offline } # <---- offline instance of ETL & interactive queries
       vars:
         pg_cluster: pg-meta
 
-        # PG19 is beta; extension packages are intentionally not installed here.
-        pg_extensions: []
+        # install, load, create pg extensions: https://pigsty.io/docs/pgsql/ext/
+        pg_extensions: [ postgis, pgvector ]
 
         # define business users/roles : https://pigsty.io/docs/pgsql/config/user
         pg_users:
@@ -45,12 +45,16 @@ all:
 
         # define business databases : https://pigsty.io/docs/pgsql/config/db
         pg_databases:
-          - { name: meta, baseline: cmdb.sql, comment: "pigsty meta database", schemas: [pigsty] }
+          - name: meta
+            baseline: cmdb.sql
+            comment: "pigsty meta database"
+            schemas: [pigsty]
+            # define extensions in database : https://pigsty.io/docs/pgsql/ext/create
+            extensions: [ postgis, vector ]
 
         pg_hba_rules:   # https://pigsty.io/docs/pgsql/config/hba
           - { user: all ,db: all ,addr: intra ,auth: pwd ,title: 'everyone intranet access with password' ,order: 800 }
-
-        pg_crontab:     # make a full backup every day at 1am
+        pg_crontab:     # https://pigsty.io/docs/pgsql/admin/crontab
           - '00 01 * * * /pg/bin/pg-backup full'
 
         # define (OPTIONAL) L2 VIP that bind to primary
@@ -135,7 +139,7 @@ all:
     nodename_overwrite: false             # do not overwrite node hostname on single node mode
     node_tune: oltp                       # node tuning specs: oltp,olap,tiny,crit
     node_etc_hosts: [ '${admin_ip} i.pigsty sss.pigsty' ]
-    node_repo_modules: 'node,infra,pgsql,beta' # PG19 beta packages come from PGDG testing repo
+    node_repo_modules: 'node,infra,pgsql' # PG19 packages come from the PGDG repos in the pgsql module
     #node_repo_modules: local             # use this if you want to build & use local repo
     node_repo_remove: true                # remove existing node repo for node managed by pigsty
     node_firewall_public_port: [22, 80, 443, 5432]
@@ -148,7 +152,7 @@ all:
     pg_packages: [ pgsql-core, pgsql-common ] # minimal PG19 runtime and common utilities
     pg_safeguard: false                 # prevent purging running postgres instance?
     pg_extensions: []                   # do not install extension packages during PG19 beta trial
-    repo_modules: node,infra,pgsql,beta # add PGDG testing repo when building a local repo
+    repo_modules: node,infra,pgsql      # PG19 packages come from the PGDG repos in the pgsql module
     repo_extra_packages: [ pgsql-core ] # only mirror PG19 beta core packages
 
     #----------------------------------------------#

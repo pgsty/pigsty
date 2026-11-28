@@ -22,7 +22,6 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c fork/mongo       # 1-node PostgreSQL Mongo mode (DocumentDB + FerretDB APP)
 ./configure -c fork/pgedge      # pgEdge kernel for distributed PostgreSQL workloads (18)
 ./configure -c supabase         # PostgreSQL configured for Supabase self-hosting (15~18)
-./configure -c pg19             # PostgreSQL 19 beta with PGDG testing repo and minimal runtime packages
 
 # use multi-node HA templates
 ./configure -c ha/dual          # use the 2-node HA template
@@ -70,7 +69,6 @@ These are 1-node config template, which can be used to install pigsty on a singl
 * [fork/agens.yml](fork/agens.yml) : AgensGraph kernel for Graph DB workloads (18)
 * [fork/pgedge.yml](fork/pgedge.yml) : pgEdge kernel for distributed PostgreSQL workloads (15~18)
 * [supabase.yml](supabase.yml) : PostgreSQL configured for Supabase self-hosting (15~18)
-* [pg19.yml](pg19.yml) : PostgreSQL 19 beta with PGDG testing repo and minimal runtime packages
 
 You can add more nodes later, or use [HA config templates](#ha-templates) to plan it at the beginning.
 
@@ -125,6 +123,7 @@ In addition to the main templates, Pigsty provides a set of demo templates for d
 * [demo/redis.yml](demo/redis.yml) : example config for redis clusters
 * [demo/minio.yml](demo/minio.yml) : example config for a 4-node Silo cluster
 * [demo/kafka.yml](demo/kafka.yml) : example config for Kafka KRaft clusters
+* [demo/vault.yml](demo/vault.yml) : example config for a 3-member VAULT (OpenBao) cluster with L2 VIP
 * [demo/saas.yml](demo/saas.yml) : feature-rich 1-node application template with a broad extension cache.
 * [demo/wool.yml](demo/wool.yml) : low-cost Aliyun ECS demo template.
 * [demo/demo.yml](demo/demo.yml) : config file for the pigsty [public demo](https://demo.pigsty.io)

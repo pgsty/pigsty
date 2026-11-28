@@ -1,0 +1,65 @@
+---
+#==============================================================#
+# File      :   vault.yml
+# Desc      :   pigsty: 4 node vault demo (openbao 3-member raft + l2 vip)
+# Ctime     :   2026-11-25
+# Mtime     :   2026-11-25
+# Docs      :   https://pigsty.io/docs/vault
+# License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+#==============================================================#
+
+# One pass installation with:
+# ./deploy.yml
+#==============================================================#
+# 1.  vault-1 @ 10.10.10.11:8200 \
+# 2.  vault-2 @ 10.10.10.12:8200 --- vault.pigsty:8200 -> 10.10.10.8 (l2 vip)
+# 3.  vault-3 @ 10.10.10.13:8200 /
+#==============================================================#
+# every member listens on all addresses: the one holding the vip answers,
+# and a standby forwards requests to the active member.
+# export BAO_ADDR=https://vault.pigsty:8200 BAO_CACERT=/etc/pki/ca.crt
+# root token, recovery keys & unseal key: files/pki/vault/ on the admin node
+
+
+all:
+  children:
+
+    # infra cluster for proxy, monitor, alert, etc...
+    infra: { hosts: { 10.10.10.10: { infra_seq: 1 } } }
+
+    # vault cluster with 3 members, tolerates one member failure
+    vault:
+      hosts:
+        10.10.10.11: { vault_seq: 1 }
+        10.10.10.12: { vault_seq: 2 }
+        10.10.10.13: { vault_seq: 3 }
+      vars:
+        vault_cluster: vault
+
+        # bind a node l2 vip (10.10.10.8) to vault cluster as the service entry
+        node_cluster: vault
+        vip_enabled: true
+        vip_vrid: 129
+        vip_address: 10.10.10.8
+
+    # single-member lab: use this group instead, and point vault.pigsty to 10.10.10.10
+    #vault: { hosts: { 10.10.10.10: { vault_seq: 1 } } }
+
+  vars:
+    version: v4.6.0                   # pigsty version string
+    admin_ip: 10.10.10.10             # admin node ip address
+    region: default                   # upstream mirror region: default|china|europe
+
+    infra_portal:                     # infra services exposed via portal
+      home : { domain: i.pigsty }     # default domain name
+
+    node_etc_hosts: ["10.10.10.8 vault.pigsty"] # domain name to access vault from all nodes (required)
+    #vault_audit_retention: 7         # audit log retention in days, raise it for compliance (e.g. 90)
+
+    #----------------------------------------------#
+    # PASSWORD : https://pigsty.io/docs/setup/security/
+    #----------------------------------------------#
+    grafana_admin_password: pigsty
+    haproxy_admin_password: pigsty
+...
