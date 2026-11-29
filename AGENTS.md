@@ -108,6 +108,7 @@ NEVER execute without user saying "yes, I confirm":
 - redis-rm.yml      # Remove Redis cluster
 - etcd-rm.yml       # Remove etcd cluster
 - minio-rm.yml      # Remove Silo object-storage cluster
+- kafka-rm.yml      # Remove Kafka cluster or member, data included
 
 - DROP DATABASE     # Delete database
 - DROP TABLE        # Delete table
@@ -451,6 +452,20 @@ Redis caching module supporting standalone, master-slave replication, sentinel, 
 
 ---
 
+### KAFKA Module `/docs/kafka/`
+Apache Kafka 4.x event streaming module in native dynamic KRaft mode (no ZooKeeper). Supports combined and split topologies, `plaintext` and production `scram` (TLS/mTLS/SCRAM-SHA-512/ACL) profiles, gated rolling restarts, declarative topics/users/ACLs/quotas, and JMX + protocol exporter observability.
+
+- `start.md` - Quick start guide for single-node dev and 3-node secure HA clusters
+- `config.md` - Topology, security profiles, manifest/secret layout, and network ports
+- `param.md` - Complete KAFKA module parameter reference
+- `playbook.md` - KAFKA playbooks, phase tags, rotation, and teardown flows
+- `admin.md` - Day-2 operations: topics, users, rolling restarts, expansion, dead-node replacement, and rotation
+- `monitor.md` - Grafana dashboards, VictoriaLogs, and alert rules
+- `metric.md` - JMX and protocol exporter metric reference
+- `faq.md` - Common KAFKA issues, design decisions, and KAFKA-20774 operational guidance
+
+---
+
 ### DOCKER Module `/docs/docker/`
 Docker runtime module for deploying containerized applications alongside Pigsty infrastructure.
 
@@ -479,7 +494,7 @@ Software repository documentation covering the package infrastructure that deliv
 ### Other Modules (Experimental)
 Additional experimental and internal modules not recommended for production use without thorough testing.
 
-- `pilot/` - Experimental module integrations (Kafka, MySQL, DuckDB, Kubernetes, Consul, etc.)
+- `pilot/` - Experimental module integrations (MySQL, DuckDB, Kubernetes, Consul, etc.)
 - `pg_exporter/` - Standalone PostgreSQL metrics exporter for external PostgreSQL instances
 - `piglet/` - Lightweight Pigsty variant for minimal deployments
 - `juice/`, `vibe/` - Internal development modules

@@ -2,12 +2,15 @@
 """Single role-owned Kafka lifecycle predicate; JMX is intentionally not used."""
 import argparse
 import json
+import os
 import re
 import socket
 import subprocess
 import sys
+import tempfile
 
 BIN = "/opt/kafka/bin"
+SECRETS = "/etc/kafka/secrets.yml"
 MAX_QUORUM_LAG_TIME_MS = 5000
 
 
@@ -52,8 +55,10 @@ def parse_quorum_replication(out):
     if (leader["leo"] < 0 or leader["last_fetch"] < 0 or
             leader["last_caught_up"] < 0 or not voters):
         return False, voters
+    # an idle leader appends a no-op record every 500ms, so a healthy follower
+    # is routinely a record behind at the sampling instant: caught-up means it
+    # reached the leader's end offset recently, not that its lag is zero now
     caught_up = all(
-        follower["lag"] == 0 and
         follower["last_fetch"] >= 0 and
         follower["last_caught_up"] >= 0 and
         leader["last_fetch"] - follower["last_fetch"] <= MAX_QUORUM_LAG_TIME_MS and
@@ -92,6 +97,13 @@ def listener_reachable(bootstrap_servers):
 
 
 def global_health(ns):
+    """Quorum caught up, every partition led and fully in sync.
+
+    No separate under-min-isr filter: a partition below min.insync.replicas is
+    either under-replicated (caught here) or has fewer replicas than
+    min.insync.replicas by design, which no amount of waiting heals and which
+    the restart preflight reports per topic instead.
+    """
     if not listener_reachable(ns.bootstrap_server):
         return False, set(), {"listener": False}, {"listener": "unreachable"}
     q_ok, voters, q_out = quorum(ns)
@@ -99,8 +111,7 @@ def global_health(ns):
     details = {"quorum": q_out[-2000:]}
     if not q_ok:
         return False, voters, {"quorum": False}, details
-    for flag in ("--unavailable-partitions", "--under-replicated-partitions",
-                 "--under-min-isr-partitions"):
+    for flag in ("--unavailable-partitions", "--under-replicated-partitions"):
         ok, out = topic_filter(ns, flag)
         checks[flag] = ok
         if not ok:
@@ -152,6 +163,65 @@ def partitions(ns):
     return result
 
 
+def restart_risks(parts, node_id):
+    """Split the partitions a restart of node_id drops below min.insync.replicas.
+
+    Blocking: a replicated partition that the restart takes from writable to
+    not, which a lower min.insync.replicas or one more replica would have
+    avoided. Warned only: a single-replica partition (no redundancy by choice,
+    offline until the node is back) or one with fewer replicas than
+    min.insync.replicas (never writable with acks=all anyway).
+    """
+    unsafe, warnings = [], []
+    for part in parts:
+        if node_id not in part["replicas"]:
+            continue
+        remaining = len(part["isr"] - {node_id})
+        if remaining >= part["min_isr"]:
+            continue
+        item = {"topic": part["topic"], "partition": part["partition"],
+                "replicas": len(part["replicas"]), "remaining_isr": remaining,
+                "min_isr": part["min_isr"]}
+        if len(part["replicas"]) > 1 and len(part["replicas"]) >= part["min_isr"]:
+            unsafe.append(item)
+        else:
+            warnings.append(item)
+    return unsafe, warnings
+
+
+def stored_password(text, slot):
+    """The broker slot password kept in secrets.yml (to_nice_yaml may quote it)."""
+    found = re.search(rf"(?m)^broker_{slot}_password:\s*(['\"]?)([^'\"\s]+)\1\s*$", text)
+    return found.group(2) if found else None
+
+
+def slot_login(ns):
+    """0 when broker slot `ns.slot` still authenticates with its stored password
+    (members may run it), 1 when the cluster rejects it (retired or never
+    created), 2 when that cannot be told."""
+    try:
+        with open(SECRETS, encoding="utf-8") as stream:
+            password = stored_password(stream.read(), ns.slot)
+    except OSError:
+        return 2
+    if password is None:
+        return 1
+    fd, path = tempfile.mkstemp(prefix=".pigsty-kafka-", dir=os.path.dirname(SECRETS), text=True)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            stream.write("security.protocol=SASL_SSL\nsasl.mechanism=SCRAM-SHA-512\n"
+                         "sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule "
+                         f'required username="pigsty-broker-{ns.slot}" password="{password}";\n'
+                         "ssl.truststore.type=PEM\nssl.truststore.location=/etc/pki/ca.crt\n")
+        rc, out = run("kafka-broker-api-versions.sh",
+                      ["--bootstrap-server", ns.bootstrap_server, "--command-config", path])
+    finally:
+        os.unlink(path)
+    if rc == 0:
+        return 0
+    return 1 if "SaslAuthenticationException" in out else 2
+
+
 def brokers(ns):
     rc, out = run("kafka-broker-api-versions.sh", client_args(ns))
     if rc:
@@ -198,12 +268,20 @@ def selftest():
         "1762795200400     \t1762795200400        \tFollower\t\n"
         "3     \tCCCCCCCCCCCCCCCCCCCCCC\t0           \t420\t"
         "-1                \t-1                   \tFollower\t\n")
+    quorum_one_behind = quorum_single + (
+        "2     \tBBBBBBBBBBBBBBBBBBBBBB\t420         \t0  \t"
+        "1762795200400     \t1762795200400        \tFollower\t\n"
+        "3     \tCCCCCCCCCCCCCCCCCCCCCC\t419         \t1  \t"
+        "1762795200300     \t1762795199900        \tFollower\t\n")
     quorum_stale_tie = quorum_single + (
         "2     \tBBBBBBBBBBBBBBBBBBBBBB\t420         \t0  \t"
         "1762795200400     \t1762795200400        \tFollower\t\n"
         "3     \tCCCCCCCCCCCCCCCCCCCCCC\t420         \t0  \t"
         "1762795190000     \t1762795190000        \tFollower\t\n")
     topic_min, parts = parse_partitions(describe)
+    risk = lambda replicas, min_isr: {"topic": "t", "partition": 0, "min_isr": min_isr,
+                                      "replicas": set(replicas), "isr": set(replicas)}
+    risks = lambda *parts: tuple(len(found) for found in restart_risks(list(parts), 1))
     cases = [
         ("tab-indented partition lines fail the filter checks",
          topic_lines_present(degraded)),
@@ -221,10 +299,25 @@ def selftest():
          parse_quorum_replication(quorum_three) == (True, {1, 2, 3})),
         ("uncaught-up follower (-1 timestamp) fails quorum check",
          parse_quorum_replication(quorum_uncaught) == (False, {1, 2, 3})),
+        ("follower one no-op record behind an idle leader stays healthy",
+         parse_quorum_replication(quorum_one_behind) == (True, {1, 2, 3})),
         ("stalled follower tied at zero lag fails quorum check",
          parse_quorum_replication(quorum_stale_tie) == (False, {1, 2, 3})),
         ("empty replication output fails quorum check",
          parse_quorum_replication("") == (False, set())),
+        ("restart keeping min isr is neither blocked nor warned",
+         risks(risk({1, 2, 3}, 2), risk({1, 2}, 1), risk({2, 3}, 2)) == (0, 0)),
+        ("restart dropping a replicated partition below min isr blocks",
+         risks(risk({1, 2}, 2), risk({1, 2, 3}, 3)) == (2, 0)),
+        ("restart of a single-replica partition only warns",
+         risks(risk({1}, 1), risk({1}, 2)) == (0, 2)),
+        ("restart of a partition with fewer replicas than min isr only warns",
+         risks(risk({1, 2}, 3)) == (0, 1)),
+        ("stored slot passwords are read plain or quoted",
+         stored_password("broker_a_password: Ab1\nbroker_b_password: '123'\n", "a") == "Ab1" and
+         stored_password("broker_a_password: Ab1\nbroker_b_password: '123'\n", "b") == "123"),
+        ("a slot without a stored password has none",
+         stored_password("broker_active: a\n", "b") is None),
     ]
     failed = [name for name, ok in cases if not ok]
     print(json.dumps({"healthy": not failed, "checks": len(cases),
@@ -236,13 +329,18 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "selftest":
         return selftest()
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("cluster", "pre", "post"))
+    parser.add_argument("mode", choices=("cluster", "pre", "post", "login"))
     parser.add_argument("--bootstrap-server", required=True)
     parser.add_argument("--command-config", default="/etc/kafka/admin.properties")
     parser.add_argument("--node-id", type=int)
     parser.add_argument("--controller", action="store_true")
     parser.add_argument("--broker", action="store_true")
+    parser.add_argument("--slot", choices=("a", "b"))
     ns = parser.parse_args()
+    if ns.mode == "login":
+        if ns.slot is None:
+            parser.error("--slot is required for login")
+        return slot_login(ns)
     healthy, voters, checks, details = global_health(ns)
     report = {"healthy": healthy, "checks": checks, "voters": sorted(voters)}
     if not healthy:
@@ -258,17 +356,20 @@ def main():
             report.update(healthy=False, error=str(exc)[-2000:])
             print(json.dumps(report, sort_keys=True))
             return 1
-        unsafe = []
-        for part in parts:
-            if ns.node_id not in part["replicas"]:
-                continue
-            remaining = len(part["isr"] - {ns.node_id})
-            if ns.mode == "pre" and remaining < part["min_isr"]:
-                unsafe.append({"topic": part["topic"], "partition": part["partition"],
-                               "remaining_isr": remaining, "min_isr": part["min_isr"]})
-            if ns.mode == "post" and ns.node_id not in part["isr"]:
-                unsafe.append({"topic": part["topic"], "partition": part["partition"],
-                               "reason": "target_not_caught_up"})
+        if ns.mode == "pre":
+            unsafe, warnings = restart_risks(parts, ns.node_id)
+            if warnings:
+                report["warnings"] = warnings
+            if unsafe:
+                report["hint"] = (
+                    "these partitions have as many replicas as min.insync.replicas: "
+                    "restarting any replica stops acks=all writes. Lower the topic's "
+                    "min.insync.replicas or raise its replication factor, then rerun")
+        else:
+            unsafe = [{"topic": part["topic"], "partition": part["partition"],
+                       "reason": "target_not_caught_up"}
+                      for part in parts
+                      if ns.node_id in part["replicas"] and ns.node_id not in part["isr"]]
         if ns.controller:
             majority = len(voters) // 2 + 1
             if ns.mode == "pre" and len(voters - {ns.node_id}) < majority:
@@ -290,7 +391,12 @@ def main():
         report["unsafe"] = unsafe
         report["healthy"] = not unsafe
     print(json.dumps(report, sort_keys=True))
-    return 0 if report["healthy"] else 1
+    if report["healthy"]:
+        return 0
+    if (ns.mode == "pre" and report.get("unsafe") and
+            all(item.get("replicas") == item.get("min_isr") for item in report["unsafe"])):
+        return 3
+    return 1
 
 
 if __name__ == "__main__":

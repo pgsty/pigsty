@@ -19,6 +19,11 @@ class Failure(RuntimeError):
     pass
 
 
+def text(value):
+    """Render a declared config value the way Kafka reports it back."""
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
 def invoke(script, common, args, check=True, sensitive=False):
     command = [f"{BIN}/{script}"] + common + args
     proc = subprocess.run(command, text=True, stdout=subprocess.PIPE,
@@ -201,9 +206,8 @@ def converge_topic(common, topic, changed):
                 "--partitions", str(desired_partitions),
                 "--replication-factor", str(desired_rf)]
         for key, value in topic.get("config", {}).items():
-            text = str(value)
-            if text != "" and "=" not in text:
-                args += ["--config", f"{key}={text}"]
+            if text(value) != "" and "=" not in text(value):
+                args += ["--config", f"{key}={text(value)}"]
         invoke("kafka-topics.sh", common, args)
         changed.append(f"topic-create:{name}")
         state, output = topic_description(common, name)
@@ -221,7 +225,7 @@ def converge_topic(common, topic, changed):
         invoke("kafka-topics.sh", common,
                ["--alter", "--topic", name, "--partitions", str(desired_partitions)])
         changed.append(f"topic-partitions:{name}:{current_partitions}->{desired_partitions}")
-    desired_config = {key: str(value) for key, value in topic.get("config", {}).items()}
+    desired_config = {key: text(value) for key, value in topic.get("config", {}).items()}
     if desired_config:
         _, out = invoke("kafka-configs.sh", common,
                         ["--entity-type", "topics", "--entity-name", name,
@@ -248,13 +252,33 @@ def converge_cluster_min_isr(common, value, changed):
         changed.append(f"cluster-min-isr:{actual or 'unset'}->{desired}")
 
 
+def replication_warnings(common, spec):
+    """Report, never repair: the frozen bootstrap RF is not upgraded in place,
+    and a topic with exactly min.insync.replicas replicas blocks every roll."""
+    cluster_min = int(spec["min_insync_replicas"])
+    warnings = [
+        f"topic {topic['name']} has replication factor {topic['replication_factor']} "
+        "equal to its min.insync.replicas: rolling restarts refuse to take any of its "
+        "replicas down; lower its min.insync.replicas or raise its replication factor"
+        for topic in spec.get("topics", [])
+        if 1 < int(topic["replication_factor"]) ==
+        int(topic.get("config", {}).get("min.insync.replicas", cluster_min))]
+    state, _ = topic_description(common, "__consumer_offsets")
+    frozen = spec.get("replication_factor")
+    if state is not None and frozen is not None and state[1] != int(frozen):
+        warnings.append(
+            f"__consumer_offsets replication factor {state[1]} differs from frozen "
+            f"bootstrap RF {frozen}; the role performs no automatic reassignment, "
+            "use an explicit reviewed plan")
+    return warnings
+
+
 def main():
-    if len(sys.argv) != 4:
-        print("usage: kafka_provision.py SPEC BOOTSTRAP COMMAND_CONFIG", file=sys.stderr)
+    if len(sys.argv) != 3:
+        print("usage: kafka_provision.py BOOTSTRAP COMMAND_CONFIG < SPEC.json", file=sys.stderr)
         return 2
-    spec_path, bootstrap, command_config = sys.argv[1:]
-    with open(spec_path, encoding="utf-8") as stream:
-        spec = json.load(stream)
+    bootstrap, command_config = sys.argv[1:]
+    spec = json.load(sys.stdin)
     common = ["--bootstrap-server", bootstrap, "--command-config", command_config]
     cache_path = os.path.join(ETC, ".pigsty-user-digests.json")
     try:
@@ -269,6 +293,7 @@ def main():
             converge_user(common, user, cache, spec.get("cluster_id", ""), changed)
         for topic in spec.get("topics", []):
             converge_topic(common, topic, changed)
+        warnings = replication_warnings(common, spec)
     except (Failure, subprocess.TimeoutExpired, OSError,
             KeyError, TypeError, ValueError) as exc:
         print(json.dumps({"ok": False, "changed": changed, "error": str(exc)}))
@@ -279,7 +304,7 @@ def main():
         stream.write("\n")
     os.chmod(temp_path, 0o600)
     os.replace(temp_path, cache_path)
-    print(json.dumps({"ok": True, "changed": changed}, sort_keys=True))
+    print(json.dumps({"ok": True, "changed": changed, "warnings": warnings}, sort_keys=True))
     return 0
 
 

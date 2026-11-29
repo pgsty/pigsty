@@ -3,13 +3,16 @@
 # pass. It is idempotent: a no-change run on a healthy cluster restarts nothing,
 # and it never wipes an existing cluster (teardown lives in the kafka_remove role
 # and the kafka-rm.yml playbook). All cross-node sequencing (dynamic-quorum
-# bootstrap, one-at-a-time broker admission, strict rolling restart) is owned by
+# bootstrap, one-at-a-time node entry, strict rolling restart) is owned by
 # launch.yml, so kafka.yml stays a thin node_id + kafka wrapper like pgsql.yml.
+#
+# The six phase tags below order one pass: later phases read facts the earlier
+# ones resolve, so only kafka_install and register run standalone. The bracketed
+# names inside each task file are section labels, not tags.
 
 #--------------------------------------------------------------#
 # Kafka Identity                                     [kafka-id]
 #--------------------------------------------------------------#
-# kafka_topology, kafka_endpoint, kafka_assert, kafka_print
 - import_tasks: identity.yml
   tags: [ always, kafka-id ]
 
@@ -23,29 +26,25 @@
 #--------------------------------------------------------------#
 # Render Config, Manifest & Format Storage       [kafka_config]
 #--------------------------------------------------------------#
-# kafka_dir, kafka_meta, kafka_manifest, kafka_security, kafka_fingerprint,
-# kafka_format, kafka_lifecycle
 - import_tasks: config.yml
   tags: kafka_config
 
 #--------------------------------------------------------------#
 # Bootstrap / Converge / Roll Services           [kafka_launch]
 #--------------------------------------------------------------#
-# kafka_commission
 - import_tasks: launch.yml
   tags: kafka_launch
 
 #--------------------------------------------------------------#
 # Provision Users, ACLs, Quotas & Topics      [kafka_provision]
 #--------------------------------------------------------------#
-# kafka_validate, kafka_drift
 - import_tasks: provision.yml
   tags: kafka_provision
 
 #--------------------------------------------------------------#
 # Setup Monitoring & Register Targets           [kafka_monitor]
 #--------------------------------------------------------------#
-# kafka_exporter, kafka_register
+# kafka_register (register, add_metrics)
 - import_tasks: monitor.yml
   tags: [ kafka_monitor, monitor ]
 ...

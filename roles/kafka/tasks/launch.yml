@@ -2,202 +2,172 @@
 # The lifecycle predicate in config.yml classified this run as either a fresh /
 # unhealthy `converge` (bring the whole cluster up in parallel) or a healthy
 # `rolling` operation (touch only changed/new nodes, one at a time). A no-change
-# run on a healthy cluster restarts nothing.
+# run on a healthy cluster restarts nothing. Every once-per-cluster step is
+# anchored on the cluster admin host, so a multi-cluster play stays serial
+# within a cluster and concurrent across clusters.
 
 #--------------------------------------------------------------#
-# Converge Fresh / Unhealthy Cluster              [kafka_launch]
+# Converge Controllers & Read The Live Quorum     [kafka_launch]
 #--------------------------------------------------------------#
-# controllers form the dynamic quorum first, then brokers join; a healthy
-# cluster (lifecycle=rolling) skips this section entirely
-- name: converge fresh or unhealthy kafka cluster
-  when: kafka_lifecycle_internal == 'converge' and not ansible_check_mode
-  block:
-    - name: start controller-capable kafka services
-      when: kafka_has_controller | bool
-      systemd: name=kafka state=started enabled=yes daemon_reload=yes
-    - name: wait for controller listener
-      when: kafka_has_controller | bool
-      wait_for: host={{ inventory_hostname }} port={{ kafka_controller_port }} state=started timeout=120
-    - name: wait for dynamic controller quorum convergence
-      when: inventory_hostname == kafka_initial_admin_host_internal
-      become_user: kafka
-      command: >-
-        /opt/kafka/bin/kafka-metadata-quorum.sh
-        --bootstrap-controller {{ kafka_controller_bootstrap_internal }}
-        --command-config /etc/kafka/controller.properties describe --status
-      register: kafka_controller_converge_internal
-      changed_when: false
-      retries: 30
-      delay: 4
-      until:
-        - kafka_controller_converge_internal.rc == 0
-        - kafka_controller_converge_internal.stdout is regex('(?m)^LeaderId:\s*[0-9]+')
-    # the manifest is a birth certificate: this assert guards the initial
-    # bootstrap only, live quorum membership is authoritative once commissioned
-    - name: verify frozen initial controller directory identities
-      when:
-        - inventory_hostname == kafka_initial_admin_host_internal
-        - not (kafka_manifest_internal.commissioned | default(true) | bool)
-      assert:
-        that: >-
-          item.directory_id in
-          (kafka_controller_converge_internal.stdout | regex_search('(?m)^CurrentVoters:.*') | default(''))
-        fail_msg: >-
-          Controller node.id {{ item.node_id }} directory identity is absent from
-          the live quorum. Wipe the interrupted bootstrap with kafka-rm.yml
-          before retrying.
-      loop: "{{ kafka_manifest_internal.initial_controllers }}"
-    # when a commissioned cluster began stopped or unreachable, config.yml could
-    # not read CurrentVoters yet: resolve pending controller joins here before
-    # waiting on cluster health or recording proven static state
-    - name: resolve pending quorum joins after recovering a stopped cluster
-      when:
-        - kafka_manifest_internal.commissioned | default(false) | bool
-        - hostvars[kafka_admin_host_internal].kafka_quorum_status_internal.rc | default(1) != 0
-      vars:
-        kafka_recovered_quorum: "{{ hostvars[kafka_initial_admin_host_internal].kafka_controller_converge_internal | default({}) }}"
-        kafka_recovered_voters_line: "{{ kafka_recovered_quorum.stdout | default('') | regex_search('(?m)^CurrentVoters:.*') | default('') }}"
-      set_fact:
-        kafka_quorum_join_required_internal: >-
-          {{ kafka_has_controller | bool and
-             kafka_recovered_quorum.rc | default(1) == 0 and
-             (kafka_storage_new_internal | default(false) | bool or
-              (kafka_storage_formatted_internal | bool and
-               kafka_meta_directory_id_internal | length > 0 and
-               kafka_meta_directory_id_internal not in kafka_recovered_voters_line)) }}
-    - name: reject joining over a stale predecessor voter after recovery
-      when:
-        - kafka_manifest_internal.commissioned | default(false) | bool
-        - hostvars[kafka_admin_host_internal].kafka_quorum_status_internal.rc | default(1) != 0
-        - kafka_quorum_join_required_internal | default(false) | bool
-        - kafka_recovered_stale_voter | length > 0
-      vars:
-        kafka_recovered_stale_voter: >-
-          {{ ((hostvars[kafka_initial_admin_host_internal].kafka_controller_converge_internal.stdout | default('')
-              | regex_search('CurrentVoters:\s*(\[.*\])', '\1') | default(['[]'], true) | first | from_json)
-             | selectattr('id', 'equalto', kafka_seq | int)
-             | map(attribute='directoryId') | list | first | default('')) }}
-      fail:
-        msg: >-
-          Controller node.id {{ kafka_seq }} still holds voter entry
-          {{ kafka_recovered_stale_voter }} in the live quorum. Retire the dead
-          predecessor first with ./kafka-rm.yml -l {{ inventory_hostname }}, then rerun.
-    - name: refresh cluster quorum join list after recovery
-      when:
-        - kafka_manifest_internal.commissioned | default(false) | bool
-        - hostvars[kafka_admin_host_internal].kafka_quorum_status_internal.rc | default(1) != 0
-        - inventory_hostname == kafka_admin_host_internal
-      set_fact:
-        kafka_cluster_join_required_internal: >-
-          {%- set required = [] -%}
-          {%- for host in kafka_cluster_members -%}
-          {%-   if hostvars[host].kafka_quorum_join_required_internal | default(false) | bool -%}
-          {%-     set _ = required.append(host) -%}
-          {%-   endif -%}
-          {%- endfor -%}
-          {{ required }}
-    - name: start pure broker services after quorum convergence
-      when: kafka_role == 'broker'
-      systemd: name=kafka state=started enabled=yes daemon_reload=yes
-    - name: wait for broker listener
-      when: kafka_has_broker | bool
-      wait_for: host={{ inventory_hostname }} port={{ kafka_port }} state=started timeout=180
-    - name: require full cluster health after converge
-      when: inventory_hostname == kafka_admin_host_internal
-      become_user: kafka
-      command: >-
-        /usr/local/bin/pigsty-kafka-health cluster
-        --bootstrap-server {{ kafka_broker_bootstrap_internal }}
-        --command-config /etc/kafka/admin.properties
-      register: kafka_converge_health_internal
-      changed_when: false
-      retries: 45
-      delay: 4
-      until: kafka_converge_health_internal.rc == 0
-    # nodes that converge just started (were down) now run the desired static
-    # config, so their pending restart is cleared; nodes that still owe a quorum
-    # join record state in join.yml after promotion, and nodes that were already
-    # up with stale config fall through to the strict rolling section below
-    - name: record static state loaded during converge
-      when:
-        - kafka_service_active_internal.rc != 0
-        - not (kafka_quorum_join_required_internal | default(false) | bool)
-      copy:
-        dest: /etc/kafka/.pigsty-applied-static.sha256
-        content: "{{ kafka_desired_static_fingerprint_internal }}\n"
-        owner: root
-        group: root
-        mode: '0644'
-    - name: clear pending restart already satisfied by converge
-      when:
-        - kafka_service_active_internal.rc != 0
-        - not (kafka_quorum_join_required_internal | default(false) | bool)
-      set_fact: { kafka_restart_required_internal: false }
+# controllers form the dynamic quorum first (a pure broker that cannot
+# register within a minute gives up); a healthy cluster starts nothing here
+# and its quorum answers at once
+- name: start controller-capable kafka services
+  when: kafka_lifecycle_internal == 'converge' and kafka_has_controller | bool
+  systemd: name=kafka state=started enabled=yes daemon_reload=yes
 
-#--------------------------------------------------------------#
-# Join Controllers Into The Dynamic Quorum        [kafka_launch]
-#--------------------------------------------------------------#
-# replacement or newly declared controller-capable nodes were formatted with
-# --no-initial-controllers: each catches up as an observer and is promoted via
-# add-controller one at a time, in both converge and rolling lifecycles
-- name: join controllers one at a time
-  when:
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
-  include_tasks: join.yml
-  loop: "{{ kafka_cluster_join_required_internal }}"
-  loop_control: { loop_var: roll_host, label: "{{ roll_host }}" }
-
-#--------------------------------------------------------------#
-# Admit New Brokers One At A Time                 [kafka_launch]
-#--------------------------------------------------------------#
-# expanding a healthy cluster: each newly formatted pure broker is started and
-# gated on registration + full health before the next one is admitted; the loop
-# is anchored on the cluster admin host so a multi-cluster play runs one serial
-# admission loop per cluster (concurrently across clusters)
-- name: admit newly formatted brokers one at a time
-  when:
-    - kafka_lifecycle_internal == 'rolling' and not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
-  include_tasks: admit.yml
-  loop: "{{ kafka_cluster_admission_required_internal }}"
-  loop_control: { loop_var: roll_host, label: "{{ roll_host }}" }
-
-#--------------------------------------------------------------#
-# Strict Rolling Restart One At A Time            [kafka_launch]
-#--------------------------------------------------------------#
-# every node whose static config changed is restarted one at a time, each gated
-# by a quorum/minISR preflight and a post-restart catch-up; unchanged and freshly
-# converged nodes are skipped, so a no-change run restarts nothing
-- name: rolling restart changed kafka nodes one at a time
-  include_tasks: roll.yml
-  loop: "{{ kafka_cluster_members }}"
-  loop_control: { loop_var: roll_host, label: "{{ roll_host }}" }
-  when:
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
-    - hostvars[roll_host].kafka_restart_required_internal | default(false) | bool
-
-#--------------------------------------------------------------#
-# Commission Manifest & Record State           [kafka_commission]
-#--------------------------------------------------------------#
-# A healthy quorum may still omit an intended controller if the early probe
-# failed. Refuse to commission observers; rerunning can then finish their join.
-- name: require full kafka health after launch
+- name: wait for the dynamic controller quorum
   when:
     - not ansible_check_mode
     - inventory_hostname == kafka_admin_host_internal
   become_user: kafka
   command: >-
-    /usr/local/bin/pigsty-kafka-health cluster
-    --bootstrap-server {{ kafka_broker_bootstrap_internal }}
-    --command-config /etc/kafka/admin.properties
+    /opt/kafka/bin/kafka-metadata-quorum.sh
+    --bootstrap-controller {{ kafka_controller_bootstrap_internal }}
+    --command-config /etc/kafka/controller.properties describe --status
+  register: kafka_quorum_internal
+  changed_when: false
+  retries: 30
+  delay: 4
+  until:
+    - kafka_quorum_internal.rc == 0
+    - kafka_quorum_internal.stdout is regex('(?m)^LeaderId:\s*[0-9]+')
+
+#--------------------------------------------------------------#
+# Plan One-At-A-Time Steps                        [kafka_launch]
+#--------------------------------------------------------------#
+# entering nodes go first, then every running node with stale static config
+# restarts, so a no-change run plans nothing. Once commissioned, a
+# controller-capable node whose directory identity is not a live voter still
+# owes a quorum join: it was formatted fresh with --no-initial-controllers, or
+# an interrupted join left it running as a mere observer. A stopped or new pure
+# broker of a healthy cluster is admitted the same way; a converging cluster
+# starts its pure brokers in bulk below.
+- name: plan kafka node entry and rolling restart steps
+  when:
+    - not ansible_check_mode
+    - inventory_hostname == kafka_admin_host_internal
+  vars:
+    kafka_voters: >-
+      {{ kafka_quorum_internal.stdout | regex_search('CurrentVoters:\s*(\[.*\])', '\1')
+         | default(['[]'], true) | first | from_json }}
+    kafka_steps: >-
+      {%- set steps = [] -%}
+      {%- set voter_dirs = kafka_voters | map(attribute='directoryId') | list -%}
+      {%- for node in kafka_controller_nodes
+            if kafka_manifest_internal.commissioned | default(false) | bool and
+               hostvars[node.host].kafka_meta_internal['directory.id'] | default('') not in voter_dirs -%}
+      {%-   set _ = steps.append({'host': node.host, 'restart': false}) -%}
+      {%- endfor -%}
+      {%- for node in kafka_broker_nodes
+            if node.role == 'broker' and kafka_lifecycle_internal == 'rolling' and
+               hostvars[node.host].kafka_runtime_state_internal.stdout_lines[0] != 'active' -%}
+      {%-   set _ = steps.append({'host': node.host, 'restart': false}) -%}
+      {%- endfor -%}
+      {%- for host in kafka_restart_hosts_internal -%}
+      {%-   set _ = steps.append({'host': host, 'restart': true}) -%}
+      {%- endfor -%}
+      {{ steps }}
+  set_fact:
+    kafka_voters_internal: "{{ kafka_voters }}"
+    kafka_steps_internal: "{{ kafka_steps }}"
+
+# the manifest is a birth certificate: until commissioned, every frozen initial
+# controller must be a live voter. After that, a stale voter entry left by a
+# dead predecessor of an entering node never catches up and would stall every
+# gate below: fail fast and point at the retirement tool
+- name: check the live quorum against the manifest
+  when:
+    - not ansible_check_mode
+    - inventory_hostname == kafka_admin_host_internal
+  vars:
+    kafka_missing: >-
+      {{ [] if kafka_manifest_internal.commissioned | default(true) | bool else
+         kafka_manifest_internal.initial_controllers | map(attribute='directory_id')
+         | reject('in', kafka_voters_internal | map(attribute='directoryId') | list) | list }}
+    kafka_stale: >-
+      {%- set hosts = [] -%}
+      {%- for step in kafka_steps_internal if not step.restart and hostvars[step.host].kafka_has_controller | bool and
+            hostvars[step.host].kafka_seq | int in kafka_voters_internal | map(attribute='id') | map('int') | list -%}
+      {%-   set _ = hosts.append(step.host) -%}
+      {%- endfor -%}
+      {{ hosts }}
+  assert:
+    that:
+      - kafka_missing | length == 0
+      - kafka_stale | length == 0
+    fail_msg: >-
+      {% if kafka_missing | length > 0 %}
+      Initial controller directory identities {{ kafka_missing | join(', ') }} are
+      absent from the live quorum of {{ kafka_cluster }}. Wipe the interrupted
+      bootstrap with kafka-rm.yml before retrying.
+      {% else %}
+      The live quorum of {{ kafka_cluster }} still holds a voter entry for the
+      dead predecessor of {{ kafka_stale | join(', ') }}. Retire it first with
+      ./kafka-rm.yml -l {{ kafka_stale | join(',') }}, then rerun.
+      {% endif %}
+
+#--------------------------------------------------------------#
+# Converge Brokers                                [kafka_launch]
+#--------------------------------------------------------------#
+- name: start pure broker services after quorum convergence
+  when: kafka_lifecycle_internal == 'converge' and kafka_role == 'broker'
+  systemd: name=kafka state=started enabled=yes daemon_reload=yes
+
+- name: wait for kafka listeners
+  when: kafka_lifecycle_internal == 'converge'
+  wait_for: host={{ inventory_hostname }} port={{ kafka_port if kafka_has_broker | bool else kafka_controller_port }} state=started timeout=180
+
+- name: require full cluster health after converge
+  when:
+    - kafka_lifecycle_internal == 'converge'
+    - inventory_hostname == kafka_admin_host_internal
+  become_user: kafka
+  command: /usr/local/bin/pigsty-kafka-health cluster --bootstrap-server {{ kafka_broker_bootstrap_internal }}
+  register: kafka_converge_health_internal
+  changed_when: false
+  retries: 45
+  delay: 4
+  until: kafka_converge_health_internal.rc == 0
+
+#--------------------------------------------------------------#
+# Enter & Restart Nodes One At A Time             [kafka_launch]
+#--------------------------------------------------------------#
+# node.yml performs one gated step for one node
+- name: enter or restart kafka nodes one at a time
+  when:
+    - not ansible_check_mode
+    - inventory_hostname == kafka_admin_host_internal
+  include_tasks: node.yml
+  loop: "{{ kafka_steps_internal | default([]) }}"
+  loop_control:
+    loop_var: roll_step
+    label: "{{ ('restart ' if roll_step.restart else 'enter ') ~ roll_step.host }}"
+
+#--------------------------------------------------------------#
+# Commission Manifest                          [kafka_commission]
+#--------------------------------------------------------------#
+# every declared controller must be a live voter before the manifest is
+# commissioned: an observer left behind is joined by simply rerunning. The
+# brief retry rides out a leader election happening right at this moment
+- name: require full kafka health after launch
+  when:
+    - not ansible_check_mode
+    - inventory_hostname == kafka_admin_host_internal
+  become_user: kafka
+  command: /usr/local/bin/pigsty-kafka-health cluster --bootstrap-server {{ kafka_broker_bootstrap_internal }}
   register: kafka_launch_health_internal
   changed_when: false
-  failed_when: >-
-    kafka_launch_health_internal.rc != 0 or
-    (kafka_controller_nodes | map(attribute='seq') | map('int') | list |
-     difference((kafka_launch_health_internal.stdout | default('{}', true) | from_json).voters | default([])) | length > 0)
+  vars:
+    kafka_launch_ok: >-
+      {{ kafka_launch_health_internal.rc == 0 and
+         (kafka_controller_nodes | map(attribute='seq') | list
+          | difference((kafka_launch_health_internal.stdout | default('{}', true) | from_json).voters | default([]))
+          | length == 0) }}
+  failed_when: not (kafka_launch_ok | bool)
+  retries: 15
+  delay: 4
+  until: kafka_launch_ok | bool
 
 # marking the manifest commissioned freezes the initial-controller identities:
 # from now on an unformatted controller can never be silently reformatted
@@ -211,12 +181,38 @@
     group: kafka
     mode: '0600'
 
-- name: record static state proven live on every node
-  when: not ansible_check_mode
-  copy:
-    dest: /etc/kafka/.pigsty-applied-static.sha256
-    content: "{{ kafka_desired_static_fingerprint_internal }}\n"
-    owner: root
-    group: root
-    mode: '0644'
+# every member now runs the active slot, so a standby slot that still logs in
+# with its stored password (the one a credential rotation just retired) is
+# re-keyed to a random password nobody keeps: a leaked old password stops
+# working, and the next rotation re-keys a slot nobody uses. It is re-keyed,
+# never deleted: up to Kafka 4.4 (KAFKA-20774), a node rebuilding its image
+# after a deletion that comes first in the user map, as pigsty-broker-a does,
+# ends up with no scram credential at all
+- name: retire the standby slot credential
+  when:
+    - kafka_security == 'scram'
+    - not ansible_check_mode
+    - inventory_hostname == kafka_admin_host_internal
+  become_user: kafka
+  vars:
+    kafka_standby_slot: "{{ 'b' if kafka_secrets_internal.broker_active == 'a' else 'a' }}"
+  shell: |
+    set -euo pipefail
+    live=0; /usr/local/bin/pigsty-kafka-health login --bootstrap-server {{ kafka_broker_bootstrap_internal }} \
+      --slot {{ kafka_standby_slot }} || live=$?
+    [ "$live" = 1 ] && exit 0
+    [ "$live" = 0 ]
+    umask 077
+    file=$(mktemp -p /etc/kafka .pigsty-kafka-XXXXXX) && trap 'rm -f "$file"' EXIT
+    echo "SCRAM-SHA-512=iterations=8192,password=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" > "$file"
+    /opt/kafka/bin/kafka-configs.sh --bootstrap-server {{ kafka_broker_bootstrap_internal }} \
+      --command-config /etc/kafka/admin.properties --entity-type users \
+      --entity-name pigsty-broker-{{ kafka_standby_slot }} --alter --add-config-file "$file" > /dev/null
+    echo retired
+  args: { executable: /bin/bash }
+  register: kafka_retire_internal
+  changed_when: "'retired' in kafka_retire_internal.stdout"
+  retries: 3
+  delay: 4
+  until: kafka_retire_internal.rc == 0
 ...

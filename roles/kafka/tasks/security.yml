@@ -1,369 +1,239 @@
 ---
-#--------------------------------------------------------------#
-# Load or Generate Internal Secrets               [kafka_secret]
-#--------------------------------------------------------------#
-# secrets live only on the nodes (/etc/kafka/secrets.yml): resolve them from
-# any member copy, so the admin node holds no kafka secret state at all
-- name: read node secret material copy
+# The scram profile owns three kinds of material: the role-owned secrets kept
+# on the cluster nodes, per-node certificates issued from the Pigsty CA, and
+# the node pem bundle. A plaintext cluster skips straight to the admin channels.
+- name: configure scram security material
   when: kafka_security == 'scram'
-  shell: cat /etc/kafka/secrets.yml 2>/dev/null || true
-  args: { executable: /bin/bash }
-  register: kafka_node_secret_raw_internal
-  no_log: true
-  check_mode: false
-  changed_when: false
-
-- name: resolve secret material from node copies
-  when:
-    - kafka_security == 'scram'
-    - kafka_node_secret_best | trim | length > 0
-  no_log: true
-  set_fact:
-    kafka_secrets_internal: "{{ kafka_node_secret_best | from_yaml }}"
-    kafka_secret_found_internal: true
   vars:
-    kafka_node_secret_best: >-
-      {{ kafka_cluster_members | map('extract', hostvars, 'kafka_node_secret_raw_internal')
-         | map(attribute='stdout', default='') | select | first | default('') }}
+    kafka_secrets: "{{ hostvars[kafka_admin_host_internal].kafka_secrets_internal }}"
+    kafka_rotate_any: "{{ kafka_rotate_credentials | default(false) | bool or kafka_rotate_certificates | default(false) | bool }}"
+  block:
 
-- name: reject missing secrets for formatted scram storage
-  when:
-    - kafka_security == 'scram'
-    - kafka_any_formatted_internal | bool
-    - not kafka_secret_found_internal | default(false) | bool
-  fail:
-    msg: >-
-      Formatted SCRAM cluster {{ kafka_cluster }} has no role-owned secret copy
-      on any cluster member. Restore /etc/kafka/secrets.yml on one member
-      before rerunning.
+    #----------------------------------------------------------#
+    # Resolve Secrets & Rotate Credentials        [kafka_secret]
+    #----------------------------------------------------------#
+    # one secret set per cluster, resolved on the anchor from any member copy
+    # (or generated for a new cluster) and read by every member through
+    # hostvars: per-host evaluation would format each node with different
+    # scram records. Brokers and the role's own admin channel authenticate as
+    # one of two super-user slots, pigsty-broker-a|b. Credential rotation gives
+    # the standby slot a new password and makes it active, so the slot the
+    # live members still use stays valid through the roll (launch revokes it
+    # at the end), and re-keys the monitor password that provision converges.
+    # Nothing is persisted before the new slot credential is installed
+    - name: resolve kafka secrets on the cluster anchor
+      when: inventory_hostname == kafka_admin_host_internal
+      no_log: true
+      vars:
+        kafka_current: >-
+          {{ kafka_secrets_copy_internal or {
+               'schema': 1, 'broker_active': 'a',
+               'monitor_password': lookup('password', '/dev/null length=22 chars=ascii_letters,digits'),
+               'broker_a_password': lookup('password', '/dev/null length=22 chars=ascii_letters,digits'),
+               'broker_b_password': lookup('password', '/dev/null length=22 chars=ascii_letters,digits')} }}
+        kafka_next_slot: "{{ 'b' if kafka_current.broker_active == 'a' else 'a' }}"
+      set_fact:
+        kafka_secrets_internal: >-
+          {{ kafka_current | combine({
+               'broker_active': kafka_next_slot,
+               'broker_' ~ kafka_next_slot ~ '_password': lookup('password', '/dev/null length=22 chars=ascii_letters,digits'),
+               'monitor_password': lookup('password', '/dev/null length=22 chars=ascii_letters,digits')})
+             if kafka_rotate_credentials | default(false) | bool else kafka_current }}
 
-# one secret set is generated per cluster on its admin anchor and adopted by
-# every other member through hostvars: per-host evaluation would format each
-# node with different scram bootstrap records
-- name: generate internal secrets for a new secure cluster
-  when:
-    - kafka_security == 'scram'
-    - not kafka_secret_found_internal | default(false) | bool
-    - inventory_hostname == kafka_admin_host_internal
-  no_log: true
-  set_fact:
-    kafka_secrets_internal:
-      schema: 1
-      admin_principal: pigsty-admin
-      admin_password: "{{ lookup('password', '/dev/null length=22 chars=ascii_letters,digits') }}"
-      monitor_principal: pigsty-monitor
-      monitor_password: "{{ lookup('password', '/dev/null length=22 chars=ascii_letters,digits') }}"
-      broker_active: a
-      broker_a_principal: pigsty-broker-a
-      broker_a_password: "{{ lookup('password', '/dev/null length=22 chars=ascii_letters,digits') }}"
-      broker_b_principal: pigsty-broker-b
-      broker_b_password: "{{ lookup('password', '/dev/null length=22 chars=ascii_letters,digits') }}"
+    # rotation needs a healthy cluster whose every member is formatted; a slot
+    # about to be re-keyed that still logs in with its stored password means
+    # an earlier rotation never finished its roll, and re-keying it would cut
+    # off the members still on it. Those are refused at once (rc 3), not
+    # retried; the checks only read, so a dry run reports them too
+    - name: require a rotatable kafka cluster
+      when: kafka_rotate_any | bool and inventory_hostname == kafka_admin_host_internal
+      become_user: kafka
+      check_mode: false
+      vars:
+        kafka_unformatted: >-
+          {%- set hosts = [] -%}
+          {%- for host in kafka_cluster_members if not hostvars[host].kafka_storage_formatted_internal | bool -%}
+          {%-   set _ = hosts.append(host) -%}
+          {%- endfor -%}
+          {{ hosts }}
+      shell: |
+        set -euo pipefail
+        {% if kafka_unformatted | length > 0 %}
+        echo "rotation needs every member formatted, not {{ kafka_unformatted | join(',') }}" >&2
+        exit 3
+        {% endif %}
+        /usr/local/bin/pigsty-kafka-health cluster --bootstrap-server {{ kafka_broker_bootstrap_internal }}
+        {% if kafka_rotate_credentials | default(false) | bool %}
+        live=0; /usr/local/bin/pigsty-kafka-health login --bootstrap-server {{ kafka_broker_bootstrap_internal }} \
+          --slot {{ kafka_secrets_internal.broker_active }} || live=$?
+        if [ "$live" = 0 ]; then
+          echo "standby slot pigsty-broker-{{ kafka_secrets_internal.broker_active }} is still live: an earlier rotation has not finished rolling. Run ./kafka.yml -l {{ kafka_cluster }} once without kafka_rotate_credentials first" >&2
+          exit 3
+        fi
+        [ "$live" = 1 ]
+        {% endif %}
+      args: { executable: /bin/bash }
+      register: kafka_rotate_health_internal
+      changed_when: false
+      failed_when: kafka_rotate_health_internal.rc != 0
+      retries: 5
+      delay: 4
+      until: kafka_rotate_health_internal.rc in [0, 3]
 
-- name: adopt generated secrets from the cluster anchor
-  when:
-    - kafka_security == 'scram'
-    - not kafka_secret_found_internal | default(false) | bool
-    - inventory_hostname != kafka_admin_host_internal
-  no_log: true
-  set_fact:
-    kafka_secrets_internal: "{{ hostvars[kafka_admin_host_internal].kafka_secrets_internal }}"
+    # the password reaches kafka-configs through a private file, never argv
+    - name: install the replacement slot credential
+      when:
+        - kafka_rotate_credentials | default(false) | bool
+        - not ansible_check_mode
+        - inventory_hostname == kafka_admin_host_internal
+      become_user: kafka
+      no_log: true
+      shell: |
+        set -euo pipefail
+        umask 077
+        read -r password
+        file=$(mktemp -p /etc/kafka .pigsty-kafka-XXXXXX) && trap 'rm -f "$file"' EXIT
+        echo "SCRAM-SHA-512=iterations=8192,password=$password" > "$file"
+        /opt/kafka/bin/kafka-configs.sh --bootstrap-server {{ kafka_broker_bootstrap_internal }} \
+          --command-config /etc/kafka/admin.properties --entity-type users \
+          --entity-name pigsty-broker-{{ kafka_secrets_internal.broker_active }} \
+          --alter --add-config-file "$file"
+      args:
+        executable: /bin/bash
+        stdin: "{{ kafka_secrets_internal['broker_' ~ kafka_secrets_internal.broker_active ~ '_password'] }}"
 
-#--------------------------------------------------------------#
-# Protected Credential Rotation                   [kafka_rotate]
-#--------------------------------------------------------------#
-# anchored asserts still stop the whole play through any_errors_fatal
-- name: validate protected kafka security rotation request
-  when: >-
-    (kafka_rotate_credentials | default(false) | bool or
-     kafka_rotate_certificates | default(false) | bool) and
-    inventory_hostname == kafka_admin_host_internal
-  assert:
-    that:
-      - kafka_security == 'scram'
-      - kafka_rotate_confirm | default('') == kafka_cluster
-      - not (kafka_rotate_credentials | default(false) | bool and
-             kafka_rotate_certificates | default(false) | bool)
-      - kafka_secret_found_internal | default(false) | bool
-      - kafka_formatted_flags_internal | select('equalto', true) | list | length == kafka_cluster_members | length
-    fail_msg: >-
-      Security rotation is a protected, one-action-at-a-time workflow for an
-      existing SCRAM cluster. Select every cluster member with -l, set exactly
-      one of kafka_rotate_credentials or kafka_rotate_certificates, and pass
-      kafka_rotate_confirm={{ kafka_cluster }}.
+    # every node keeps the authoritative secret copy, written after rotation
+    # so member copies always hold the final state
+    - name: sync secret material to cluster nodes
+      when: not ansible_check_mode
+      no_log: true
+      copy:
+        dest: /etc/kafka/secrets.yml
+        content: "{{ kafka_secrets | to_nice_yaml(indent=2) }}"
+        owner: kafka
+        group: kafka
+        mode: '0600'
 
-- name: require a healthy cluster before security rotation
-  when:
-    - not ansible_check_mode
-    - kafka_rotate_credentials | default(false) | bool or kafka_rotate_certificates | default(false) | bool
-    - inventory_hostname == kafka_admin_host_internal
-  become_user: kafka
-  command: >-
-    /usr/local/bin/pigsty-kafka-health cluster
-    --bootstrap-server {{ kafka_broker_bootstrap_internal }}
-    --command-config /etc/kafka/admin.properties
-  changed_when: false
+    #----------------------------------------------------------#
+    # Derive Security Identities               [kafka_principal]
+    #----------------------------------------------------------#
+    - name: derive role-owned kafka security identities
+      no_log: true
+      set_fact:
+        kafka_node_cn_internal: "{{ kafka_manifest_internal.node_cn | default('pigsty-controller') }}"
+        kafka_monitor_password_internal: "{{ kafka_secrets.monitor_password }}"
+        kafka_broker_principal_internal: "pigsty-broker-{{ kafka_secrets.broker_active }}"
+        kafka_broker_password_internal: "{{ kafka_secrets['broker_' ~ kafka_secrets.broker_active ~ '_password'] }}"
+        kafka_broker_standby_principal_internal: "pigsty-broker-{{ 'b' if kafka_secrets.broker_active == 'a' else 'a' }}"
 
-# inter-broker credentials use two principal slots: the replacement password is
-# installed on the inactive slot first, so a failed rotation never invalidates
-# the credential the live brokers are still using
-- name: rotate the inactive inter-broker credential slot
-  when:
-    - kafka_rotate_credentials | default(false) | bool
-    - inventory_hostname == kafka_admin_host_internal
-  no_log: true
-  set_fact:
-    kafka_rotation_standby_slot_internal: >-
-      {{ 'b' if kafka_secrets_internal.broker_active == 'a' else 'a' }}
-    kafka_rotation_standby_principal_internal: >-
-      {{ kafka_secrets_internal['broker_' ~
-         ('b' if kafka_secrets_internal.broker_active == 'a' else 'a') ~ '_principal'] }}
-    kafka_rotation_standby_password_internal: >-
-      {{ 'check-rotation-password' if ansible_check_mode
-         else lookup('password', '/dev/null length=22 chars=ascii_letters,digits') }}
+    #----------------------------------------------------------#
+    # Issue Node Certificates from Pigsty CA        [kafka_cert]
+    #----------------------------------------------------------#
+    # per-node keys and certs are issued from the shared Pigsty CA with the same
+    # openssl_privatekey/openssl_csr/openssl_certificate(ownca) chain used by the
+    # pgsql/etcd roles. The bare CN is the controller mTLS super user, frozen
+    # per cluster in the manifest, so a node of another cluster under the same
+    # ca is just an unauthorized client here. Clusters born before that keep
+    # the shared legacy CN: moving a live quorum to a new principal would take
+    # three rolls, a rebuild takes none. The openssl modules regenerate
+    # material whenever the subject, sans or the ca change.
+    - name: resolve routable certificate subject alternatives
+      command: getent hosts {{ inventory_hostname }}
+      register: kafka_tls_host_lookup_internal
+      changed_when: false
+      failed_when: false
+      check_mode: false
 
-- name: install replacement credential before switching broker identity
-  when:
-    - kafka_rotate_credentials | default(false) | bool
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
-  become_user: kafka
-  no_log: true
-  command:
-    argv:
-      - /opt/kafka/bin/kafka-configs.sh
-      - --bootstrap-server
-      - "{{ kafka_broker_bootstrap_internal }}"
-      - --command-config
-      - /etc/kafka/admin.properties
-      - --entity-type
-      - users
-      - --entity-name
-      - "{{ kafka_rotation_standby_principal_internal }}"
-      - --alter
-      - --add-config
-      - >-
-        SCRAM-SHA-512=[iterations=8192,password={{ kafka_rotation_standby_password_internal }}]
+    # cert material is issued once per cluster from its admin anchor; concurrent
+    # clusters write disjoint per-instance files so localhost delegation is safe.
+    # protected rotation forces the chain to reissue fresh keys and certs in
+    # place: old and new certs share the same ca and stay mutually trusted, so
+    # no staged promotion is needed
+    - name: issue per-node certificates from the pigsty ca
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == kafka_admin_host_internal
+      become: false
+      delegate_to: localhost
+      no_log: true
+      vars:
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+        kafka_cert_force: "{{ kafka_rotate_certificates | default(false) | bool }}"
+        kafka_pki: "files/pki/kafka/{{ kafka_cluster }}-{{ hostvars[item].kafka_seq }}"
+        kafka_csr: "files/pki/csr/{{ kafka_cluster }}-{{ hostvars[item].kafka_seq }}.csr"
+      block:
+        # the ca role creates it too, but a pki tree carried over from an
+        # older release may predate kafka
+        - name: ensure local kafka certificate directory
+          file: path=files/pki/kafka state=directory mode=0755
 
-- name: switch and persist the rotated inter-broker credential slot
-  when:
-    - kafka_rotate_credentials | default(false) | bool
-    - not ansible_check_mode
-  no_log: true
-  vars:
-    kafka_rotation_slot: "{{ hostvars[kafka_admin_host_internal].kafka_rotation_standby_slot_internal }}"
-    kafka_rotation_password: "{{ hostvars[kafka_admin_host_internal].kafka_rotation_standby_password_internal }}"
-  set_fact:
-    kafka_secrets_internal: >-
-      {{ kafka_secrets_internal | combine({
-           'broker_active': kafka_rotation_slot,
-           'broker_' ~ kafka_rotation_slot ~ '_password': kafka_rotation_password
-         }) }}
-    kafka_credentials_rotated_internal: true
+        - name: generate per-node private keys
+          openssl_privatekey:
+            path: "{{ kafka_pki }}.key"
+            format: pkcs8
+            mode: '0600'
+            force: "{{ kafka_cert_force }}"
+          loop: "{{ kafka_cluster_members }}"
 
-# every node keeps the authoritative secret copy; runs after rotation so
-# member copies always hold the final state
-- name: sync secret material to cluster nodes
-  when:
-    - kafka_security == 'scram'
-    - not ansible_check_mode
-  no_log: true
-  copy:
-    dest: /etc/kafka/secrets.yml
-    content: "{{ kafka_secrets_internal | to_nice_yaml(indent=2) }}"
-    owner: kafka
-    group: kafka
-    mode: '0600'
+        # sans: localhost, the inventory address, the node's other resolvable
+        # names, and its nodename
+        - name: generate per-node signing requests with routable sans
+          openssl_csr:
+            path: "{{ kafka_csr }}"
+            privatekey_path: "{{ kafka_pki }}.key"
+            common_name: "{{ kafka_node_cn_internal }}"
+            subject_alt_name: >-
+              {{ (['DNS:localhost', 'IP:127.0.0.1', ('IP:' if item is match('^[0-9.]+$') else 'DNS:') ~ item] +
+                  ((hostvars[item].kafka_tls_host_lookup_internal.stdout | default('')).split()
+                   | reject('match', '^[0-9.]+$') | map('regex_replace', '^', 'DNS:') | list) +
+                  (['DNS:' ~ hostvars[item].nodename] if hostvars[item].nodename | default('') | length > 0 else []))
+                 | unique | sort }}
+            force: "{{ kafka_cert_force }}"
+          loop: "{{ kafka_cluster_members }}"
 
-#--------------------------------------------------------------#
-# Derive Security Identities                   [kafka_principal]
-#--------------------------------------------------------------#
-- name: derive role-owned kafka security identities
-  no_log: true
-  set_fact:
-    kafka_admin_principal_internal: "{{ kafka_secrets_internal.admin_principal if kafka_security == 'scram' else '' }}"
-    kafka_admin_password_internal: "{{ kafka_secrets_internal.admin_password if kafka_security == 'scram' else '' }}"
-    kafka_monitor_principal_internal: "{{ kafka_secrets_internal.monitor_principal if kafka_security == 'scram' else '' }}"
-    kafka_monitor_password_internal: "{{ kafka_secrets_internal.monitor_password if kafka_security == 'scram' else '' }}"
-    kafka_broker_principal_internal: >-
-      {{ kafka_secrets_internal['broker_' ~ kafka_secrets_internal.broker_active ~ '_principal']
-         if kafka_security == 'scram' else '' }}
-    kafka_broker_password_internal: >-
-      {{ kafka_secrets_internal['broker_' ~ kafka_secrets_internal.broker_active ~ '_password']
-         if kafka_security == 'scram' else '' }}
-    kafka_broker_standby_principal_internal: >-
-      {{ kafka_secrets_internal['broker_' ~ ('b' if kafka_secrets_internal.broker_active == 'a' else 'a') ~ '_principal']
-         if kafka_security == 'scram' else '' }}
-    kafka_broker_standby_password_internal: >-
-      {{ kafka_secrets_internal['broker_' ~ ('b' if kafka_secrets_internal.broker_active == 'a' else 'a') ~ '_password']
-         if kafka_security == 'scram' else '' }}
+        - name: sign per-node certificates with the pigsty ca
+          openssl_certificate:
+            path: "{{ kafka_pki }}.crt"
+            csr_path: "{{ kafka_csr }}"
+            provider: ownca
+            ownca_path: files/pki/ca/ca.crt
+            ownca_privatekey_path: files/pki/ca/ca.key
+            ownca_not_after: "+{{ cert_validity }}"
+            mode: '0644'
+            force: "{{ kafka_cert_force }}"
+          loop: "{{ kafka_cluster_members }}"
 
-#--------------------------------------------------------------#
-# Issue Node Certificates from Pigsty CA            [kafka_cert]
-#--------------------------------------------------------------#
-# per-node keys and certs are issued from the shared Pigsty CA with the same
-# openssl_privatekey/openssl_csr/openssl_certificate(ownca) chain used by the
-# pgsql/etcd roles; the CN is the fixed controller mTLS principal, so it
-# must stay a bare CN=pigsty-controller subject that matches super.users.
-# the openssl modules regenerate material whenever sans or the ca change.
-- name: resolve routable certificate subject alternatives
-  when: kafka_security == 'scram'
-  command: getent hosts {{ inventory_hostname }}
-  register: kafka_tls_host_lookup_internal
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: derive certificate subject alternatives
-  when: kafka_security == 'scram'
-  set_fact:
-    kafka_tls_sans_internal: >-
-      {%- set sans = ['DNS:localhost', 'IP:127.0.0.1'] -%}
-      {%- if inventory_hostname is regex('^[0-9.]+$') -%}
-      {%-   set _ = sans.append('IP:' ~ inventory_hostname) -%}
-      {%- else -%}
-      {%-   set _ = sans.append('DNS:' ~ inventory_hostname) -%}
-      {%- endif -%}
-      {%- for alias in (kafka_tls_host_lookup_internal.stdout | default('')).split() -%}
-      {%-   if not (alias is regex('^[0-9.]+$')) -%}
-      {%-     set _ = sans.append('DNS:' ~ alias) -%}
-      {%-   endif -%}
-      {%- endfor -%}
-      {%- if nodename | default('') | length > 0 -%}
-      {%-   set _ = sans.append('DNS:' ~ nodename) -%}
-      {%- endif -%}
-      {{ sans | unique | sort }}
-
-# cert material is issued once per cluster from its admin anchor; concurrent
-# clusters write disjoint per-instance files so localhost delegation is safe
-- name: ensure local kafka certificate directory
-  when:
-    - kafka_security == 'scram'
-    - inventory_hostname == kafka_admin_host_internal
-  become: false
-  delegate_to: localhost
-  file: path=files/pki/kafka state=directory mode=0755
-
-# protected rotation discards the issued material so the chain below reissues
-# fresh keys and certs in place: old and new certs share the same ca and stay
-# mutually trusted, so no staged promotion is needed
-- name: discard issued certificates for protected rotation
-  when:
-    - kafka_security == 'scram'
-    - kafka_rotate_certificates | default(false) | bool
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
-  become: false
-  delegate_to: localhost
-  file:
-    path: "{{ item.1 % (kafka_cluster ~ '-' ~ hostvars[item.0].kafka_seq) }}"
-    state: absent
-  loop: "{{ kafka_cluster_members | product(['files/pki/kafka/%s.key', 'files/pki/kafka/%s.crt', 'files/pki/csr/%s.csr']) | list }}"
-
-- name: generate per-node private keys
-  when:
-    - kafka_security == 'scram'
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
-  become: false
-  delegate_to: localhost
-  no_log: true
-  vars: { ansible_python_interpreter: "{{ ansible_playbook_python }}" }
-  openssl_privatekey:
-    path: "files/pki/kafka/{{ kafka_cluster }}-{{ hostvars[item].kafka_seq }}.key"
-    format: pkcs8
-    mode: '0600'
-  loop: "{{ kafka_cluster_members }}"
-
-- name: generate per-node signing requests with routable sans
-  when:
-    - kafka_security == 'scram'
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
-  become: false
-  delegate_to: localhost
-  no_log: true
-  vars: { ansible_python_interpreter: "{{ ansible_playbook_python }}" }
-  openssl_csr:
-    path: "files/pki/csr/{{ kafka_cluster }}-{{ hostvars[item].kafka_seq }}.csr"
-    privatekey_path: "files/pki/kafka/{{ kafka_cluster }}-{{ hostvars[item].kafka_seq }}.key"
-    common_name: pigsty-controller
-    subject_alt_name: "{{ hostvars[item].kafka_tls_sans_internal }}"
-  loop: "{{ kafka_cluster_members }}"
-
-- name: sign per-node certificates with the pigsty ca
-  when:
-    - kafka_security == 'scram'
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
-  become: false
-  delegate_to: localhost
-  no_log: true
-  vars: { ansible_python_interpreter: "{{ ansible_playbook_python }}" }
-  openssl_certificate:
-    path: "files/pki/kafka/{{ kafka_cluster }}-{{ hostvars[item].kafka_seq }}.crt"
-    csr_path: "files/pki/csr/{{ kafka_cluster }}-{{ hostvars[item].kafka_seq }}.csr"
-    provider: ownca
-    ownca_path: files/pki/ca/ca.crt
-    ownca_privatekey_path: files/pki/ca/ca.key
-    ownca_not_after: "+{{ cert_validity }}"
-    mode: '0644'
-  loop: "{{ kafka_cluster_members }}"
+    #----------------------------------------------------------#
+    # Install Node PEM Bundle                        [kafka_pem]
+    #----------------------------------------------------------#
+    # kafka reads pem keystores natively (KIP-651): one bundle holds the pkcs8 key
+    # and cert, and the system-wide pigsty ca at /etc/pki/ca.crt is the truststore,
+    # so no pkcs12 stores or store passwords exist at all
+    - name: install node pem key and certificate bundle
+      when: >-
+        not ansible_check_mode or
+        ((playbook_dir ~ '/' ~ kafka_pki_base ~ '.key') is file and
+         (playbook_dir ~ '/' ~ kafka_pki_base ~ '.crt') is file)
+      no_log: true
+      vars:
+        kafka_pki_base: "files/pki/kafka/{{ kafka_instance }}"
+      copy:
+        dest: /etc/kafka/pki/kafka.pem
+        content: |
+          {{ lookup('file', kafka_pki_base ~ '.key') }}
+          {{ lookup('file', kafka_pki_base ~ '.crt') }}
+        owner: kafka
+        group: kafka
+        mode: '0600'
+      register: kafka_pki_copy_internal
 
 #--------------------------------------------------------------#
-# Install Node PEM Bundle                            [kafka_pem]
+# Render Admin Channels                            [kafka_admin]
 #--------------------------------------------------------------#
-- name: create node-local kafka pki directory
-  when: kafka_security == 'scram'
-  file: path=/etc/kafka/pki state=directory owner=kafka group=kafka mode=0700
-
-# kafka reads pem keystores natively (KIP-651): one bundle holds the pkcs8 key
-# and cert, and the system-wide pigsty ca at /etc/pki/ca.crt is the truststore,
-# so no pkcs12 stores or store passwords exist at all
-- name: install node pem key and certificate bundle
-  when:
-    - kafka_security == 'scram'
-    - not ansible_check_mode or
-      ((playbook_dir ~ '/' ~ kafka_pki_base ~ '.key') is file and
-       (playbook_dir ~ '/' ~ kafka_pki_base ~ '.crt') is file)
-  no_log: true
-  vars:
-    kafka_pki_base: "files/pki/kafka/{{ kafka_instance }}"
-  copy:
-    dest: /etc/kafka/pki/kafka.pem
-    content: |
-      {{ lookup('file', kafka_pki_base ~ '.key') }}
-      {{ lookup('file', kafka_pki_base ~ '.crt') }}
-    owner: kafka
-    group: kafka
-    mode: '0600'
-  register: kafka_pki_copy_internal
-
-- name: remove secure pki files in plaintext mode
-  when: kafka_security == 'plaintext'
-  file: path=/etc/kafka/pki state=absent
-  register: kafka_plaintext_pki_absent_internal
-
-#--------------------------------------------------------------#
-# Render Admin Channels & SCRAM Bootstrap          [kafka_admin]
-#--------------------------------------------------------------#
+# client-side channels for the role's own cli calls: changing them never
+# requires a kafka restart
 - name: render role-owned kafka admin channels
   no_log: "{{ kafka_security == 'scram' }}"
   template: src={{ item }}.j2 dest=/etc/kafka/{{ item }} owner=kafka group=kafka mode=0600
   loop: [ admin.properties, controller.properties ]
-  register: kafka_admin_channel_result_internal
-
-- name: derive scram bootstrap records and security change state
-  no_log: true
-  set_fact:
-    kafka_storage_scram_args_internal: >-
-      {{ ['--add-scram', 'SCRAM-SHA-512=[name=' ~ kafka_admin_principal_internal ~ ',password=' ~ kafka_admin_password_internal ~ ']',
-          '--add-scram', 'SCRAM-SHA-512=[name=' ~ kafka_monitor_principal_internal ~ ',password=' ~ kafka_monitor_password_internal ~ ']',
-          '--add-scram', 'SCRAM-SHA-512=[name=' ~ kafka_broker_principal_internal ~ ',password=' ~ kafka_broker_password_internal ~ ']',
-          '--add-scram', 'SCRAM-SHA-512=[name=' ~ kafka_broker_standby_principal_internal ~ ',password=' ~ kafka_broker_standby_password_internal ~ ']']
-         if kafka_security == 'scram' else [] }}
-    kafka_security_changed_internal: >-
-      {{ kafka_pki_copy_internal.changed | default(false) or
-         kafka_plaintext_pki_absent_internal.changed | default(false) or
-         kafka_admin_channel_result_internal.changed | default(false) or
-         kafka_credentials_rotated_internal | default(false) }}
 ...

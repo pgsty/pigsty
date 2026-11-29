@@ -8,21 +8,13 @@
   ignore_errors: false
   assert:
     that:
-      - kafka_cluster is defined and (kafka_cluster | string | regex_search('^[A-Za-z0-9][A-Za-z0-9_-]*$')) is not none
+      - kafka_cluster is defined and (kafka_cluster | string | regex_search('^[A-Za-z0-9][A-Za-z0-9_-]{0,50}$')) is not none
       - kafka_seq is defined and (kafka_seq | string | regex_search('^[0-9]+$')) is not none
       - (kafka_data | regex_search('^/[^\s]+$')) is not none
       - (kafka_data | regex_search('(^|/)\.\.?(?:/|$)')) is none
       - (kafka_data | regex_replace('/+', '/') | regex_replace('/+$', '')) not in ['', '/data', '/var', '/etc', '/opt', '/usr', '/home', '/root', '/pg']
     fail_msg: >-
       kafka_cluster, numeric kafka_seq, and a safe absolute kafka_data path are required
-
-#--------------------------------------------------------------#
-# Derive Kafka Identity                               [kafka_id]
-#--------------------------------------------------------------#
-- name: derive kafka remove identity
-  tags: [ always, kafka-id ]
-  set_fact:
-    kafka_instance: "{{ kafka_cluster }}-{{ kafka_seq }}"
 
 #--------------------------------------------------------------#
 # Honor kafka_safeguard                        [kafka_safeguard]
@@ -162,11 +154,25 @@
   ignore_errors: true
   delegate_to: "{{ item }}"
   loop: "{{ groups['infra'] | default([]) }}"
-  file: path=/infra/targets/kafka/{{ kafka_instance }}.yml state=absent
+  file: path=/infra/targets/kafka/{{ kafka_cluster }}-{{ kafka_seq }}.yml state=absent
 
 #--------------------------------------------------------------#
 # Stop Kafka Services                                    [kafka]
 #--------------------------------------------------------------#
+# when a whole cluster goes away together with its data, its last members can
+# never finish a controlled shutdown (no quorum is left to approve it) and
+# would hang until systemd times out and leaves a failed unit behind. Nothing
+# is worth preserving there, so kafka is killed outright; a retired member and
+# a cluster whose data is kept still stop gracefully below
+- name: kill kafka when the whole cluster and its data are removed
+  when: >-
+    not kafka_safeguard | bool and kafka_rm_data | bool and
+    not (kafka_rm_partial_internal | default(true) | bool)
+  tags: [ kafka, kafka_config, kafka_data ]
+  shell: systemctl kill --signal=SIGKILL kafka; systemctl stop kafka; systemctl reset-failed kafka; true
+  args: { executable: /bin/bash }
+  changed_when: false
+
 # kafka_exporter only exists on the two selected broker nodes, and a unit may
 # already be gone on re-entry: a missing service is expected, not a failure
 - name: stop kafka services
@@ -200,6 +206,11 @@
     --bootstrap-server {{ kafka_rm_survivor_internal }}:{{ hostvars[kafka_rm_survivor_internal].kafka_port | default(9092) }}
     -c /etc/kafka/admin.properties --id {{ kafka_seq }}
   register: kafka_rm_unregister_internal
+  retries: 6
+  delay: 3
+  until: >-
+    'no longer registered' in kafka_rm_unregister_internal.stdout | default('') or
+    'IdNotRegisteredException' in kafka_rm_unregister_internal.stderr | default('')
   changed_when: "'no longer registered' in kafka_rm_unregister_internal.stdout | default('')"
   failed_when: >-
     'no longer registered' not in kafka_rm_unregister_internal.stdout | default('') and
@@ -242,10 +253,9 @@
   tags: kafka_config
   ignore_errors: true
   block:
-    - name: remove kafka exporter config
+    - name: remove kafka runtime files
       file: path={{ item }} state=absent
       loop:
-        - /etc/kafka_exporter
         - /etc/default/kafka
         - /etc/default/kafka_exporter
         - /etc/systemd/system/kafka.service

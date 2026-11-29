@@ -1,129 +1,81 @@
 ---
 #--------------------------------------------------------------#
-# Assert Kafka Identity Input                        [kafka-id]
+# Derive Kafka Identity & Topology                   [kafka-id]
 #--------------------------------------------------------------#
-- name: assert kafka identity input
-  assert:
-    that:
-      - kafka_cluster is defined and (kafka_cluster | string | regex_search('^[A-Za-z0-9][A-Za-z0-9_-]*$')) is not none
-      - kafka_seq is defined and (kafka_seq | string | regex_search('^[0-9]+$')) is not none
-    fail_msg: kafka_cluster and numeric kafka_seq are required
-
-#--------------------------------------------------------------#
-# Derive Kafka Identity                               [kafka-id]
-#--------------------------------------------------------------#
-- name: derive kafka identity
-  set_fact:
-    kafka_instance: "{{ kafka_cluster }}-{{ kafka_seq }}"
-    kafka_data_dir_internal: "{{ kafka_data }}/data"
-    kafka_metadata_dir_internal: "{{ kafka_data }}/metadata"
-    kafka_process_roles: >-
-      {{ 'broker,controller' if kafka_role == 'combined'
-         else ('broker' if kafka_role == 'broker' else 'controller') }}
-    kafka_has_broker: "{{ kafka_role in ['combined', 'broker'] }}"
-    kafka_has_controller: "{{ kafka_role in ['combined', 'controller'] }}"
-
-#--------------------------------------------------------------#
-# Derive Kafka Topology                         [kafka_topology]
-#--------------------------------------------------------------#
-- name: derive kafka topology
-  set_fact:
-    kafka_cluster_members: "{{ kafka_members }}"
-    kafka_node_ids: "{{ kafka_members | map('extract', hostvars, 'kafka_seq') | map('int') | list }}"
-    kafka_controller_nodes: >-
-      {%- set nodes = [] -%}
-      {%- for host in kafka_members -%}
-      {%-   if hostvars[host].kafka_role | default('combined') in ['combined', 'controller'] -%}
-      {%-     set _ = nodes.append({'host': host, 'seq': hostvars[host].kafka_seq | int}) -%}
-      {%-   endif -%}
-      {%- endfor -%}
-      {{ nodes | sort(attribute='seq') }}
-    kafka_broker_nodes: >-
-      {%- set nodes = [] -%}
-      {%- for host in kafka_members -%}
-      {%-   if hostvars[host].kafka_role | default('combined') in ['combined', 'broker'] -%}
-      {%-     set _ = nodes.append({'host': host, 'seq': hostvars[host].kafka_seq | int}) -%}
-      {%-   endif -%}
-      {%- endfor -%}
-      {{ nodes | sort(attribute='seq') }}
-    kafka_rack_flags: >-
-      {%- set flags = [] -%}
-      {%- for host in kafka_members -%}
-      {%-   if hostvars[host].kafka_role | default('combined') in ['combined', 'broker'] -%}
-      {%-     set _ = flags.append(hostvars[host].kafka_rack is defined) -%}
-      {%-   endif -%}
-      {%- endfor -%}
-      {{ flags }}
-    kafka_role_flags: >-
-      {%- set flags = [] -%}
-      {%- for host in kafka_members -%}
-      {%-   set _ = flags.append(hostvars[host].kafka_role is defined) -%}
-      {%- endfor -%}
-      {{ flags }}
+# every member of the cluster becomes one node record sorted by kafka_seq.
+# The first broker-capable node is the single cluster anchor: every
+# once-per-cluster step runs there and is read back through hostvars
+- name: derive kafka identity and topology
   vars:
     kafka_members: >-
       {{ hostvars | dict2items | selectattr('value.kafka_cluster', 'defined')
          | selectattr('value.kafka_cluster', 'equalto', kafka_cluster)
          | map(attribute='key') | list | sort }}
-
-#--------------------------------------------------------------#
-# Derive Kafka Endpoints                        [kafka_endpoint]
-#--------------------------------------------------------------#
-- name: derive kafka endpoints
+    kafka_nodes: >-
+      {%- set nodes = [] -%}
+      {%- for host in kafka_members -%}
+      {%-   set _ = nodes.append({'host': host, 'seq': hostvars[host].kafka_seq | default(-1) | int,
+                                  'role': hostvars[host].kafka_role | default('combined'),
+                                  'port': hostvars[host].kafka_port | default(9092) | int,
+                                  'controller_port': hostvars[host].kafka_controller_port | default(9093) | int}) -%}
+      {%- endfor -%}
+      {{ nodes | sort(attribute='seq') }}
+    kafka_controllers: "{{ kafka_nodes | rejectattr('role', 'equalto', 'broker') | list }}"
+    kafka_brokers: "{{ kafka_nodes | rejectattr('role', 'equalto', 'controller') | list }}"
   set_fact:
-    kafka_admin_host_internal: "{{ (kafka_broker_nodes | first).host }}"
-    kafka_initial_admin_host_internal: "{{ (kafka_controller_nodes | first).host }}"
-    kafka_exporter_hosts_internal: "{{ (kafka_broker_nodes | map(attribute='host') | list)[:2] }}"
+    kafka_instance: "{{ kafka_cluster }}-{{ kafka_seq | default('') }}"
+    kafka_has_broker: "{{ kafka_role in ['combined', 'broker'] }}"
+    kafka_has_controller: "{{ kafka_role in ['combined', 'controller'] }}"
+    kafka_cluster_members: "{{ kafka_members }}"
+    kafka_controller_nodes: "{{ kafka_controllers }}"
+    kafka_broker_nodes: "{{ kafka_brokers }}"
+    kafka_admin_host_internal: "{{ (kafka_brokers + kafka_nodes) | map(attribute='host') | first }}"
+    kafka_exporter_hosts_internal: "{{ (kafka_brokers | map(attribute='host') | list)[:2] }}"
     kafka_controller_bootstrap_internal: >-
-      {{ kafka_controller_nodes | map(attribute='host')
-         | zip(kafka_controller_nodes | map(attribute='host')
-         | map('extract', hostvars, 'kafka_controller_port') | map('default', 9093, true))
-         | map('join', ':') | join(',') }}
+      {{ kafka_controllers | map(attribute='host')
+         | zip(kafka_controllers | map(attribute='controller_port')) | map('join', ':') | join(',') }}
     kafka_broker_bootstrap_internal: >-
-      {{ kafka_broker_nodes | map(attribute='host')
-         | zip(kafka_broker_nodes | map(attribute='host')
-         | map('extract', hostvars, 'kafka_port') | map('default', 9092, true))
-         | map('join', ':') | join(',') }}
+      {{ kafka_brokers | map(attribute='host')
+         | zip(kafka_brokers | map(attribute='port')) | map('join', ':') | join(',') }}
 
 #--------------------------------------------------------------#
-# Assert Kafka Identity                          [kafka_assert]
+# Assert Kafka Identity & Topology                   [kafka-id]
 #--------------------------------------------------------------#
-- name: assert kafka identity
+# the cluster name ends up in the 64-character node certificate CN;
+# kafka_role and kafka_rack are all-or-none: declared on every
+# (broker-capable) member or on none of them
+- name: assert kafka identity and topology
   assert:
     that:
-      - (kafka_cluster | regex_search('^[A-Za-z0-9][A-Za-z0-9_-]*$')) is not none
-      - (kafka_seq | string | regex_search('^[0-9]+$')) is not none
+      - (kafka_cluster | string | regex_search('^[A-Za-z0-9][A-Za-z0-9_-]{0,50}$')) is not none
+      - kafka_seq is defined and (kafka_seq | string | regex_search('^[0-9]+$')) is not none
       - kafka_role in ['combined', 'broker', 'controller']
       - kafka_security in ['plaintext', 'scram']
+      - not (kafka_rotate_credentials | default(false) | bool or kafka_rotate_certificates | default(false) | bool) or
+        (kafka_security == 'scram' and kafka_rotate_confirm | default('') == kafka_cluster and
+         not (kafka_rotate_credentials | default(false) | bool and kafka_rotate_certificates | default(false) | bool))
       - kafka_cluster_members | difference(ansible_play_hosts_all) | length == 0
-      - kafka_node_ids | unique | length == kafka_node_ids | length
+      - kafka_cluster_members | map('extract', hostvars) | map(attribute='kafka_seq', default=-1)
+        | map('int') | unique | length == kafka_cluster_members | length
       - kafka_controller_nodes | length > 0
       - kafka_broker_nodes | length > 0
-      - kafka_role_flags | unique | length == 1
-      - kafka_rack_flags | unique | length == 1
-      - (kafka_data | regex_search('^/[^\\s]+$')) is not none
-      - kafka_data not in ['/', '/data', '/var', '/etc', '/opt', '/usr', '/home', '/root', '/pg']
+      - kafka_cluster_members | map('extract', hostvars, 'kafka_role') | select('defined') | list | length in [0, kafka_cluster_members | length]
+      - kafka_broker_nodes | map(attribute='host') | map('extract', hostvars, 'kafka_rack') | select('defined') | list | length in [0, kafka_broker_nodes | length]
+      - (kafka_data | regex_search('^/[^\s]+$')) is not none
+      - (kafka_data | regex_search('(^|/)\.\.?(?:/|$)')) is none
+      - (kafka_data | regex_replace('/+', '/') | regex_replace('/+$', '')) not in ['', '/data', '/var', '/etc', '/opt', '/usr', '/home', '/root', '/pg']
       - "[kafka_port, kafka_controller_port, kafka_exporter_port, kafka_jmx_exporter_port] | map('int') | unique | length == 4"
       - kafka_parameters.keys() | select('match', '^(process.roles|node.id|controller.quorum\\..*|listeners|advertised.listeners|listener.security.protocol.map|inter.broker.listener.name|controller.listener.names|log.dirs|metadata.log.dir|min.insync.replicas|default.replication.factor|offsets.topic.replication.factor|transaction.state.log.replication.factor|transaction.state.log.min.isr|share.coordinator.state.topic.replication.factor|share.coordinator.state.topic.min.isr|broker.rack|authorizer.class.name|super.users|allow.everyone.if.no.acl.found|sasl\\..*|ssl\\..*|listener\\..*)$') | list | length == 0
     fail_msg: >-
-      Invalid Kafka API or topology. Every selected kafka cluster must be complete:
-      partial member selection is refused, while multiple whole clusters (or a bare
-      run over the full inventory) are fine; kafka_role must be declared on every
+      Invalid Kafka identity, API or topology. kafka_cluster takes letters,
+      digits, _ and - (at most 51 characters) and every member needs a unique
+      numeric kafka_seq. Every selected kafka cluster must be complete: partial
+      member selection is refused, while multiple whole clusters (or a bare run
+      over the full inventory) are fine; kafka_role must be declared on every
       member or omitted from every member; rack must be configured on all
-      broker-capable nodes or none; role-owned topology/listener/security/storage/
-      replication keys are reserved.
-
-#--------------------------------------------------------------#
-# Print Kafka Identity                            [kafka_print]
-#--------------------------------------------------------------#
-# anchored on the cluster admin host so a multi-cluster play prints one
-# summary per cluster (run_once would print only the first cluster's)
-- name: print kafka identity
-  when: inventory_hostname == kafka_admin_host_internal
-  debug:
-    msg: >-
-      INIT KAFKA {{ kafka_cluster }}: {{ kafka_controller_nodes | length }} controller,
-      {{ kafka_broker_nodes | length }} broker, security={{ kafka_security }}
-      {%- if kafka_controller_nodes | length | int is even %} | WARNING: even controller count, odd is recommended{% endif %}
-      {%- if kafka_security == 'plaintext' %} | WARNING: plaintext listeners, use kafka_security=scram for production{% endif %}
+      broker-capable nodes or none; kafka_data must be a safe dedicated absolute
+      path; security rotation needs a scram cluster, exactly one of
+      kafka_rotate_credentials or kafka_rotate_certificates, and
+      kafka_rotate_confirm={{ kafka_cluster }}; role-owned
+      topology/listener/security/storage/replication keys are reserved.
 ...

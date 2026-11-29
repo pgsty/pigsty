@@ -2,8 +2,20 @@
 #--------------------------------------------------------------#
 # Validate Declared Kafka Objects               [kafka_validate]
 #--------------------------------------------------------------#
-- name: validate declared kafka resource shape
+# a topic with fewer replicas than its effective min.insync.replicas (its own
+# config, else the frozen cluster value) is never writable with acks=all
+- name: validate declared kafka users and topics
   when: inventory_hostname == kafka_admin_host_internal
+  vars:
+    kafka_topics_below_min_isr: >-
+      {%- set found = [] -%}
+      {%- for topic in kafka_topics if topic is mapping and topic.replication_factor is defined -%}
+      {%-   set min_isr = (topic.config | default({}, true))['min.insync.replicas']
+                          | default(kafka_manifest_internal.min_insync_replicas) -%}
+      {%-   if min_isr | int > topic.replication_factor | int -%}
+      {%-     set _ = found.append(topic.name | default('unnamed')) -%}
+      {%-   endif -%}
+      {%- endfor -%}{{ found }}
   assert:
     that:
       - kafka_users | reject('mapping') | list | length == 0
@@ -12,118 +24,90 @@
         | difference(['name','password','acls','quota']) | length == 0
       - kafka_topics | map('dict2items') | flatten | map(attribute='key')
         | difference(['name','partitions','replication_factor','config']) | length == 0
-    fail_msg: Invalid Kafka user/topic item or unknown top-level attribute.
-
-- name: validate declared kafka resource collections
-  when: inventory_hostname == kafka_admin_host_internal
-  assert:
-    that:
+      - kafka_users | rejectattr('name', 'defined') | list | length == 0
+      - kafka_topics | rejectattr('name', 'defined') | list | length == 0
+      - kafka_topics | rejectattr('partitions', 'defined') | list | length == 0
+      - kafka_topics | rejectattr('replication_factor', 'defined') | list | length == 0
       - kafka_users | map(attribute='name') | list | unique | length == kafka_users | length
       - kafka_users | map(attribute='name') | list
-        | intersect(['pigsty-admin', 'pigsty-monitor', 'pigsty-broker-a', 'pigsty-broker-b'])
+        | intersect(['pigsty-monitor', 'pigsty-broker-a', 'pigsty-broker-b'])
         | length == 0
       - kafka_topics | map(attribute='name') | list | unique | length == kafka_topics | length
       - kafka_security == 'scram' or kafka_users | length == 0
-      - kafka_users | length == 0 or kafka_users | map(attribute='password') | map('length') | min >= 12
+      - kafka_users | map(attribute='password', default=false) | reject('string') | list | length == 0
+      - kafka_users | map(attribute='password') | map('length') | select('lt', 12) | list | length == 0
+      - kafka_topics_below_min_isr | length == 0
     fail_msg: >-
-      Kafka users require scram mode and passwords of at least 12 characters;
-      user/topic names must be unique; and role-owned pigsty-admin, pigsty-monitor,
-      pigsty-broker-a, and pigsty-broker-b principals are reserved.
+      Invalid kafka_users / kafka_topics. Every item is a mapping with known
+      attributes only: a user has a unique name, a quoted string password of at
+      least 12 characters, and optional acls / quota; a topic has a unique name,
+      partitions, a replication_factor no lower than its min.insync.replicas
+      (config, else the cluster's {{ kafka_manifest_internal.min_insync_replicas }}),
+      and optional config. Users require scram mode, and the role-owned
+      pigsty-monitor, pigsty-broker-a, and pigsty-broker-b principals are
+      reserved.
+      {%- if kafka_topics_below_min_isr | length > 0 %} Below min.insync.replicas:
+      {{ kafka_topics_below_min_isr | join(', ') }}.{% endif %}
 
 #--------------------------------------------------------------#
 # Provision Users, ACLs, Quotas & Topics       [kafka_provision]
 #--------------------------------------------------------------#
-- name: install the role-owned kafka provision helper
-  copy: src=kafka_provision.py dest=/usr/local/bin/pigsty-kafka-provision owner=root group=root mode=0755
-
-- name: build resource reconciliation specification
-  when: inventory_hostname == kafka_admin_host_internal
-  no_log: true
-  set_fact:
-    kafka_resource_spec_internal:
+# the helper reads the specification on stdin, so passwords never touch the
+# disk; it converges against live metadata and reports what changed. The
+# role-owned monitor principal converges like a declared user, so a rotated
+# monitor password is (re)applied by whichever run gets this far
+- name: reconcile kafka resources against live metadata
+  when:
+    - not ansible_check_mode
+    - inventory_hostname == kafka_admin_host_internal
+  become_user: kafka
+  no_log: "{{ kafka_security == 'scram' }}"
+  vars:
+    kafka_resource_spec:
       cluster_id: "{{ kafka_manifest_internal.cluster_id }}"
+      replication_factor: "{{ kafka_manifest_internal.replication_factor | int }}"
       min_insync_replicas: "{{ kafka_manifest_internal.min_insync_replicas | int }}"
       users: >-
         {{ kafka_users +
-           ([{'name': kafka_monitor_principal_internal,
+           ([{'name': 'pigsty-monitor',
+              'password': kafka_monitor_password_internal,
               'acls': [
                 {'resource': 'cluster', 'name': 'kafka-cluster', 'pattern': 'literal', 'operations': ['Describe']},
                 {'resource': 'topic', 'name': '*', 'pattern': 'literal', 'operations': ['Describe']},
                 {'resource': 'group', 'name': '*', 'pattern': 'literal', 'operations': ['Describe']}]}]
             if kafka_security == 'scram' else []) }}
       topics: "{{ kafka_topics }}"
-
-- name: reconcile kafka resources against live metadata
-  when:
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
-  block:
-    - name: stage transient resource specification
-      no_log: true
-      copy:
-        dest: /run/pigsty-kafka-provision.json
-        content: "{{ kafka_resource_spec_internal | to_json }}"
-        owner: kafka
-        group: kafka
-        mode: '0600'
-      changed_when: false
-    - name: run the kafka resource reconciler
-      become_user: kafka
-      no_log: "{{ kafka_users | length > 0 }}"
-      command: >-
-        /usr/local/bin/pigsty-kafka-provision /run/pigsty-kafka-provision.json
-        {{ kafka_broker_bootstrap_internal }} /etc/kafka/admin.properties
-      register: kafka_resource_result_internal
-      failed_when: false
-      changed_when: >-
-        kafka_resource_result_internal.rc == 0 and
-        (kafka_resource_result_internal.stdout | from_json).changed | length > 0
-    - name: require successful kafka resource convergence
-      assert:
-        that: kafka_resource_result_internal.rc == 0
-        fail_msg: >-
-          Kafka resource convergence failed safely:
-          {{ kafka_resource_result_internal.stdout | default('', true) or
-             kafka_resource_result_internal.stderr
-             | default('resource helper returned no diagnostic', true) }}
-    - name: report non-secret kafka resource changes
-      vars:
-        kafka_resource_changes_internal: "{{ (kafka_resource_result_internal.stdout | from_json).changed }}"
-      when: kafka_resource_changes_internal | length > 0
-      debug:
-        msg: "Kafka resource changes: {{ kafka_resource_changes_internal | join(', ') }}"
-  always:
-    - name: remove transient resource specification
-      file: path=/run/pigsty-kafka-provision.json state=absent
-      changed_when: false
-
-#--------------------------------------------------------------#
-# Report Replication Drift                         [kafka_drift]
-#--------------------------------------------------------------#
-- name: inspect frozen internal topic replication
-  when:
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
-  become_user: kafka
-  command: >-
-    /opt/kafka/bin/kafka-topics.sh
-    --bootstrap-server {{ kafka_broker_bootstrap_internal }}
-    --command-config /etc/kafka/admin.properties
-    --describe --topic __consumer_offsets
-  register: kafka_internal_topic_internal
-  changed_when: false
+  command:
+    argv:
+      - /usr/local/bin/pigsty-kafka-provision
+      - "{{ kafka_broker_bootstrap_internal }}"
+      - /etc/kafka/admin.properties
+    stdin: "{{ kafka_resource_spec | to_json }}"
+  register: kafka_resource_result_internal
   failed_when: false
+  changed_when: >-
+    kafka_resource_result_internal.rc == 0 and
+    (kafka_resource_result_internal.stdout | from_json).changed | length > 0
 
-- name: report internal topic replication drift without unsafe reassignment
-  when: >-
-    not ansible_check_mode and
-    inventory_hostname == kafka_admin_host_internal and
-    kafka_internal_topic_internal.rc | default(1) == 0 and
-    ('ReplicationFactor: ' ~ (kafka_manifest_internal.replication_factor | string))
-    not in kafka_internal_topic_internal.stdout
-  debug:
-    msg: >-
-      __consumer_offsets replication differs from frozen bootstrap RF
-      {{ kafka_manifest_internal.replication_factor }}. The role will not claim
-      an RF upgrade or perform automatic reassignment; use an explicit reviewed plan.
+# reported apart from the helper call, whose own output is hidden whenever
+# user passwords are declared. Replication drift is only ever reported: the
+# role never claims an RF upgrade or reassigns partitions on its own
+- name: report kafka resource convergence
+  when:
+    - not ansible_check_mode
+    - inventory_hostname == kafka_admin_host_internal
+  vars:
+    kafka_resource_report: >-
+      {{ (kafka_resource_result_internal.stdout | from_json)
+         if kafka_resource_result_internal.rc == 0 else {} }}
+  assert:
+    that: kafka_resource_result_internal.rc == 0
+    fail_msg: >-
+      Kafka resource convergence failed safely:
+      {{ kafka_resource_result_internal.stdout | default('', true) or
+         kafka_resource_result_internal.stderr
+         | default('resource helper returned no diagnostic', true) }}
+    success_msg: >-
+      Kafka resource changes: {{ kafka_resource_report.changed | default([]) | join(', ') | default('none', true) }}
+      {%- for warning in kafka_resource_report.warnings | default([]) %} | WARNING: {{ warning }}{% endfor %}
 ...
