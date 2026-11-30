@@ -60,7 +60,9 @@ GRANT ALL PRIVILEGES ON DATABASE "{{ database.name }}" TO "{{ database.owner }}"
 
 -- tablespace
 {% if 'tablespace' in database and database.tablespace is not none and database.tablespace != '' %}
+\connect {{ 'template1' if database.name == 'postgres' else 'postgres' }}
 ALTER DATABASE "{{ database.name }}" SET TABLESPACE "{{ database.tablespace }}";
+\connect "{{ database.name }}"
 {% endif %}
 
 -- allow connection
