@@ -26,7 +26,7 @@ def text(value):
 
 def invoke(script, common, args, check=True, sensitive=False):
     command = [f"{BIN}/{script}"] + common + args
-    proc = subprocess.run(command, text=True, stdout=subprocess.PIPE,
+    proc = subprocess.run(command, universal_newlines=True, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, timeout=120)
     if check and proc.returncode:
         detail = "<sensitive output redacted>" if sensitive else proc.stdout[-3000:]
@@ -34,17 +34,37 @@ def invoke(script, common, args, check=True, sensitive=False):
     return proc.returncode, proc.stdout
 
 
+def escape_property_value(value):
+    """Encode a value for java.util.Properties.load(InputStream) (ISO-8859-1 + \\uXXXX)."""
+    parts = []
+    for ch in str(value):
+        if ch == "\\":
+            parts.append("\\\\")
+        elif ch == "\n":
+            parts.append("\\n")
+        elif ch == "\r":
+            parts.append("\\r")
+        elif ch == "\t":
+            parts.append("\\t")
+        elif ch == "\f":
+            parts.append("\\f")
+        elif 0x20 <= ord(ch) <= 0x7E:
+            parts.append(ch)
+        else:
+            raw = ch.encode("utf-16-be")
+            for idx in range(0, len(raw), 2):
+                parts.append(f"\\u{int.from_bytes(raw[idx:idx + 2], 'big'):04x}")
+    escaped = "".join(parts)
+    return "\\" + escaped if escaped.startswith(" ") else escaped
+
+
 def properties_call(script, common, prefix, values, sensitive=False):
     fd, path = tempfile.mkstemp(prefix=".pigsty-kafka-", dir=ETC, text=True)
     try:
         os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w") as stream:
+        with os.fdopen(fd, "w", encoding="ascii") as stream:
             for key, value in values.items():
-                escaped = (str(value).replace("\\", "\\\\")
-                           .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t"))
-                if escaped.startswith(" "):
-                    escaped = "\\" + escaped
-                stream.write(f"{key}={escaped}\n")
+                stream.write(f"{key}={escape_property_value(value)}\n")
         invoke(script, common, prefix + ["--add-config-file", path], sensitive=sensitive)
     finally:
         try:
@@ -184,11 +204,15 @@ def converge_user(common, user, cache, salt, changed):
 
 
 def topic_description(common, name):
+    pattern = re.escape(name)
     rc, out = invoke("kafka-topics.sh", common,
-                     ["--describe", "--topic", name], check=False)
+                     ["--describe", "--topic", pattern], check=False)
     if rc:
         return None, out
-    header = next((line for line in out.splitlines() if "PartitionCount:" in line), "")
+    header = next((
+        line for line in out.splitlines()
+        if "PartitionCount:" in line and
+        re.match(rf"^\s*Topic:\s+{pattern}\s", line)), "")
     partitions = re.search(r"PartitionCount:\s*(\d+)", header)
     replication = re.search(r"ReplicationFactor:\s*(\d+)", header)
     if not partitions or not replication:
@@ -223,7 +247,7 @@ def converge_topic(common, topic, changed):
         raise Failure(f"topic {name} has {current_partitions} partitions; partition count cannot decrease")
     if desired_partitions > current_partitions:
         invoke("kafka-topics.sh", common,
-               ["--alter", "--topic", name, "--partitions", str(desired_partitions)])
+               ["--alter", "--topic", re.escape(name), "--partitions", str(desired_partitions)])
         changed.append(f"topic-partitions:{name}:{current_partitions}->{desired_partitions}")
     desired_config = {key: text(value) for key, value in topic.get("config", {}).items()}
     if desired_config:
@@ -261,7 +285,7 @@ def replication_warnings(common, spec):
         "equal to its min.insync.replicas: rolling restarts refuse to take any of its "
         "replicas down; lower its min.insync.replicas or raise its replication factor"
         for topic in spec.get("topics", [])
-        if 1 < int(topic["replication_factor"]) ==
+        if 1 < int(topic["replication_factor"]) <=
         int(topic.get("config", {}).get("min.insync.replicas", cluster_min))]
     state, _ = topic_description(common, "__consumer_offsets")
     frozen = spec.get("replication_factor")

@@ -74,6 +74,35 @@
       {{ (copies | selectattr('commissioned', 'defined') | selectattr('commissioned') | list + copies)
          | first | default({}) }}
 
+- name: reject conflicting secret copies across cluster members
+  when: kafka_security == 'scram'
+  vars:
+    kafka_secret_hosts: >-
+      {%- set hosts = [] -%}
+      {%- for host in kafka_cluster_members -%}
+      {%-   if hostvars[host].kafka_node_secrets_internal | default({}) | length > 0 -%}
+      {%-     set _ = hosts.append(host) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ hosts }}
+    kafka_secret_ref: "{{ kafka_secret_hosts | first | default('') }}"
+    kafka_secret_divergent: >-
+      {%- set bad = [] -%}
+      {%- for host in kafka_secret_hosts[1:] -%}
+      {%-   if hostvars[host].kafka_node_secrets_internal != hostvars[kafka_secret_ref].kafka_node_secrets_internal -%}
+      {%-     set _ = bad.append(host) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ bad }}
+  assert:
+    that:
+      - kafka_secret_divergent | length == 0
+    fail_msg: >-
+      Cluster members of {{ kafka_cluster }} hold conflicting /etc/kafka/secrets.yml
+      copies (reference {{ kafka_secret_ref }}; differing {{ kafka_secret_divergent | join(', ') }}).
+      Reconcile /etc/kafka/secrets.yml from a known-good member before rerunning so
+      working credentials are not overwritten.
+
 - name: reject node state copies that disagree with formatted storage
   when: >-
     (kafka_manifest_internal | length > 0) != (kafka_any_formatted_internal | bool) or
@@ -330,9 +359,9 @@
       Retire it first with ./kafka-rm.yml -l {{ inventory_hostname }}, then rerun.
 
 # only the initial controllers of a never-commissioned cluster carry the
-# frozen voter set; every later node formats without one and joins in launch.
-# The active slot is the one scram credential needed before any admin call:
-# brokers and the admin channel use it, provision creates the monitor
+# frozen voter set and initial bootstrap SCRAM record; every later node and
+# every pure broker formats with --no-initial-controllers and receives SCRAM
+# credentials from the controller quorum via metadata replication.
 - name: format uninitialized kafka storage with explicit dynamic-quorum mode
   when:
     - not kafka_storage_formatted_internal
@@ -340,6 +369,9 @@
   become_user: kafka
   no_log: "{{ kafka_security == 'scram' }}"
   vars:
+    kafka_initial_controller_format: >-
+      {{ kafka_has_controller | bool and
+         not (kafka_manifest_internal.commissioned | default(true) | bool) }}
     kafka_initial_controllers_arg: >-
       {%- set specs = [] -%}
       {%- for controller in kafka_manifest_internal.initial_controllers -%}
@@ -354,9 +386,8 @@
           '--cluster-id', kafka_manifest_internal.cluster_id,
           '--config', '/etc/kafka/server.properties'] +
          (['--initial-controllers', kafka_initial_controllers_arg]
-          if (kafka_has_controller | bool and
-              not (kafka_manifest_internal.commissioned | default(true) | bool))
+          if kafka_initial_controller_format | bool
           else ['--no-initial-controllers']) +
          (['--add-scram', 'SCRAM-SHA-512=[name=' ~ kafka_broker_principal_internal ~ ',password=' ~ kafka_broker_password_internal ~ ']']
-          if kafka_security == 'scram' else []) }}
+          if (kafka_security == 'scram' and kafka_initial_controller_format | bool) else []) }}
 ...

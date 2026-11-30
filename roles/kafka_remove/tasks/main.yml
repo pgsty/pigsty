@@ -34,7 +34,7 @@
 # removal has no outsiders and therefore needs no live retirement anchor.
 - name: derive kafka retirement topology
   when: not kafka_safeguard | bool
-  tags: kafka_retire
+  tags: [ always ]
   set_fact:
     kafka_rm_partial_internal: "{{ kafka_rm_outsiders | length > 0 }}"
     kafka_rm_survivor_internal: >-
@@ -64,7 +64,7 @@
   when: >-
     not kafka_safeguard | bool and kafka_rm_partial_internal | bool and
     (kafka_rm_survivor_internal | length == 0 or kafka_rm_ctl_survivor_internal | length == 0)
-  tags: kafka_retire
+  tags: [ kafka_retire, kafka_data ]
   any_errors_fatal: true
   ignore_errors: false
   assert:
@@ -88,7 +88,8 @@
 # service is stopped or any data is removed.
 - name: inspect live quorum for retirement
   when: not kafka_safeguard | bool and kafka_rm_ctl_survivor_internal | length > 0
-  tags: kafka_retire
+  tags: [ kafka_retire, kafka_data ]
+  check_mode: false
   # Delegation is templated before when; full removal has no survivor.
   delegate_to: "{{ kafka_rm_ctl_survivor_internal | default(inventory_hostname, true) }}"
   become_user: kafka
@@ -104,9 +105,9 @@
 # is unknown: an unreadable quorum fails closed instead of skipping retirement
 - name: require readable quorum before retiring a controller
   when: >-
-    not ansible_check_mode and not kafka_safeguard | bool and kafka_rm_partial_internal | bool and
+    not kafka_safeguard | bool and kafka_rm_partial_internal | bool and
     kafka_role | default('combined') in ['combined', 'controller']
-  tags: kafka_retire
+  tags: [ kafka_retire, kafka_data ]
   any_errors_fatal: true
   ignore_errors: false
   assert:
@@ -123,8 +124,11 @@
 # quorum membership changes are strictly serialized across leaving members,
 # and a failed change stops the whole play before anything is torn down
 - name: retire kraft voter entry
-  when: not kafka_safeguard | bool and kafka_rm_voter_directory_internal | length > 0
-  tags: kafka_retire
+  when:
+    - not ansible_check_mode
+    - not kafka_safeguard | bool
+    - kafka_rm_voter_directory_internal | length > 0
+  tags: [ kafka_retire, kafka_data ]
   throttle: 1
   any_errors_fatal: true
   ignore_errors: false
@@ -144,6 +148,12 @@
          | selectattr('id', 'equalto', kafka_seq | int)
          | map(attribute='directoryId') | list | first | default('')) }}
 
+- name: mark kafka voter retirement completed
+  when: not kafka_safeguard | bool
+  tags: [ kafka_retire, kafka_data ]
+  set_fact:
+    kafka_rm_retired_internal: true
+
 #--------------------------------------------------------------#
 # Deregister Monitoring Targets               [kafka_deregister]
 #--------------------------------------------------------------#
@@ -159,6 +169,20 @@
 #--------------------------------------------------------------#
 # Stop Kafka Services                                    [kafka]
 #--------------------------------------------------------------#
+# never let --skip-tags kafka_retire wipe a partial member without retiring it
+- name: require retirement before wiping a partial cluster member
+  when: not kafka_safeguard | bool and kafka_rm_partial_internal | bool and kafka_rm_data | bool
+  tags: kafka_data
+  any_errors_fatal: true
+  ignore_errors: false
+  assert:
+    that:
+      - kafka_rm_retired_internal | default(false) | bool
+    fail_msg: >-
+      Refusing to wipe data on a partial cluster member while kafka_retire is
+      skipped. Retire the member from live metadata before deleting its disk,
+      or remove the whole cluster with -l {{ kafka_cluster }}.
+
 # when a whole cluster goes away together with its data, its last members can
 # never finish a controlled shutdown (no quorum is left to approve it) and
 # would hang until systemd times out and leaves a failed unit behind. Nothing
@@ -168,8 +192,8 @@
   when: >-
     not kafka_safeguard | bool and kafka_rm_data | bool and
     not (kafka_rm_partial_internal | default(true) | bool)
-  tags: [ kafka, kafka_config, kafka_data ]
-  shell: systemctl kill --signal=SIGKILL kafka; systemctl stop kafka; systemctl reset-failed kafka; true
+  tags: kafka_data
+  shell: systemctl kill --kill-who=main --signal=SIGKILL kafka; systemctl stop kafka; systemctl reset-failed kafka; true
   args: { executable: /bin/bash }
   changed_when: false
 
@@ -192,10 +216,11 @@
 # they are reassigned explicitly.
 - name: retire kafka broker registration
   when:
+    - not ansible_check_mode
     - not kafka_safeguard | bool
     - kafka_rm_survivor_internal | length > 0
     - kafka_role | default('combined') in ['combined', 'broker']
-  tags: kafka_retire
+  tags: [ kafka_retire, kafka_data ]
   any_errors_fatal: true
   ignore_errors: false
   ignore_unreachable: false
@@ -221,7 +246,8 @@
     - not kafka_safeguard | bool
     - kafka_rm_survivor_internal | length > 0
     - kafka_role | default('combined') in ['combined', 'broker']
-  tags: kafka_retire
+  tags: [ kafka_retire, kafka_data ]
+  check_mode: false
   delegate_to: "{{ kafka_rm_survivor_internal | default(inventory_hostname, true) }}"
   become_user: kafka
   shell: >-
@@ -237,13 +263,15 @@
   when: >-
     not kafka_safeguard | bool and kafka_rm_survivor_internal | length > 0 and
     kafka_rm_replicas_internal.stdout | default('0') | trim | int > 0
-  tags: kafka_retire
+  tags: [ kafka_retire, kafka_data ]
   debug:
     msg: >-
       {{ kafka_rm_replicas_internal.stdout | trim }} partition replicas remain
       assigned to retired broker {{ kafka_seq }}: they stay under-replicated
-      until a replacement with the same kafka_seq rejoins via kafka.yml, or
-      until you reassign them with a reviewed kafka-reassign-partitions.sh plan.
+      until a replacement with the same kafka_seq rejoins via kafka.yml (which
+      inherits assignments and resyncs only from surviving replicas; records
+      with no other replica are lost if this disk is wiped), or until you
+      reassign them with a reviewed kafka-reassign-partitions.sh plan.
 
 #--------------------------------------------------------------#
 # Remove Runtime Integration                      [kafka_config]

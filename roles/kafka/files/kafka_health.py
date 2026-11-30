@@ -17,7 +17,7 @@ MAX_QUORUM_LAG_TIME_MS = 5000
 def run(name, args, timeout=20):
     command = [f"{BIN}/{name}"] + args
     try:
-        proc = subprocess.run(command, text=True, stdout=subprocess.PIPE,
+        proc = subprocess.run(command, universal_newlines=True, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 124, str(exc)
@@ -99,10 +99,10 @@ def listener_reachable(bootstrap_servers):
 def global_health(ns):
     """Quorum caught up, every partition led and fully in sync.
 
-    No separate under-min-isr filter: a partition below min.insync.replicas is
-    either under-replicated (caught here) or has fewer replicas than
-    min.insync.replicas by design, which no amount of waiting heals and which
-    the restart preflight reports per topic instead.
+    No separate under-min-isr filter: a partition below its effective
+    min.insync.replicas is under-replicated (caught here), and the restart
+    preflight checks each topic's effective min.insync.replicas before taking
+    any replica down.
     """
     if not listener_reachable(ns.bootstrap_server):
         return False, set(), {"listener": False}, {"listener": "unreachable"}
@@ -152,41 +152,52 @@ def parse_partitions(out):
     return topic_min, result
 
 
-def partitions(ns):
+def partitions(ns, include_min_isr=True):
     rc, out = run("kafka-topics.sh", client_args(ns) + ["--describe"])
     if rc:
         raise RuntimeError(out)
     topic_min, result = parse_partitions(out)
-    default_min = cluster_min_isr(ns)
-    for item in result:
-        item["min_isr"] = topic_min.get(item["topic"], default_min)
+    if include_min_isr:
+        default_min = cluster_min_isr(ns)
+        for item in result:
+            item["min_isr"] = topic_min.get(item["topic"], default_min)
     return result
 
 
 def restart_risks(parts, node_id):
-    """Split the partitions a restart of node_id drops below min.insync.replicas.
+    """Split the partitions a restart of node_id drops below effective minISR.
 
-    Blocking: a replicated partition that the restart takes from writable to
-    not, which a lower min.insync.replicas or one more replica would have
-    avoided. Warned only: a single-replica partition (no redundancy by choice,
-    offline until the node is back) or one with fewer replicas than
-    min.insync.replicas (never writable with acks=all anyway).
+    Kafka clamps min.insync.replicas to the partition's replica count
+    (Partition.effectiveMinIsr), so a replicated partition with minISR >= RF
+    is acks=all writable before the restart and loses writability during it.
+    Blocking: any replicated partition (RF > 1) that the restart drops below
+    its effective minISR. Warned only: a single-replica partition (no
+    redundancy by choice, offline until the node is back).
     """
     unsafe, warnings = [], []
     for part in parts:
         if node_id not in part["replicas"]:
             continue
+        replicas = len(part["replicas"])
+        effective_min = min(part["min_isr"], replicas)
         remaining = len(part["isr"] - {node_id})
-        if remaining >= part["min_isr"]:
+        if remaining >= effective_min:
             continue
         item = {"topic": part["topic"], "partition": part["partition"],
-                "replicas": len(part["replicas"]), "remaining_isr": remaining,
-                "min_isr": part["min_isr"]}
-        if len(part["replicas"]) > 1 and len(part["replicas"]) >= part["min_isr"]:
+                "replicas": replicas, "remaining_isr": remaining,
+                "min_isr": part["min_isr"], "effective_min_isr": effective_min}
+        if replicas > 1:
             unsafe.append(item)
         else:
             warnings.append(item)
     return unsafe, warnings
+
+
+def is_permanent_min_isr_block(unsafe):
+    """True when every preflight blocker is a topic with RF == effective minISR."""
+    return bool(unsafe) and all(
+        "effective_min_isr" in item and item["replicas"] == item["effective_min_isr"]
+        for item in unsafe)
 
 
 def stored_password(text, slot):
@@ -311,8 +322,12 @@ def selftest():
          risks(risk({1, 2}, 2), risk({1, 2, 3}, 3)) == (2, 0)),
         ("restart of a single-replica partition only warns",
          risks(risk({1}, 1), risk({1}, 2)) == (0, 2)),
-        ("restart of a partition with fewer replicas than min isr only warns",
-         risks(risk({1, 2}, 3)) == (0, 1)),
+        ("restart of a partition with min isr above replicas blocks (effectiveMinIsr clamp)",
+         risks(risk({1, 2}, 3)) == (1, 0)),
+        ("permanent min isr fast-fail matches RF == effective minISR and ignores controller blockers",
+         is_permanent_min_isr_block(restart_risks([risk({1, 2}, 3)], 1)[0]) and
+         not is_permanent_min_isr_block([{"reason": "controller_majority"}]) and
+         not is_permanent_min_isr_block([])),
         ("stored slot passwords are read plain or quoted",
          stored_password("broker_a_password: Ab1\nbroker_b_password: '123'\n", "a") == "Ab1" and
          stored_password("broker_a_password: Ab1\nbroker_b_password: '123'\n", "b") == "123"),
@@ -350,26 +365,29 @@ def main():
     if ns.mode != "cluster":
         if ns.node_id is None:
             parser.error("--node-id is required for pre/post")
-        try:
-            parts = partitions(ns)
-        except RuntimeError as exc:
-            report.update(healthy=False, error=str(exc)[-2000:])
-            print(json.dumps(report, sort_keys=True))
-            return 1
-        if ns.mode == "pre":
-            unsafe, warnings = restart_risks(parts, ns.node_id)
-            if warnings:
-                report["warnings"] = warnings
-            if unsafe:
-                report["hint"] = (
-                    "these partitions have as many replicas as min.insync.replicas: "
-                    "restarting any replica stops acks=all writes. Lower the topic's "
-                    "min.insync.replicas or raise its replication factor, then rerun")
-        else:
-            unsafe = [{"topic": part["topic"], "partition": part["partition"],
-                       "reason": "target_not_caught_up"}
-                      for part in parts
-                      if ns.node_id in part["replicas"] and ns.node_id not in part["isr"]]
+        unsafe = []
+        if ns.broker:
+            try:
+                parts = partitions(ns, include_min_isr=(ns.mode == "pre"))
+            except RuntimeError as exc:
+                report.update(healthy=False, error=str(exc)[-2000:])
+                print(json.dumps(report, sort_keys=True))
+                return 1
+            if ns.mode == "pre":
+                unsafe, warnings = restart_risks(parts, ns.node_id)
+                if warnings:
+                    report["warnings"] = warnings
+                if unsafe:
+                    report["hint"] = (
+                        "these partitions have effective min.insync.replicas equal to "
+                        "their replication factor: restarting any replica stops acks=all "
+                        "writes. Lower the topic's min.insync.replicas or raise its "
+                        "replication factor, then rerun")
+            else:
+                unsafe = [{"topic": part["topic"], "partition": part["partition"],
+                           "reason": "target_not_caught_up"}
+                          for part in parts
+                          if ns.node_id in part["replicas"] and ns.node_id not in part["isr"]]
         if ns.controller:
             majority = len(voters) // 2 + 1
             if ns.mode == "pre" and len(voters - {ns.node_id}) < majority:
@@ -393,8 +411,7 @@ def main():
     print(json.dumps(report, sort_keys=True))
     if report["healthy"]:
         return 0
-    if (ns.mode == "pre" and report.get("unsafe") and
-            all(item.get("replicas") == item.get("min_isr") for item in report["unsafe"])):
+    if ns.mode == "pre" and is_permanent_min_isr_block(report.get("unsafe")):
         return 3
     return 1
 

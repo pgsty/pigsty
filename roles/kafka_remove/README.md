@@ -53,7 +53,7 @@ Steps:
 | `kafka`            | stop kafka & kafka_exporter services        |
 | `kafka_retire`     | retire voter and broker registration via a survivor |
 | `kafka_config`     | stop services; remove runtime integration   |
-| `kafka_data`       | stop services; remove data/runtime state    |
+| `kafka_data`       | retire partial member, stop services, remove data/runtime state |
 | `kafka_pkg`        | uninstall kafka-stack packages              |
 
 

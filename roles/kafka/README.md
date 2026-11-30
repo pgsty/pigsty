@@ -188,11 +188,12 @@ bracketed names inside the task files are section labels, not tags.
 Changing `kafka_jmx_exporter_enabled` requires a full `./kafka.yml` convergence
 because the Kafka JVMs must be rolling restarted; `-t register` alone only
 updates VictoriaMetrics target files. When JMX is disabled on an instance, its
-JVM, KRaft, broker, and per-instance liveness metrics and alerts are unavailable.
-Disabling JMX cluster-wide also removes that cluster from Kafka Overview and
-Kafka Instance discovery, and `KafkaDown` can no longer detect it. The separate
-`kafka_exporter` replicas remain active, so topic, partition, and consumer-group
-metrics continue to work.
+JVM, KRaft, broker, and per-instance liveness metrics and alerts are unavailable;
+reliable `KafkaControllerCountMismatch` evaluation requires JMX coverage on every
+controller-capable member. Disabling JMX cluster-wide also removes that cluster
+from Kafka Overview and Kafka Instance discovery, and `KafkaDown` can no longer
+detect it. The separate `kafka_exporter` replicas remain active, so topic,
+partition, and consumer-group metrics continue to work.
 
 Topology, listeners, storage paths, replication safety, authorizer, TLS, and SASL
 keys are role-owned and cannot be overridden through `kafka_parameters`.
@@ -210,10 +211,11 @@ Full parameter reference: [KAFKA Configuration](https://pigsty.io/docs/kafka/con
 - A healthy cluster with static changes performs a strict one-at-a-time rolling
   restart with pre/post quorum, offline-partition, under-replicated, minISR, and
   ISR catch-up gates; expansion admits newly formatted pure brokers one at a time.
-- The minISR preflight blocks only a restart that would make a replicated
-  partition lose acks=all writability: a topic whose replication factor equals
-  its `min.insync.replicas` (RF > 1) stops the roll with that fix named. A
-  single-replica topic has no redundancy to protect, so its partitions on the
+- The minISR preflight blocks any restart that would make a replicated
+  partition lose acks=all writability: because Kafka clamps `min.insync.replicas`
+  to the partition's replica count (`effectiveMinIsr`), any topic with `RF > 1`
+  and `min.insync.replicas >= RF` stops the roll immediately with that fix named.
+  A single-replica topic has no redundancy to protect, so its partitions on the
   restarting node just go offline with a warning. Declared `kafka_topics` must
   have a `replication_factor` no lower than their effective
   `min.insync.replicas` (topic `config`, else the frozen cluster value).
@@ -221,11 +223,13 @@ Full parameter reference: [KAFKA Configuration](https://pigsty.io/docs/kafka/con
   JMX rules, env, unit, and in `scram` mode its pem bundle and the CA) is newer
   than its Kafka process. No extra state is kept: a change rendered by a run
   that failed before the restart is picked up by the next run.
-- While a cluster is degraded (a dead member not yet replaced), the launch
-  health gates refuse to proceed. `./kafka.yml -l <cls> --skip-tags kafka_launch`
-  still converges users, ACLs, quotas, topics and monitoring without starting,
-  restarting or joining anything; config rendered meanwhile is rolled out by
-  the next full run.
+- While a cluster is degraded (e.g. a stopped Kafka process or under-replicated
+  partitions, with all selected machines Ansible-reachable and at least one
+  broker serving admin requests), the launch health gates refuse to proceed.
+  `./kafka.yml -l <cls> --skip-tags kafka_launch` still converges users, ACLs,
+  quotas, topics and monitoring while skipping Kafka launch and rolling restarts
+  (the monitoring stage may still update `kafka_exporter`); config rendered
+  meanwhile is rolled out by the next full run.
 - A sole controller/broker cannot restart without downtime: such a restart
   proceeds with a logged warning and a brief unavoidable outage. A two-controller
   quorum likewise loses its majority while either one restarts: the roll keeps
@@ -274,7 +278,8 @@ Full parameter reference: [KAFKA Configuration](https://pigsty.io/docs/kafka/con
   `./kafka-rm.yml -l <ip>` (retires the dead voter entry and broker registration
   through a surviving member, even when the node is unreachable), reprovision
   with `./node.yml -l <ip>`, then `./kafka.yml -l <cls>` — the rejoining broker
-  re-inherits its partition assignment and resyncs automatically.
+  inherits its partition assignments and resyncs records from surviving replicas
+  (records with no surviving replica require a backup).
 - `default.replication.factor` and existing topic RF never change automatically after
   expansion; use a reviewed `kafka-reassign-partitions.sh` plan.
 - Clients must resolve and reach every broker's `inventory_hostname` directly:

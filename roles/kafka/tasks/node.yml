@@ -17,33 +17,41 @@
     roll_host: "{{ roll_step.host }}"
     roll_restart: "{{ roll_step.restart | bool }}"
     roll_node: "{{ (kafka_controller_nodes + kafka_broker_nodes) | selectattr('host', 'equalto', roll_step.host) | first }}"
-    roll_gate: "{{ (kafka_broker_nodes | rejectattr('host', 'equalto', roll_step.host) | list + kafka_broker_nodes) | first }}"
+    roll_other_brokers: "{{ kafka_broker_nodes | rejectattr('host', 'equalto', roll_step.host) | list }}"
+    roll_gate: "{{ (roll_other_brokers + kafka_broker_nodes) | first }}"
+    roll_bootstrap_nodes: "{{ roll_other_brokers if roll_other_brokers | length > 0 else kafka_broker_nodes }}"
+    roll_bootstrap: >-
+      {{ roll_bootstrap_nodes | map(attribute='host')
+         | zip(roll_bootstrap_nodes | map(attribute='port')) | map('join', ':') | join(',') }}
     roll_is_controller: "{{ roll_node.role != 'broker' }}"
     roll_is_broker: "{{ roll_node.role != 'controller' }}"
-    roll_health_args: "{{ ['--bootstrap-server', roll_gate.host ~ ':' ~ roll_gate.port, '--node-id', roll_node.seq | string] }}"
-    roll_only_node: >-
-      {{ (roll_is_controller | bool and kafka_controller_nodes | length == 1) or
-         (roll_is_broker | bool and kafka_broker_nodes | length == 1) }}
+    roll_health_args: "{{ ['--bootstrap-server', roll_bootstrap, '--node-id', roll_node.seq | string] }}"
+    roll_only_controller: "{{ roll_is_controller | bool and kafka_controller_nodes | length == 1 }}"
+    roll_only_broker: "{{ roll_is_broker | bool and kafka_broker_nodes | length == 1 }}"
     roll_two_controllers: "{{ roll_is_controller | bool and kafka_controller_nodes | length == 2 }}"
+    roll_need_controller_pre: "{{ roll_is_controller | bool and not (roll_only_controller | bool) and not (roll_two_controllers | bool) }}"
+    roll_need_broker_pre: "{{ roll_is_broker | bool and not (roll_only_broker | bool) }}"
   block:
 
     # transient unsafety (a peer still catching up after an earlier step) heals
     # by itself, so the preflight retries briefly before giving up; a topic
-    # whose replication factor equals its min.insync.replicas never does, and
-    # the failure names it with the fix. Two voters can never keep a majority
-    # while one of them restarts, so that topology skips the controller
-    # majority requirement and keeps only the broker minisr preflight.
+    # whose replication factor equals its effective min.insync.replicas never
+    # does, and the failure names it with the fix. Sole-controller and
+    # sole-broker exceptions apply independently, and two voters skip the
+    # majority check while preserving both voter membership and broker minISR.
     # Inventory can declare two controllers while a replacement is still only
     # an observer: never restart the sole live voter under that escape.
     - name: preflight quorum and minisr before restarting {{ roll_host }}
-      when: roll_restart | bool and not roll_only_node | bool
+      when: >-
+        roll_restart | bool and
+        (roll_need_controller_pre | bool or roll_need_broker_pre | bool or roll_two_controllers | bool)
       delegate_to: "{{ roll_gate.host }}"
       become_user: kafka
       command:
         argv: >-
           {{ ['/usr/local/bin/pigsty-kafka-health', 'pre'] + roll_health_args +
-             (['--controller'] if roll_is_controller | bool and not roll_two_controllers | bool else []) +
-             (['--broker'] if roll_is_broker | bool else []) }}
+             (['--controller'] if roll_need_controller_pre | bool else []) +
+             (['--broker'] if roll_need_broker_pre | bool else []) }}
       register: roll_preflight_internal
       changed_when: false
       vars:
@@ -58,20 +66,28 @@
       delay: 4
       until: roll_preflight_ok | bool or roll_preflight_internal.rc == 3
 
-    # the preflight lets through partitions a restart cannot make worse than
-    # their topic already accepts: single-replica ones go offline, those with
-    # fewer replicas than min.insync.replicas were never acks=all writable
+    # the preflight lets through single-replica partitions that have no
+    # redundancy to protect and go offline until the restarting node is back
     - name: warn about the unavoidable outage restarting {{ roll_host }}
-      when: roll_restart | bool and (roll_only_node | bool or roll_two_controllers | bool or roll_exposed | length > 0)
+      when: >-
+        roll_restart | bool and
+        (roll_only_controller | bool or roll_only_broker | bool or
+         roll_two_controllers | bool or roll_exposed | length > 0)
       vars:
         roll_exposed: >-
           {{ (roll_preflight_internal.stdout | default('{}', true) | from_json).warnings
              | default([]) | map(attribute='topic') | unique | list }}
       debug:
         msg: >-
-          {% if roll_only_node | bool %}
-          {{ roll_host }} is the only {{ 'controller' if roll_is_controller | bool else 'broker' }}
-          in {{ kafka_cluster }}; restarting it causes a brief unavoidable service outage.
+          {% if roll_only_controller | bool and roll_only_broker | bool %}
+          {{ roll_host }} is the only controller and broker in {{ kafka_cluster }};
+          restarting it causes a brief unavoidable service outage.
+          {% elif roll_only_controller | bool %}
+          {{ roll_host }} is the only controller in {{ kafka_cluster }}; restarting
+          it pauses metadata changes and leader elections until it is back.
+          {% elif roll_only_broker | bool %}
+          {{ roll_host }} is the only broker in {{ kafka_cluster }}; restarting it
+          causes a brief unavoidable client outage.
           {% elif roll_two_controllers | bool %}
           {{ kafka_cluster }} has only two controllers: the kraft quorum has no
           majority while {{ roll_host }} restarts, so metadata changes and leader
@@ -80,7 +96,7 @@
           {% if roll_exposed | length > 0 %}
           Topics without the replicas to ride out a restart
           ({{ roll_exposed | join(', ') }}): their partitions on {{ roll_host }}
-          are unavailable or not acks=all writable until it is back.
+          are unavailable until it is back.
           {% endif %}
 
     - name: "{{ 'restart' if roll_restart | bool else 'start' }} kafka on {{ roll_host }}"
