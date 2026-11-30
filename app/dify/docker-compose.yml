@@ -4,7 +4,7 @@
 # kept external and mutable app data routed through DIFY_DATA.
 # ==================================================================
 # File: https://github.com/pgsty/pigsty/blob/main/app/dify/docker-compose.yml
-# Src:  https://github.com/langgenius/dify/blob/1.19.0/docker/docker-compose.yaml
+# Src:  https://github.com/langgenius/dify/blob/1.20.0/docker/docker-compose.yaml
 # Doc:  https://pigsty.io/docs/app/dify
 
 x-shared-env: &shared-api-worker-env
@@ -13,6 +13,8 @@ x-shared-env: &shared-api-worker-env
   SERVICE_API_URL: ${SERVICE_API_URL:-}
   APP_API_URL: ${APP_API_URL:-}
   APP_WEB_URL: ${APP_WEB_URL:-}
+  DEEPEVAL_DISABLE_DOTENV: ${DEEPEVAL_DISABLE_DOTENV-1}
+  DEEPEVAL_TELEMETRY_OPT_OUT: ${DEEPEVAL_TELEMETRY_OPT_OUT-1}
   FILES_URL: ${FILES_URL:-}
   INTERNAL_FILES_URL: ${INTERNAL_FILES_URL:-}
   LANG: ${LANG:-en_US.UTF-8}
@@ -598,7 +600,6 @@ services:
   # Init container to fix permissions on the persisted API and plugin storage.
   # Plugin daemon 0.6.12+ runs as uid 1001 instead of root; each directory has
   # its own flag so upgraded installs also hand over root-owned plugin files.
-  # Ported from langgenius/dify#45615 (fix for #45597, not merged in 1.19.0).
   init_permissions:
     image: busybox:latest
     command:
@@ -622,7 +623,7 @@ services:
 
   # API service
   api:
-    image: langgenius/dify-api:1.19.0
+    image: langgenius/dify-api:1.20.0
     restart: always
     env_file:
       - .env
@@ -669,7 +670,7 @@ services:
 
   # WebSocket service for workflow collaboration.
   api_websocket:
-    image: langgenius/dify-api:1.19.0
+    image: langgenius/dify-api:1.20.0
     restart: always
     profiles:
       - collaboration
@@ -705,7 +706,7 @@ services:
   # worker service
   # The Celery worker for processing the queue.
   worker:
-    image: langgenius/dify-api:1.19.0
+    image: langgenius/dify-api:1.20.0
     restart: always
     env_file:
       - .env
@@ -749,7 +750,7 @@ services:
   # worker_beat service
   # Celery beat for scheduling periodic tasks.
   worker_beat:
-    image: langgenius/dify-api:1.19.0
+    image: langgenius/dify-api:1.20.0
     restart: always
     env_file:
       - .env
@@ -775,10 +776,13 @@ services:
 
   # Frontend web application.
   web:
-    image: langgenius/dify-web:1.19.0
+    image: langgenius/dify-web:1.20.0
     restart: always
     environment:
       CONSOLE_API_URL: ${CONSOLE_API_URL:-}
+      CONSOLE_WEB_URL: ${CONSOLE_WEB_URL:-}
+      SERVICE_API_URL: ${SERVICE_API_URL:-}
+      APP_WEB_URL: ${APP_WEB_URL:-}
       SERVER_CONSOLE_API_URL: ${SERVER_CONSOLE_API_URL:-http://api:5001}
       APP_API_URL: ${APP_API_URL:-}
       AMPLITUDE_API_KEY: ${AMPLITUDE_API_KEY:-}
@@ -787,7 +791,6 @@ services:
       NEXT_PUBLIC_SOCKET_URL: ${NEXT_PUBLIC_SOCKET_URL:-ws://localhost}
       SENTRY_DSN: ${WEB_SENTRY_DSN:-}
       NEXT_TELEMETRY_DISABLED: ${NEXT_TELEMETRY_DISABLED:-0}
-      EXPERIMENTAL_ENABLE_VINEXT: ${EXPERIMENTAL_ENABLE_VINEXT:-false}
       TEXT_GENERATION_TIMEOUT_MS: ${TEXT_GENERATION_TIMEOUT_MS:-60000}
       WORKFLOW_GENERATION_TIMEOUT_MS: ${WORKFLOW_GENERATION_TIMEOUT_MS:-180000}
       CSP_WHITELIST: ${CSP_WHITELIST:-}
@@ -860,7 +863,7 @@ services:
   # shellctl refuses to start without a non-empty DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN;
   # Compose interpolates the same .env value into agent_backend.
   local_sandbox:
-    image: langgenius/dify-agent-local-sandbox:1.19.0
+    image: langgenius/dify-agent-local-sandbox:1.20.0
     command: ["shellctl", "serve", "--listen", "0.0.0.0:5004", "--require-auth-token"]
     restart: always
     environment:
@@ -885,7 +888,7 @@ services:
 
   # plugin daemon
   plugin_daemon:
-    image: langgenius/dify-plugin-daemon:0.6.14-local
+    image: langgenius/dify-plugin-daemon:0.6.15-local
     restart: always
     env_file:
       - .env
@@ -953,7 +956,7 @@ services:
 
   # Dify Agent backend service.
   agent_backend:
-    image: langgenius/dify-agent-backend:1.19.0
+    image: langgenius/dify-agent-backend:1.20.0
     restart: always
     environment:
       DIFY_AGENT_REDIS_URL: ${DIFY_AGENT_REDIS_URL:-redis://:${REDIS_PASSWORD:-difyai123456}@redis:6379/2}

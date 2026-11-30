@@ -4,8 +4,8 @@ Dify: https://dify.ai/
 
 The Innovation Engine for GenAI Applications, Dify is an open-source LLM app development platform. Orchestrate LLM apps from agents to complex AI workflows, with an RAG engine.
 
-- Targets [Dify v1.19.0](https://github.com/langgenius/dify/releases/tag/1.19.0)
-  with plugin daemon v0.6.14-local and sandbox v0.2.15.
+- Targets [Dify v1.20.0](https://github.com/langgenius/dify/releases/tag/1.20.0)
+  with plugin daemon v0.6.15-local and sandbox v0.2.15.
 - Upstream 1.19 splits Compose settings into `envs/**/*.defaults` plus
   per-service `.env` files. This template keeps a single `.env`, which `app.yml`
   updates from `apps.dify.conf`, and carries the required defaults in
