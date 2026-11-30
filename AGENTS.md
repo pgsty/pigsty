@@ -109,6 +109,7 @@ NEVER execute without user saying "yes, I confirm":
 - etcd-rm.yml       # Remove etcd cluster
 - minio-rm.yml      # Remove Silo object-storage cluster
 - kafka-rm.yml      # Remove Kafka cluster or member, data included
+- vault-rm.yml      # Remove VAULT cluster and every key in it
 
 - DROP DATABASE     # Delete database
 - DROP TABLE        # Delete table
@@ -426,6 +427,20 @@ Distributed consensus store module. ETCD serves as the Distributed Configuration
 - `param.md` - Complete ETCD parameter reference
 - `playbook.md` - ETCD deployment and maintenance playbooks
 - `monitor.md` - ETCD monitoring and health checks
+
+---
+
+### VAULT Module `/docs/vault/`
+Secret and key management module (OpenBao engine). Runs TLS and integrated Raft HA with static auto-unseal, file audit logging, daily snapshots, and VictoriaMetrics/Grafana observability; provides KV v2, Transit, and AppRole out of the box, and serves as the KMS for pg_tde and Silo KES. Destroying it makes everything encrypted with its keys unreadable.
+
+- `config.md` - Single-node and three-node topology, VIP entry, service domain and key material
+- `admin.md` - Cluster lifecycle, admin credentials, backup, snapshot restore, upgrade and removal
+- `usage.md` - Using KV, Transit and AppRole from applications
+- `param.md` - Complete VAULT parameter reference
+- `playbook.md` - VAULT playbooks and tags
+- `monitor.md` - Dashboard, logs and alert rules
+- `metric.md` - VAULT metrics
+- `faq.md` - Common VAULT issues
 
 ---
 

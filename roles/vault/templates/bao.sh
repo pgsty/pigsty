@@ -9,4 +9,4 @@
 #==============================================================#
 # admin token: root_token in files/pki/vault/init.json on admin node
 export BAO_ADDR="https://127.0.0.1:{{ vault_port }}"
-export BAO_CACERT="/etc/openbao/tls/ca.crt"
+[ -r /etc/pki/ca.crt ] && export BAO_CACERT="/etc/pki/ca.crt" || export BAO_CACERT="/etc/openbao/tls/ca.crt"

@@ -4,7 +4,7 @@ set -uo pipefail
 # File      :   vault-add
 # Desc      :   Create VAULT Cluster / Append Members
 # Ctime     :   2026-11-08
-# Mtime     :   2026-11-08
+# Mtime     :   2026-11-29
 # Path      :   bin/vault-add
 # Deps      :   ansible-playbook, vault.yml
 # Docs      :   https://pigsty.io/docs/vault/admin
@@ -58,7 +58,7 @@ if (($# == 0)); then
     log_warn "This operation will CREATE or UPDATE the vault cluster!"
     log_warn "It will not remove existing vault cluster, data, or keys"
     log_warn "but mis-configuration could lead to DOWNTIME!"
-    log_warn "if this is not what your want, Ctrl+C to abort before start!"
+    log_warn "if this is not what you want, Ctrl+C to abort before start!"
 
     # Countdown from 5 to 1
     for i in 5 4 3 2 1; do
@@ -110,7 +110,7 @@ done
 # Planning
 #---------------------------------#
 log_line "PLANNING"
-log_info "append new vault members: ${IP_LIST} to cluster '${VAULT_CLUSTER}'"
+log_info "append new vault members:${IP_LIST} to cluster '${VAULT_CLUSTER}'"
 log_warn "  append new members to cluster:"
 log_info "    $ ./vault.yml -l '${TARGET_PATTERN}'"
 
@@ -118,7 +118,7 @@ log_line "WARNING"
 log_warn "You are about to perform a vault cluster expand Operation!"
 log_warn "This operation will append new member to the existing vault cluster!"
 log_warn "Mis-configuration could lead to DOWNTIME!"
-log_warn "if this is not what your want, Ctrl+C to abort before start!"
+log_warn "if this is not what you want, Ctrl+C to abort before start!"
 
 # Countdown from 3 to 1
 for i in 3 2 1; do
@@ -147,10 +147,11 @@ log_info "append vault members${IP_LIST} to ${VAULT_CLUSTER} complete"
 # Summary
 #---------------------------------#
 log_line "SUMMARY"
-log_info "append vault members ${IP_LIST} to ${VAULT_CLUSTER} success"
+log_info "append vault members${IP_LIST} to ${VAULT_CLUSTER} success"
 
 log_line "INSTRUCTIONS"
-log_warn "also refresh config, certs, haproxy & backup script of existing vault members with"
-log_hint "$ ./vault.yml -l '${EXISTS_PATTERN}' -t vault_config,vault_launch,vault_haproxy,vault_backup"
+log_warn "also refresh config & certs of existing vault members (and VIP unicast peers if VIP enabled) with:"
+log_hint "$ ./vault.yml -l '${EXISTS_PATTERN}' -t vault_config,vault_launch"
+log_hint "$ ./node.yml -l '${VAULT_CLUSTER}' -t vip_refresh   # if vip_enabled"
 
 exit 0

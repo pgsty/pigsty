@@ -17,19 +17,20 @@
           - vault_data is match('^(/[^/]+){2,}$') and vault_data.split('/') | intersect(['.', '..']) | length == 0
           - vault_data not in ['/var/lib', '/var/log', '/home/dba', '/etc/openbao/tls']
           - vault_port|string is match('^[0-9]+$') and vault_port|int > 0 and vault_port|int < 65535
-          - not (vip_enabled|bool) or ((vip_address|default('')|string).split('/')[0] | trim != '')
-        fail_msg: "group 'vault' requires unique nonnegative integer vault_seq on all members, valid vault_port (1..65534), vip_address when vip_enabled, and a dedicated absolute vault_data directory"
+          - vault_audit_retention|string is match('^[1-9][0-9]*$')
+          - not (vip_enabled|bool) or ((vip_address|default('', true)|string).split('/')[0] | trim != '')
+        fail_msg: "group 'vault' requires unique nonnegative integer vault_seq on all members, valid vault_port (1..65534), positive integer vault_audit_retention, vip_address when vip_enabled=true, and a dedicated absolute vault_data directory"
 
     # vault_instance : vault-<seq>, raft node id and cert common name
     # vault_members  : sorted member ip list
     # vault_seq_min  : the member with the smallest seq bootstraps the cluster
-    # vault_vip      : node l2 vip of vault cluster (if enabled), entry of haproxy
+    # vault_vip      : node l2 vip of vault cluster (if enabled), added to cert san
     - name: build vault identity
       set_fact:
         vault_instance: "{{ vault_cluster }}-{{ vault_seq }}"
         vault_members: "{{ groups['vault'] | sort }}"
         vault_seq_min: "{{ groups['vault'] | map('extract', hostvars, 'vault_seq') | map('int') | min }}"
-        vault_vip: "{{ (vip_address|default('')).split('/')[0] if (vip_enabled|bool) else '' }}"
+        vault_vip: "{{ (vip_address|default('', true)|string).split('/')[0] | trim if (vip_enabled|bool) else '' }}"
 
     - name: warn about two-member vault cluster
       when: groups['vault'] | length == 2
@@ -90,6 +91,25 @@
   set_fact:
     vault_restart_required: "{{ (vault_cert_copy|default({})) is changed or (vault_seal_copy|default({})) is changed or (vault_conf|default({})) is changed or (vault_unit|default({})) is changed }}"
 
+# Release vip:vault_port from legacy v4.6.0 vault_haproxy snippet before openbao binds 0.0.0.0:vault_port.
+- name: remove legacy vault haproxy config if present
+  tags: vault_launch
+  when: not ansible_check_mode
+  shell: |
+    set -e
+    if [ -f /etc/haproxy/conf.d/vault.cfg ]; then
+        rm -f /etc/haproxy/conf.d/vault.cfg
+        if systemctl is-active -q haproxy; then
+            /usr/sbin/haproxy -Ws -f /etc/haproxy/haproxy.cfg -f /etc/haproxy/conf.d -c -q
+            systemctl reload haproxy
+            for _ in 1 2 3 4 5; do ss -tlnp 2>/dev/null | grep -q ":{{ vault_port }} .*haproxy" || break; sleep 1; done
+        fi
+        echo removed
+    fi
+  args: { executable: /bin/bash }
+  register: vault_legacy_haproxy
+  changed_when: "'removed' in vault_legacy_haproxy.stdout"
+
 # Bring stopped members online before waiting for quorum during rolling restarts.
 - name: start vault members
   tags: vault_launch
@@ -122,39 +142,6 @@
 - import_tasks: provision.yml
   tags: vault_provision
   when: not ansible_check_mode
-
-
-#--------------------------------------------------------------#
-# Vault HA entry                                 [vault_haproxy]
-#--------------------------------------------------------------#
-# when node vip is enabled on vault cluster: bind haproxy on vip:port
-# and route requests to the active member (/v1/sys/health == 200)
-- name: setup vault haproxy entry
-  tags: vault_haproxy
-  when: haproxy_enabled|default(true)|bool
-  block:
-    # members that do not hold the vip must be able to bind it: set by node tuned profiles, not by node_tune=none
-    - name: require net.ipv4.ip_nonlocal_bind=1 to bind haproxy on vault vip
-      when: vault_vip != '' and vault_members|length > 1
-      command: sysctl -n net.ipv4.ip_nonlocal_bind
-      check_mode: false
-      register: vault_nonlocal_bind
-      changed_when: false
-      failed_when: vault_nonlocal_bind.stdout | trim != '1'
-    - name: render vault haproxy service
-      when: vault_vip != '' and vault_members|length > 1
-      template: src=vault.cfg dest=/etc/haproxy/conf.d/vault.cfg owner=root mode=0644
-      register: vault_haproxy_render
-    - name: remove vault haproxy service
-      when: not (vault_vip != '' and vault_members|length > 1)
-      file: path=/etc/haproxy/conf.d/vault.cfg state=absent
-      register: vault_haproxy_remove
-    - name: check haproxy config before reload
-      when: vault_haproxy_render is changed or vault_haproxy_remove is changed
-      command: /usr/sbin/haproxy -Ws -f /etc/haproxy/haproxy.cfg -f /etc/haproxy/conf.d -c -q
-    - name: reload haproxy for vault service
-      when: vault_haproxy_render is changed or vault_haproxy_remove is changed
-      systemd: name=haproxy state=reloaded enabled=yes daemon_reload=yes
 
 
 #--------------------------------------------------------------#
@@ -218,6 +205,7 @@
   ignore_errors: true
   block:
     - name: ensure vault target directory exists
+      run_once: true
       delegate_to: '{{ item }}'
       loop: '{{ groups["infra"]|default([]) }}'
       file: path=/infra/targets/vault state=directory owner=victoria group=infra mode=0750
@@ -231,6 +219,6 @@
         mode: '0640'
         content: |
           # {{ vault_instance }} @ {{ inventory_hostname }}
-          - labels: { ip: {{ inventory_hostname }} , ins: {{ vault_instance }} , cls: {{ vault_cluster }} }
+          - labels: { ip: {{ inventory_hostname }} , ins: {{ vault_instance }} , cls: {{ vault_cluster }}{% if vault_vip != '' %} , vip: {{ vault_vip }}{% endif %} }
             targets: [ {{ inventory_hostname }}:{{ vault_port }} ]
 ...

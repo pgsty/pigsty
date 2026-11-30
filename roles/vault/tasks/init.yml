@@ -45,30 +45,84 @@
           and its data is gone. Restore it from a snapshot (see https://pigsty.io/docs/vault/admin),
           or move files/pki/vault/init.json away to bootstrap a brand-new EMPTY cluster.
 
+    - name: check leftover init temp file on vault member
+      when: vault_initialized|bool and not vault_init_json.stat.exists
+      stat: path=/root/vault-init.json.tmp
+      register: vault_init_tmp
+
+    - name: abort if interrupted init left temp material on member
+      when: vault_init_tmp is not skipped and vault_init_tmp.stat.exists
+      fail:
+        msg: >-
+          found /root/vault-init.json.tmp on {{ inventory_hostname }} while files/pki/vault/init.json is missing.
+          Inspect it, verify it contains valid JSON with root_token, move it to /root/vault-init.json (0600) or
+          files/pki/vault/init.json (0600), and re-run.
+
+    # init material = root token + recovery keys, the root of all vault access.
+    # it lands on this member first and leaves only after the admin node has it, so a
+    # run interrupted in between picks it up again instead of losing the credentials
     - name: initialize vault cluster
       when: not vault_initialized|bool
-      command: bao operator init -recovery-shares=5 -recovery-threshold=3 -format=json
+      shell: |
+        set -e; umask 077
+        bao operator init -recovery-shares=5 -recovery-threshold=3 -format=json > /root/vault-init.json.tmp
+        mv -f /root/vault-init.json.tmp /root/vault-init.json
+      args: { executable: /bin/bash }
       environment:
         BAO_ADDR: "https://127.0.0.1:{{ vault_port }}"
         BAO_CACERT: /etc/openbao/tls/ca.crt
       register: vault_init_result
-      no_log: true
 
-    # init material = root token + recovery keys, the root of all vault access
-    - name: persist vault init material
-      when: not vault_initialized|bool
-      block:
-        - name: save vault init material to admin node
-          become: false
-          delegate_to: localhost
-          no_log: true
-          copy: content="{{ vault_init_result.stdout }}" dest=files/pki/vault/init.json mode=0600
-      rescue:
-        - name: keep vault init material on vault member
-          no_log: true
-          copy: content="{{ vault_init_result.stdout }}" dest=/root/vault-init.json owner=root group=root mode=0600
-        - name: abort after saving vault init material on vault member
-          fail: msg="fail to save init material to admin node, it is kept in /root/vault-init.json on {{ inventory_hostname }}, move it to files/pki/vault/init.json manually"
+    - name: fetch vault init material to admin node
+      when: not vault_init_json.stat.exists
+      no_log: true
+      diff: false
+      fetch:
+        src: /root/vault-init.json
+        dest: "{{ playbook_dir }}/files/pki/vault/init.json"
+        flat: yes
+        fail_on_missing: "{{ vault_init_result is changed }}"
+      register: vault_init_fetch
+
+    - name: abort if vault init material is missing before provisioning
+      when: >-
+        vault_initialized|bool and not vault_init_json.stat.exists
+        and vault_init_fetch is not changed
+        and (playbook_dir + '/files/pki/vault/backup.token') is not file
+      fail:
+        msg: >-
+          vault cluster is initialized, but neither files/pki/vault/init.json nor /root/vault-init.json nor
+          files/pki/vault/backup.token exists. Restore files/pki/vault/init.json before running vault.yml.
+
+    - name: note missing init material on already-provisioned cluster
+      when: >-
+        vault_initialized|bool and not vault_init_json.stat.exists
+        and vault_init_fetch is not changed
+        and (playbook_dir + '/files/pki/vault/backup.token') is file
+      debug:
+        msg: "NOTE: files/pki/vault/init.json is absent on admin node; skipping vault_provision (expected if init.json was moved offline after bootstrap)"
+
+    - name: restrict vault init material on admin node
+      when: vault_init_json.stat.exists or vault_init_fetch is changed
+      become: false
+      delegate_to: localhost
+      file: path={{ playbook_dir }}/files/pki/vault/init.json mode=0600
+
+    - name: verify vault init material on admin node
+      when: vault_init_json.stat.exists or vault_init_fetch is changed
+      become: false
+      delegate_to: localhost
+      command:
+        argv:
+          - python3
+          - -c
+          - "import json,sys; d=json.load(open(sys.argv[1])); assert isinstance(d.get('root_token'), str) and d['root_token'], 'missing root_token'"
+          - "{{ playbook_dir }}/files/pki/vault/init.json"
+      changed_when: false
+
+    - name: remove vault init material from vault member
+      when: vault_init_json.stat.exists or vault_init_fetch is changed
+      file: path=/root/vault-init.json state=absent
 
 
 #--------------------------------------------------------------#

@@ -4,7 +4,7 @@
 # File      :   vault-rm.yml
 # Desc      :   remove vault (openbao) cluster or members
 # Ctime     :   2026-07-30
-# Mtime     :   2026-11-11
+# Mtime     :   2026-11-29
 # Path      :   vault-rm.yml
 # Docs      :   https://pigsty.io/docs/vault/playbook
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
@@ -33,10 +33,12 @@
 #  A final snapshot is saved to files/pki/vault/backup/ on admin node first,
 #  it aborts if that fails: add `--skip-tags vault_snapshot` for a broken cluster
 #
-#  Remove a vault member:
+#  Remove a vault member (if VIP is enabled, permanently disable/remove VIP config on it first):
 #     ./vault-rm.yml -l 10.10.10.13 -e vault_safeguard=false
-#     vi pigsty.yml                                                               # remove 10.10.10.13 from group `vault`
-#     ./vault.yml -l vault -t vault_config,vault_launch,vault_haproxy,vault_backup # refresh remaining members
+#     bin/node-rm 10.10.10.13                         # optional: remove node before editing inventory
+#     vi pigsty.yml                                   # remove 10.10.10.13 from group `vault`
+#     ./vault.yml -l vault -t vault_config,vault_launch # refresh remaining members
+#     ./node.yml  -l vault -t vip_refresh             # if vip_enabled: refresh VIP unicast peers
 #
 #--------------------------------------------------------------#
 # Utils
@@ -53,7 +55,7 @@
 # vault_snapshot   : save a final snapshot to admin node before removing entire cluster
 # vault_leave      : raft remove-peer on a surviving member (partial removal only)
 # vault_deregister : remove vault targets from victoria-metrics
-# vault_svc        : stop openbao service, remove haproxy entry
+# vault_svc        : stop openbao service
 # vault_data       : remove data, config, tls, node unseal key copy & snapshots
 # vault_pkg        : uninstall openbao package (enable with `vault_rm_pkg=true`)
 #

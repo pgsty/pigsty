@@ -16,12 +16,21 @@
   environment:
     BAO_ADDR: "https://127.0.0.1:{{ vault_port }}"
     BAO_CACERT: /etc/openbao/tls/ca.crt
-    BAO_TOKEN: "{{ (lookup('file', playbook_dir + '/files/pki/vault/init.json') | default('{}', true) | from_json).root_token | default('') }}"
   block:
+
+    - name: stage vault admin token
+      diff: false
+      changed_when: false
+      copy:
+        content: "{{ (lookup('file', playbook_dir + '/files/pki/vault/init.json') | default('{}', true) | from_json).root_token | default('') }}"
+        dest: /run/.pigsty-bao-token
+        owner: root
+        group: root
+        mode: '0600'
 
     # tasks below are no_log: report a rejected root token explicitly instead of a censored failure
     - name: check vault root token
-      command: bao token lookup -format=json
+      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao token lookup -format=json
       register: vault_root_token_check
       changed_when: false
       failed_when: false
@@ -37,34 +46,34 @@
           otherwise check that OpenBao is running, initialized, unsealed and has a leader.
 
     - name: list vault secret engines
-      command: bao secrets list -format=json
+      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao secrets list -format=json
       register: vault_mounts
       changed_when: false
 
     - name: enable kv v2 secret engine on secret/
       when: "'secret/' not in (vault_mounts.stdout | from_json)"
-      command: bao secrets enable -path=secret -version=2 -description="pigsty kv secrets" kv
+      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao secrets enable -path=secret -version=2 -description="pigsty kv secrets" kv
 
     - name: enable transit secret engine on transit/
       when: "'transit/' not in (vault_mounts.stdout | from_json)"
-      command: bao secrets enable -path=transit -description="pigsty transit encryption" transit
+      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao secrets enable -path=transit -description="pigsty transit encryption" transit
 
     - name: list vault auth methods
-      command: bao auth list -format=json
+      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao auth list -format=json
       register: vault_auths
       changed_when: false
 
     - name: enable approle auth method
       when: "'approle/' not in (vault_auths.stdout | from_json)"
-      command: bao auth enable approle
+      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao auth enable approle
 
     - name: allow long-lived tokens on token auth
-      command: bao auth tune -max-lease-ttl=87600h token/
+      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao auth tune -max-lease-ttl=87600h token/
       changed_when: false
 
     - name: write vault-backup policy
-      command:
-        cmd: bao policy write vault-backup -
+      shell:
+        cmd: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao policy write vault-backup -
         stdin: |
           path "sys/storage/raft/snapshot" { capabilities = ["read"] }
       changed_when: false
@@ -78,8 +87,8 @@
     # a blank file would make `token=-` fall back to the current root token
     - name: validate vault backup token
       when: vault_backup_token_stat.stat.exists and (lookup('file', playbook_dir + '/files/pki/vault/backup.token') | trim) != ''
-      command:
-        cmd: bao write -format=json auth/token/lookup token=-
+      shell:
+        cmd: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao write -format=json auth/token/lookup token=-
         stdin: "{{ lookup('file', playbook_dir + '/files/pki/vault/backup.token') | trim }}"
         stdin_add_newline: false
       register: vault_backup_token_check
@@ -90,9 +99,9 @@
       when: not vault_backup_token_stat.stat.exists or (vault_backup_token_check.rc | default(1)) != 0
       block:
         - name: create vault backup token
-          no_log: true
-          command: >-
-            bao token create -orphan -no-default-policy -policy=vault-backup
+          shell: >-
+            BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao token create
+            -orphan -no-default-policy -policy=vault-backup
             -display-name=vault-backup -ttl=87600h -format=json
           register: vault_backup_token
         - name: verify vault backup token ttl
@@ -103,6 +112,12 @@
         - name: save vault backup token to admin node
           become: false
           delegate_to: localhost
-          no_log: true
+          diff: false
           copy: content="{{ (vault_backup_token.stdout | from_json).auth.client_token }}" dest=files/pki/vault/backup.token mode=0600 backup=yes
+
+  always:
+    - name: clean up staged vault admin token
+      ignore_errors: true
+      changed_when: false
+      file: path=/run/.pigsty-bao-token state=absent
 ...

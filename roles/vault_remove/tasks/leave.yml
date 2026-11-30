@@ -2,38 +2,109 @@
 #--------------------------------------------------------------#
 # Leave vault raft cluster                         [vault_leave]
 #--------------------------------------------------------------#
-# `bao operator raft remove-peer` runs on a SURVIVING member with the
-# root token in files/pki/vault/init.json. If it fails, abort BEFORE
-# wiping this member: a dead peer left in raft silently eats the
-# failure tolerance of the remaining cluster.
+# 1. Read-only preflight on one surviving member validates EVERY
+#    target's node_id + raft address BEFORE mutating raft membership.
+# 2. Present targets then run `raft remove-peer` one at a time
+#    (throttle: 1) with retries to survive leader elections.
 #--------------------------------------------------------------#
 - name: pick a surviving vault member
   set_fact:
     vault_surviving_peer: "{{ vault_members | difference(ansible_play_hosts_all) | first | default('') }}"
 
-# delegate_to is templated even when this task is skipped (entire cluster removal), keep it defined
-- name: remove this member from vault raft
-  delegate_to: "{{ vault_surviving_peer | default(inventory_hostname) }}"
-  ignore_errors: false
-  any_errors_fatal: true
-  no_log: true
+# stage admin token in tmpfs (0600) on the surviving peer so BAO_TOKEN never enters SSH environment logs
+- name: preflight and leave vault raft cluster
   environment:
     BAO_ADDR: "https://127.0.0.1:{{ vault_port }}"
     BAO_CACERT: /etc/openbao/tls/ca.crt
-    BAO_TOKEN: "{{ (lookup('file', playbook_dir + '/files/pki/vault/init.json', errors='ignore') | default('{}', true) | from_json).root_token | default('') }}"
-  shell: |
-    set -euo pipefail
-    peers=$(bao operator raft list-peers -format=json)
-    present=$(python3 -c 'import json,sys; ids=[s["node_id"] for s in json.load(sys.stdin)["data"]["config"]["servers"]]; print("yes" if sys.argv[1] in ids else "no")' {{ vault_instance | quote }} <<< "$peers")
-    if [[ "$present" == yes ]]; then
-        bao operator raft remove-peer {{ vault_instance }}
-    else
-        echo "{{ vault_instance }} is not a raft peer, skip"
-    fi
-  args: { executable: /bin/bash }
-  register: vault_leave_result
+  block:
 
-- name: report vault leave result
-  debug:
-    msg: "{{ vault_instance }} @ {{ inventory_hostname }} left raft via {{ vault_surviving_peer }}: {{ vault_leave_result.stdout | default('') }}"
+    # delegate_to is templated even when this task is skipped (entire cluster removal), keep it defined
+    - name: stage vault admin token on surviving peer
+      run_once: true
+      delegate_to: "{{ vault_surviving_peer | default(inventory_hostname, true) }}"
+      no_log: true
+      diff: false
+      ignore_errors: false
+      any_errors_fatal: true
+      changed_when: false
+      copy:
+        content: "{{ (lookup('file', playbook_dir + '/files/pki/vault/init.json', errors='ignore') | default('{}', true) | from_json).root_token | default('') }}"
+        dest: /run/.pigsty-bao-token
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: list vault raft peers before leaving
+      run_once: true
+      delegate_to: "{{ vault_surviving_peer | default(inventory_hostname, true) }}"
+      ignore_errors: true
+      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao operator raft list-peers -format=json
+      register: vault_raft_peers_cmd
+      changed_when: false
+
+    - name: abort if vault raft peer list failed
+      run_once: true
+      when: vault_raft_peers_cmd is failed
+      ignore_errors: false
+      any_errors_fatal: true
+      fail:
+        msg: >-
+          fail to query vault raft peers via {{ vault_surviving_peer }}
+          ({{ (vault_raft_peers_cmd.stderr | default(vault_raft_peers_cmd.msg | default(''))) | trim }}).
+          Check files/pki/vault/init.json and that {{ vault_surviving_peer }} is healthy, or use --skip-tags vault_leave. Nothing is removed.
+
+    - name: map current raft peers by node id
+      run_once: true
+      ignore_errors: false
+      any_errors_fatal: true
+      set_fact:
+        vault_raft_peers: "{{ dict((vault_raft_peers_cmd.stdout | from_json).data.config.servers | map(attribute='node_id') | zip((vault_raft_peers_cmd.stdout | from_json).data.config.servers | map(attribute='address'))) }}"
+
+    # validate every target against the peer map before removing any peer
+    - name: abort if any target mismatches raft peer identity
+      when: >-
+        (vault_instance in vault_raft_peers and vault_raft_peers[vault_instance] != (inventory_hostname ~ ':' ~ (vault_port|int + 1)))
+        or (vault_instance not in vault_raft_peers and (inventory_hostname ~ ':' ~ (vault_port|int + 1)) in (vault_raft_peers.values() | list))
+      ignore_errors: false
+      any_errors_fatal: true
+      fail:
+        msg: >-
+          {{ vault_instance }} @ {{ inventory_hostname }}:{{ vault_port|int + 1 }} does not match the raft peer list
+          ({{ vault_raft_peers }}). Node id and address must point to the same peer:
+          check vault_seq of this member in the inventory. Nothing is removed.
+
+    # one member at a time: raft changes membership one step at a time, and removing the
+    # active member triggers an election, so the next removal retries until a leader is back
+    - name: remove this member from vault raft
+      when: vault_instance in vault_raft_peers
+      delegate_to: "{{ vault_surviving_peer | default(inventory_hostname, true) }}"
+      throttle: 1
+      ignore_errors: true
+      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao operator raft remove-peer {{ vault_instance | quote }}
+      register: vault_leave_result
+      until: vault_leave_result is succeeded
+      retries: 6
+      delay: 5
+
+    - name: abort if vault raft remove-peer failed
+      when: vault_leave_result is failed
+      ignore_errors: false
+      any_errors_fatal: true
+      fail:
+        msg: >-
+          fail to remove {{ vault_instance }} from raft via {{ vault_surviving_peer }}
+          ({{ (vault_leave_result.stderr | default(vault_leave_result.msg | default(''))) | trim }}).
+          Check cluster quorum and raft peer list (earlier targets in a multi-member removal may already have left raft).
+
+    - name: report vault leave result
+      debug:
+        msg: "{{ vault_instance }} @ {{ inventory_hostname }}: {{ 'removed from raft via ' ~ vault_surviving_peer if (vault_instance in vault_raft_peers) else 'not a raft peer, skipped' }}"
+
+  always:
+    - name: clean up staged vault admin token on surviving peer
+      run_once: true
+      delegate_to: "{{ vault_surviving_peer | default(inventory_hostname, true) }}"
+      ignore_errors: true
+      changed_when: false
+      file: path=/run/.pigsty-bao-token state=absent
 ...

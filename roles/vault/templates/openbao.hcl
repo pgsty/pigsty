@@ -33,10 +33,13 @@ storage "raft" {
 }
 
 #--------------------------------------------------------------#
-# Listener: node ip & loopback only, vip:{{ vault_port }} is left to haproxy
+# Listener: api on all addresses, including the node vip (if any)
 #--------------------------------------------------------------#
+# the member holding the vip answers: a standby forwards requests to the
+# active member. the vip itself is managed by the NODE module, not here
+# raft & request forwarding stay on the node ip, they never use the vip
 listener "tcp" {
-  address            = "{{ inventory_hostname }}:{{ vault_port }}"
+  address            = "0.0.0.0:{{ vault_port }}"
   cluster_address    = "{{ inventory_hostname }}:{{ vault_port|int + 1 }}"
   tls_cert_file      = "/etc/openbao/tls/server.crt"
   tls_key_file       = "/etc/openbao/tls/server.key"
@@ -45,15 +48,6 @@ listener "tcp" {
   telemetry {
     unauthenticated_metrics_access = true
   }
-}
-
-listener "tcp" {
-  address            = "127.0.0.1:{{ vault_port }}"
-  cluster_address    = "127.0.0.1:{{ vault_port|int + 1 }}"
-  tls_cert_file      = "/etc/openbao/tls/server.crt"
-  tls_key_file       = "/etc/openbao/tls/server.key"
-  tls_client_ca_file = "/etc/openbao/tls/ca.crt"
-  tls_min_version    = "tls13"
 }
 
 # advertise this member's own address: never a shared domain or vip

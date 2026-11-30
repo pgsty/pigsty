@@ -12,7 +12,7 @@ umask 077
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
 # restore: keep the matching unseal.key, init.json and service/TLS configuration
-#   bao operator raft snapshot restore -force <file>
+#   bao operator raft snapshot restore <file>      # never -force: it skips the unseal key check
 #==============================================================#
 KEEP="${1:-7}"
 [[ "${KEEP}" =~ ^[1-9][0-9]*$ ]] || { echo 'keep must be a positive integer' >&2; exit 1; }
@@ -44,6 +44,7 @@ chmod 0600 "${FILE}.tmp"
 mv -f "${FILE}.tmp" "${FILE}"
 
 # export snapshot metrics to node_exporter textfile collector (if enabled), only on success
+# the metrics carry no secret: keep them world-readable (0644), unlike the snapshots
 PROM_DIR="/var/lib/node_exporter/textfile"
 if [[ -d "${PROM_DIR}" ]]; then
     printf '%s\n' \
@@ -53,6 +54,7 @@ if [[ -d "${PROM_DIR}" ]]; then
         '# HELP vault_backup_size_bytes size of the latest successful local vault snapshot' \
         '# TYPE vault_backup_size_bytes gauge' \
         "vault_backup_size_bytes $(stat -c %s "${FILE}")" > "${PROM_DIR}/vault.prom.tmp"
+    chmod 0644 "${PROM_DIR}/vault.prom.tmp"
     mv -f "${PROM_DIR}/vault.prom.tmp" "${PROM_DIR}/vault.prom"
 fi
 

@@ -2,7 +2,7 @@
 #==============================================================#
 # File      :   vault.yml
 # Ctime     :   2026-07-30
-# Mtime     :   2026-11-08
+# Mtime     :   2026-11-26
 # Desc      :   Record & alert rules for vault (openbao)
 # Path      :   /infra/rules/vault.yml
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
@@ -101,6 +101,19 @@ groups:
           description: |
             vault_core_unsealed[ins={{ $labels.ins }}] = {{ $value }} < 1
             the member is sealed and can not serve keys: check `bao status` on {{ $labels.ip }}
+            /ui/d/vault-overview?var-cls={{ $labels.cls }}
+
+      # the member holding the vault vip is down or sealed: clients using the vip are cut off,
+      # because the vip is managed by keepalived (NODE) and does not follow openbao health
+      - alert: VaultVipDown
+        expr: (vault_up{vip!=""} < 1 or vault_core_unsealed{job="vault",vip!=""} < 1) and on (ip, vip) (keepalived_vrrp_state == 2)
+        for: 1m
+        labels: { level: 0, severity: CRIT, category: vault }
+        annotations:
+          summary: "CRIT VaultVipDown {{ $labels.ins }}@{{ $labels.instance }}"
+          description: |
+            {{ $labels.ins }} holds the vip but is down or sealed: requests to the vip fail
+            hand the vip over with `systemctl stop keepalived` on {{ $labels.ip }}
             /ui/d/vault-overview?var-cls={{ $labels.cls }}
 
       # not exactly one active member observed: kms outage for cache misses & restarts

@@ -120,6 +120,8 @@ files/pki/
 │   └── *.crt, *.key          # Miscellaneous certificates (cert.yml output)
 ├── etcd/
 │   └── *.crt, *.key          # ETCD server certificates
+├── vault/
+│   └── *                     # VAULT unseal key, init material, snapshots & certs (mode: 0700)
 ├── kafka/
 │   └── *.crt, *.key          # Kafka server certificates
 ├── pgsql/

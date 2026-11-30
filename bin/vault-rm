@@ -4,7 +4,7 @@ set -uo pipefail
 # File      :   vault-rm
 # Desc      :   Remove VAULT Cluster / Remove Members
 # Ctime     :   2026-11-08
-# Mtime     :   2026-11-10
+# Mtime     :   2026-11-29
 # Path      :   bin/vault-rm
 # Deps      :   ansible-playbook, vault-rm.yml
 # Docs      :   https://pigsty.io/docs/vault/admin
@@ -60,13 +60,15 @@ if (($# == 0)); then
     log_warn "A final snapshot is saved to files/pki/vault/backup/ on admin node first:"
     log_warn "that snapshot + files/pki/vault/unseal.key are the ONLY way back."
 
-    # vault_safeguard is TRUE by default: require the exact cluster name to proceed
+    # vault_safeguard is TRUE by default: require the exact cluster name before overriding it
     log_input "type the vault cluster name '${VAULT_CLUSTER}' to confirm removal"
-    read -r VAULT_CONFIRM
+    VAULT_CONFIRM=""
+    read -r VAULT_CONFIRM || true
     if [[ "${VAULT_CONFIRM}" != "${VAULT_CLUSTER}" ]]; then
         log_error "confirmation mismatch, abort"
         exit 1
     fi
+    log_warn "if this is not what you want, Ctrl+C to abort before start!"
 
     # Countdown from 5 to 1
     for i in 5 4 3 2 1; do
@@ -122,14 +124,15 @@ done
 log_line "PLANNING"
 log_info "remove vault members:${IP_LIST} from cluster '${VAULT_CLUSTER}'"
 log_warn "  remove members from cluster:"
-log_info "    $ ./vault-rm.yml -l '${TARGET_PATTERN}' -e vault_safeguard=false"
+log_info "    $ ./vault-rm.yml -l '${TARGET_PATTERN}' -e vault_safeguard=false -e vault_rm_member_only=true"
 
 log_line "WARNING"
 log_warn "You are about to perform a vault instance Remove Operation!"
 log_warn "This operation will Remove a vault instance from cluster!"
-log_warn "if this is not what your want, Ctrl+C to abort before start!"
+log_warn "If VIP is enabled, permanently disable/remove the VAULT VIP config on targets first (e.g. 'systemctl disable --now keepalived' on dedicated nodes)!"
+log_warn "if this is not what you want, Ctrl+C to abort before start!"
 
-# Countdown from 5 to 1
+# Countdown from 3 to 1
 for i in 3 2 1; do
     log_hint "\rCountdown: $i seconds remaining..."
     sleep 1
@@ -141,32 +144,33 @@ log_warn "Proceeding with vault cluster remove operation."
 #---------------------------------#
 log_line "EXECUTE"
 log_warn "remove vault members${IP_LIST} from ${VAULT_CLUSTER}"
-log_hint "$ ./vault-rm.yml -l '${TARGET_PATTERN}' -e vault_safeguard=false"
+log_hint "$ ./vault-rm.yml -l '${TARGET_PATTERN}' -e vault_safeguard=false -e vault_rm_member_only=true"
 
-"${PIGSTY_HOME}/vault-rm.yml" -l "${TARGET_PATTERN}" -e vault_safeguard=false
+"${PIGSTY_HOME}/vault-rm.yml" -l "${TARGET_PATTERN}" -e vault_safeguard=false -e vault_rm_member_only=true
 
 if [[ $? -ne 0 ]]; then
   log_line "FAILURE"
-  log_error "fail to remove vault members ${IP_LIST} from ${VAULT_CLUSTER}"
+  log_error "fail to remove vault members${IP_LIST} from ${VAULT_CLUSTER}"
   exit 4
 fi
-log_info "remove vault members ${IP_LIST} from ${VAULT_CLUSTER} complete"
+log_info "remove vault members${IP_LIST} from ${VAULT_CLUSTER} complete"
 
 #---------------------------------#
 # Summary
 #---------------------------------#
 log_line "SUMMARY"
-log_info "remove vault members ${IP_LIST} from ${VAULT_CLUSTER} success"
+log_info "remove vault members${IP_LIST} from ${VAULT_CLUSTER} success"
 
 log_line "INSTRUCTIONS"
 
-log_warn "NOW REMOVE OR COMMENT ${IP_LIST} IN THE CONFIG INVENTORY"
+log_warn "nodes (and their vip membership) will not be removed. to remove the node, do it BEFORE editing the inventory:"
+log_hint "$ bin/node-rm${IP_LIST}"
+
+log_warn "THEN REMOVE OR COMMENT${IP_LIST} IN THE CONFIG INVENTORY"
 log_hint "$ vi pigsty.yml"
 
-log_warn "also refresh config, haproxy & backup script of remaining vault members with"
-log_hint "$ ./vault.yml -l '${EXISTS_PATTERN}' -t vault_config,vault_launch,vault_haproxy,vault_backup"
-
-log_warn "nodes will not be removed, if you want to remove this node:"
-log_hint "$ bin/node-rm  ${IP_LIST}"
+log_warn "also refresh config of remaining vault members (and VIP unicast peers if VIP enabled) with:"
+log_hint "$ ./vault.yml -l '${EXISTS_PATTERN}' -t vault_config,vault_launch"
+log_hint "$ ./node.yml -l '${EXISTS_PATTERN}' -t vip_refresh   # if vip_enabled"
 
 exit 0

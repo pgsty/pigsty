@@ -15,24 +15,31 @@ on the fixed group `vault`:
 
 - Install `openbao` package
 - Issue TLS certificates with Pigsty CA
-- Generate a static auto-unseal key on admin node
-- Configure raft storage and launch OpenBao
+- Generate a static auto-unseal key on the admin node
+- Configure integrated Raft storage and launch OpenBao (`Type=notify`, listening on `0.0.0.0`)
 - Initialize the cluster once, on the member with the smallest `vault_seq`
-- Enable `secret/` (kv v2), `transit/` and `approle/` for business use
-- Expose an HA entry on the node L2 VIP via haproxy (if enabled)
-- Install a daily snapshot job, register to monitoring
+- Enable `secret/` (KV v2), `transit/`, and `approle/` for application use
+- Configure file audit logging with logrotate, daily snapshots, and VictoriaMetrics registration
 
-Consumer automation is planned separately: PGSQL `pg_mode: pgtde` clusters
-will use `tde/<pg_cluster>`; KES for MINIO will use `kes/<minio_cluster>`.
-This server role does not yet configure pg_tde or deploy KES.
+Consumer automation is separate: PGSQL `pg_mode: pgtde` clusters will use
+`tde/<pg_cluster>`, and KES for MINIO will use `kes/<minio_cluster>`.
+This role deploys and operates the Vault server itself.
 
 
 ## Playbooks
 
-| Playbook       | Description                         |
-|----------------|-------------------------------------|
-| `vault.yml`    | Deploy / update VAULT cluster       |
-| `vault-rm.yml` | Remove VAULT cluster or members     |
+| Playbook       | Description                     |
+|----------------|---------------------------------|
+| `vault.yml`    | Deploy / update VAULT cluster   |
+| `vault-rm.yml` | Remove VAULT cluster or members |
+
+```bash
+./vault.yml -l vault                                  # create or converge cluster
+./vault.yml -l 10.10.10.14                            # append a new member
+./vault.yml -l 'vault,!10.10.10.14' -t vault_config,vault_launch  # refresh existing members
+bin/vault-add                                         # wrapper for create / converge
+bin/vault-add 10.10.10.14                             # wrapper for append
+```
 
 
 ## File Structure
@@ -43,24 +50,23 @@ roles/vault/
 ├── meta/main.yml             # Role metadata
 ├── tasks/
 │   ├── main.yml              # Entry point
-│   ├── config.yml            # [vault_config] cert, seal key, config
+│   ├── config.yml            # [vault_config] certs, seal key, config
 │   ├── init.yml              # [vault_init] one-time cluster init
 │   ├── launch.yml            # [vault_launch] serialized restart and readiness
-│   └── provision.yml         # [vault_provision] default engines & tokens
+│   └── provision.yml         # [vault_provision] default engines & backup token
 └── templates/
     ├── openbao.hcl           # OpenBao server config
-    ├── openbao.svc           # Systemd service unit
+    ├── openbao.svc           # Systemd service unit (Type=notify)
     ├── openbao.logrotate     # Audit log rotation
     ├── bao.sh                # CLI environment (/etc/profile.d)
-    ├── vault-backup          # Snapshot script (/usr/local/bin)
-    └── vault.cfg             # Haproxy entry on vip (if enabled)
+    └── vault-backup          # Snapshot script (/usr/local/bin)
 ```
 
 
 ## Tags
 
 ```text
-vault (full role)
+vault.yml tags
 │
 ├── vault_assert               # Validate identity, derive topology (always)
 ├── vault_install              # Install openbao package
@@ -71,39 +77,41 @@ vault (full role)
 │   │   └── vault_cert_copy    # Copy certificates to node
 │   ├── vault_seal             # Generate & copy static unseal key
 │   └── vault_conf             # openbao.hcl, systemd, cli env, logrotate
-├── vault_launch               # Start openbao (restart only on change)
+├── vault_launch               # Start openbao (restart only on change, serialized)
 ├── vault_init                 # One-time init on the smallest seq member
-├── vault_provision            # secret/ transit/ approle, backup token
-├── vault_haproxy              # Haproxy entry on vip:8200 (if vip enabled)
+├── vault_provision            # secret/, transit/, approle/, backup token
 ├── vault_backup               # vault-backup script & daily crontab
 └── vault_register             # Register to monitoring (add_metrics)
 ```
 
+In `deploy.yml`, the whole VAULT play is tagged `vault`.
+
 
 ## Variables
 
-| Variable        | Level    | Default        | Description                                   |
-|-----------------|----------|----------------|-----------------------------------------------|
-| `vault_seq`     | INSTANCE | **required**   | Instance number, instance name `vault-<seq>`  |
-| `vault_cluster` | CLUSTER  | `vault`        | Cluster name for monitoring labels            |
-| `vault_data`    | CLUSTER  | `/data/vault`  | Raft storage (`raft/`) and snapshots (`backup/`) |
-| `vault_port`    | GLOBAL   | `8200`         | API port, raft cluster port is `vault_port+1` |
-| `vault_domain`  | GLOBAL   | `vault.pigsty` | Service domain for cert SAN and all clients   |
+| Variable                | Level    | Default        | Description                                                |
+|-------------------------|----------|----------------|------------------------------------------------------------|
+| `vault_seq`             | INSTANCE | **required**   | Instance number; instance name `vault-<seq>`               |
+| `vault_cluster`         | CLUSTER  | `vault`        | Cluster name for monitoring labels                         |
+| `vault_data`            | CLUSTER  | `/data/vault`  | Raft storage (`raft/`) and snapshots (`backup/`)           |
+| `vault_port`            | GLOBAL   | `8200`         | API port; Raft cluster port is `vault_port + 1`            |
+| `vault_domain`          | GLOBAL   | `vault.pigsty` | Service domain for cert SAN and all clients                |
+| `vault_audit_retention` | CLUSTER  | `7`            | Rotated daily audit files to keep (`logrotate` `rotate N`) |
 
 Removal protection is controlled by `vault_safeguard` (**true** by default) in the `vault_remove` role.
 
 
 ## Topology
 
-Topology is derived from the member count of group `vault`, there is no profile parameter:
+Topology is derived from the member count of group `vault`; there is no profile parameter:
 
-| Members | Fault Tolerance | Mode       | Entry                                       |
-|---------|-----------------|------------|---------------------------------------------|
-| 1       | 0               | Lab        | `vault.pigsty` -> the member                |
-| 2       | 0               | (warning)  | losing either member loses quorum           |
-| 3       | 1               | Production | `vault.pigsty` -> node vip, haproxy -> active |
+| Members | Fault Tolerance | Mode       | Entry                                               |
+|---------|-----------------|------------|-----------------------------------------------------|
+| 1       | 0               | Lab        | `vault.pigsty` -> the member                        |
+| 2       | 0               | (warning)  | losing either member loses quorum                   |
+| 3       | 1               | Production | `vault.pigsty` -> node VIP -> the member holding it |
 
-For production, enable node vip on the `vault` group (existing NODE parameters):
+For production, enable NODE L2 VIP on the `vault` group (existing NODE parameters):
 
 ```yaml
 vault:
@@ -116,64 +124,86 @@ vault:
 node_etc_hosts: [ '10.10.10.8 vault.pigsty' ]
 ```
 
-OpenBao listens on `<node_ip>:8200` and `127.0.0.1:8200` only, leaving `<vip>:8200` to haproxy.
-Members that do not hold the vip need `net.ipv4.ip_nonlocal_bind=1` to bind it: all node tuned
-profiles set it, `vault_haproxy` aborts otherwise (e.g. with `node_tune: none`).
-Standby reads are disabled (`disable_standby_reads`): a standby forwards every request to the
-active member, so any member gives read-after-write consistency.
-Use the same `node_cluster` on these members so NODE derives the same VRRP authentication.
-Configuration updates restart one member at a time and wait for it to rejoin before continuing.
+OpenBao listens on `0.0.0.0:8200`, so whichever member holds the VIP answers on it, and
+the VIP is included in every member's cert SAN. Raft and request forwarding stay on the
+node IP (`:8201`). Standby reads are disabled (`disable_standby_reads = true`): a standby
+forwards every request to the active member while preserving the client address for audit,
+giving read-after-write consistency from any member.
+
+Use the same `node_cluster` on all members so NODE derives identical VRRP credentials.
+The VIP is owned by NODE (`keepalived`) and follows host/keepalived liveness rather than
+OpenBao health: if OpenBao stays down or sealed on the VIP holder, `VaultVipDown` fires
+and you hand the VIP over with `systemctl stop keepalived` on that host. When permanently
+retiring a member, disable or remove its VAULT VRRP config (e.g. `systemctl disable --now keepalived`
+on a dedicated node, or `bin/node-rm <ip>`), edit `pigsty.yml`, and run `./node.yml -l vault -t vip_refresh`
+to update the surviving members' unicast peers (run `vip_refresh` after expanding a VIP-enabled
+cluster as well). Configuration updates restart one member at a time and wait for it to rejoin
+before continuing (brief VIP interruption only when the VIP holder itself restarts).
+
+On vault nodes, `/etc/profile.d/bao.sh` sets `BAO_ADDR` and `BAO_CACERT` (preferring
+world-readable `/etc/pki/ca.crt` so `bao status` works out of the box for both `dba`
+and `root`).
 
 
 ## Key Material
 
-Everything lives in `files/pki/vault/` on admin node, alongside the CA (`files/pki/*` is git-ignored):
+Everything lives in `files/pki/vault/` on the admin node, alongside the CA (`files/pki/*` is git-ignored):
 
-| File                  | Content                                        |
-|-----------------------|------------------------------------------------|
-| `unseal.key`          | static seal key (32 bytes), members auto-unseal with it |
-| `init.json`           | root token & recovery keys from `bao operator init` |
-| `backup.token`        | snapshot-only token used by `vault-backup`     |
-| `backup/*.snap`       | initial snapshot, and the final one before removal |
-| `vault-<seq>.crt/key` | server certificates                            |
+| File                  | Content                                                 |
+|-----------------------|---------------------------------------------------------|
+| `unseal.key`          | Static seal key (32 bytes); members auto-unseal with it |
+| `init.json`           | Root token & 5/3 recovery keys from `bao operator init` |
+| `backup.token`        | Snapshot-only token used by `vault-backup`              |
+| `backup/*.snap`       | Initial snapshot, and the final one before full removal |
+| `vault-<seq>.crt/key` | Server certificates                                     |
 
-The snapshot and matching `unseal.key` recover the encrypted storage. Keep
-`init.json` as well: the original root token or recovery shares are needed for
-administrative access after restore. Recreate the service configuration, TLS
-files, and the writable audit directory before restoring. Audit device settings
-are persisted in the snapshot; an inaccessible audit path prevents normal startup.
+A snapshot and the matching `unseal.key` recover encrypted Raft storage (never pass
+`-force` to `bao operator raft snapshot restore`: it skips the unseal key check). Keep
+`init.json` as well for administrative access after restore, and recreate the service
+config, TLS files, and writable `/var/log/openbao` directory before restoring (audit
+device config is persisted inside the snapshot).
 
 
 ## Init Rule
 
-`bao operator init` runs only when all of the following hold, so expanding with `-l <ip>`
+`bao operator init` runs only when all three conditions hold, so expanding with `-l <ip>`
 or rebuilding a member never bootstraps a second, empty cluster:
 
-1. this member has the smallest `vault_seq`
-2. every member is reachable and reports *not initialized*
-3. `files/pki/vault/init.json` does not exist on admin node
+1. This member has the smallest `vault_seq` in group `vault`
+2. Every member in group `vault` is reachable and reports *not initialized*
+3. `files/pki/vault/init.json` does not exist on the admin node
+
+Init material lands on `/root/vault-init.json` (`0600`) first and is removed only after
+being fetched and verified on the admin node (`files/pki/vault/init.json`, `0600`), so an
+interrupted first run resumes cleanly without losing credentials. Once provisioned
+(`backup.token` present), `init.json` may be moved offline without blocking day-2
+`vault.yml` runs (`vault_provision` is skipped with a notice).
 
 
 ## Backup
 
-Every member runs `vault-backup` daily, pulling a snapshot from the **active** member
-into `/data/vault/backup/` (keeps 7). Run `vault-backup` by hand for an ad-hoc snapshot.
-These snapshots live on the members: copy them off the cluster yourself. Admin node only
-gets the initial snapshot, and a final one when `vault-rm.yml` removes the entire cluster.
+Every member runs `/usr/local/bin/vault-backup` daily (staggered by `vault_seq`), pulling
+a snapshot from the **active** member into `/data/vault/backup/` (retaining 7). Run
+`vault-backup` manually for an ad-hoc snapshot. Copy snapshots off-cluster for disaster
+recovery; the admin node only keeps the initial snapshot and the final pre-removal one.
 
-`vault_provision` validates `files/pki/vault/backup.token` on every run and reissues it when
-it is missing, empty, or invalid (e.g. left by a previous cluster or after a snapshot restore),
-keeping the replaced file as `backup.token.*~`. Run `-t vault_provision,vault_backup` to refresh it.
+`vault_provision` validates `files/pki/vault/backup.token` on every run and reissues it
+when missing, empty, or invalid (keeping the previous copy as `backup.token.*~`). Run
+`./vault.yml -l vault -t vault_provision,vault_backup` to repair an invalid token; to
+rotate a still-valid token, revoke it or move `files/pki/vault/backup.token` aside first.
 
-Each success writes `vault_backup_last_success_timestamp_seconds` and `vault_backup_size_bytes`
-to `/var/lib/node_exporter/textfile/vault.prom`, `VaultBackupStale` fires when a member has no
-successful snapshot for 26h (or never). Cron output goes to journald: `journalctl -t vault-backup`.
+Each successful snapshot writes `vault_backup_last_success_timestamp_seconds` and
+`vault_backup_size_bytes` (`0644`) to `/var/lib/node_exporter/textfile/vault.prom`.
+`VaultBackupStale` fires if a member has no successful snapshot for 26h (or never).
+Cron logs go to journald: `journalctl -t vault-backup`.
 
 
 ## Monitoring
 
-Metrics are scraped from each member over HTTPS (`/v1/sys/metrics`, no token), see the `Vault Overview` dashboard.
-Alerts: `VaultDown`, `VaultSealed`, `VaultNoLeader`, `VaultNoFailureTolerance`, `VaultAuditFailure`, `VaultBackupStale`.
+Metrics are scraped from each member over HTTPS (`/v1/sys/metrics?format=prometheus`,
+unauthenticated metrics access) and visualized in the `Vault Overview` dashboard.
+Alert rules: `VaultDown`, `VaultSealed`, `VaultVipDown`, `VaultNoLeader`,
+`VaultNoFailureTolerance`, `VaultAuditFailure`, `VaultBackupStale`.
 
 
 ## See Also
