@@ -193,7 +193,7 @@ If a migration fails, preserve logs, fix the cause, and retry. After 5.x migrati
 
 ## Validation scope
 
-The runtime tests below were run against `v5.0.0-ce`. For `v5.1.1-ce`, only the Compose rendering and the image manifests on both registries have been checked so far.
+The runtime tests below were run against `v5.0.0-ce`. On 2026-11-30, a fresh amd64 installation of `v5.1.1-ce` on Pigsty PostgreSQL 18.7 completed its database migrations. All seven services became healthy, and the API responded through Nginx.
 
 The M3 tests cover fresh 5.x installation, an actual 4.10.19 backup/restore, and an in-place 4.10.19 → 5.0.0 upgrade, all using isolated external PostgreSQL 18 databases. API/form login, user/asset/account/permission operations, negative authorization, SSH, terminal WebSockets, command auditing, and recording downloads are verified. Browser-based Chen queries against a PostgreSQL 18.6 asset return version `180006` and synthetic value `42`; a real Ansible safe-command job succeeds without privileged containers. Kael authentication, conversation/message persistence, and permission isolation are checked without an LLM provider. Ordinary conversation history resides in the Core database; Terminal AI state resides in Kael data files. Upstream discards empty conversation drafts on restart.
 
