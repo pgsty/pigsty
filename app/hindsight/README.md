@@ -1,7 +1,7 @@
 # Hindsight
 
-This template follows Hindsight's `latest` image; the 2026-08-27 validation
-snapshot resolved to `0.9.2`. Its named
+The `latest` image resolved to Hindsight `1.3.0` in the 2026-11-30 amd64
+startup test with external PostgreSQL 18.7 and the LLM provider set to `none`. Its named
 `hindsight-cache` volume uses Docker copy-up so the model cache preloaded in the
 image is preserved on first start and remains persistent across replacements.
 `HF_HUB_OFFLINE=1` uses those bundled models without runtime Hub metadata

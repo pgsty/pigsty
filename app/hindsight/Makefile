@@ -17,8 +17,8 @@ info:
 	docker compose ps
 
 health:
-	docker compose exec -T hindsight sh -c 'curl -fsS "http://127.0.0.1:$${HINDSIGHT_API_PORT:-8888}/health/ready"'
-	docker compose exec -T hindsight curl -fsS -o /dev/null 'http://127.0.0.1:9999/api/banks?limit=1'
+	docker compose exec -T hindsight python3 -c 'import os, urllib.request as http; port = os.getenv("HINDSIGHT_API_PORT", "8888"); http.urlopen(f"http://127.0.0.1:{port}/health/ready", timeout=5).close()'
+	docker compose exec -T hindsight python3 -c 'from urllib.request import urlopen; urlopen("http://127.0.0.1:9999/api/banks?limit=1", timeout=5).close()'
 
 down: stop
 stop:
