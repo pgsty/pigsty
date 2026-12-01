@@ -93,7 +93,7 @@
     claude_env_source: "{{ claude_settings_existing_env | combine(claude_env_default) | combine(claude_env | default({}, true)) }}"
     claude_env_raw: "{{ claude_env_source | dict2items | rejectattr('value', 'none') | list }}"
     claude_env_vals: "[{% for item in claude_env_raw %}{{ ('true' if item.value is sameas true else ('false' if item.value is sameas false else (item.value | string))) | to_json }}{% if not loop.last %},{% endif %}{% endfor %}]"
-    claude_env_merged: "{{ dict(claude_env_raw | map(attribute='key') | map('string') | list | zip(claude_env_vals | from_json)) }}"
+    claude_env_merged: "{{ dict(claude_env_raw | map(attribute='key') | map('string') | list | zip(claude_env_vals | from_json if claude_env_vals is string else claude_env_vals)) }}"
   copy:
     dest: "~{{ node_user | default('root') }}/.claude/settings.json"
     owner: "{{ node_user | default('root') }}"
