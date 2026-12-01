@@ -12,7 +12,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 
 # use different kernels
 ./configure -c fork/pgsql       # Vanilla PostgreSQL kernel with basic features (14~18)
-./configure -c fork/mssql       # Babelfish kernel with SQL Server wire-compatibility (17/18)
+./configure -c fork/mssql       # Babelfish with SQL Server wire compatibility (PG 18 by default)
 ./configure -c fork/polar       # PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 ./configure -c fork/ivory       # IvorySQL Kernel for Oracle grammar compatibility (18)
 ./configure -c halo             # OpenHalo Kernel for MySQL Compatibility (19)
@@ -61,7 +61,7 @@ These are 1-node config template, which can be used to install pigsty on a singl
 **Templates for exotic DBMS and kernels:**
 
 * [fork/pgsql.yml](fork/pgsql.yml) : Vanilla PostgreSQL kernel with basic features (14~18)
-* [fork/mssql.yml](fork/mssql.yml) : Babelfish kernel with SQL Server wire-compatibility (17/18)
+* [fork/mssql.yml](fork/mssql.yml) : Babelfish with SQL Server wire compatibility (PG 18 by default, also supports PG 17)
 * [fork/polar.yml](fork/polar.yml) : PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 * [fork/ivory.yml](fork/ivory.yml) : IvorySQL Kernel for Oracle grammar compatibility (18)
 * [fork/halo.yml](fork/halo.yml) : OpenHalo Kernel for MySQL Compatibility (19)

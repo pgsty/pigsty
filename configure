@@ -120,6 +120,7 @@ function check_version(){
     local supported="${VALID_VERSIONS}"
     case "${mode}" in
         fat) supported="15 16 17 18" ;;
+        fork/mssql) supported="17 18" ;;
         fork/pgtde) supported="18 19" ;;
         fork/halo) supported="19" ;;
     esac
@@ -677,7 +678,7 @@ function check_config(){
     fi  # end of USE_PROXY
 
     # if PGVER is non-empty, upsert pg_version accordingly
-    if [[ -n "${PGVER}" && "${mode}" != "fork/mssql" && "${mode}" != "fork/polar" && "${mode}" != "pg19" ]]; then
+    if [[ -n "${PGVER}" && "${mode}" != "fork/polar" && "${mode}" != "pg19" ]]; then
         # upsert pg_version to given PGVER
         if grep -q 'pg_version:' "${config_dst}"; then
             sed -ie "s/pg_version:.*$/pg_version: ${PGVER}                      # configured pg major version/g" "${config_dst}"
@@ -697,7 +698,7 @@ function check_config(){
     local should_set_locale=false
     
     # Condition 1: PGVER is not set or PGVER >= 17 (pg built-in locale provider)
-    if [[ -z "${PGVER}" && "${mode}" != "fork/mssql" && "${mode}" != "fork/polar" || "${PGVER}" -ge 17 ]]; then
+    if [[ -z "${PGVER}" && "${mode}" != "fork/polar" || "${PGVER}" -ge 17 ]]; then
         should_set_locale=true
     fi
     # Condition 2: Current environment supports UTF-8 locale
@@ -861,4 +862,4 @@ function main(){
     fi
 }
 
-main $@
+main "$@"

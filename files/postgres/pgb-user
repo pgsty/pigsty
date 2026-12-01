@@ -1,18 +1,15 @@
 #!/bin/bash
-set -uo pipefail
+set -euo pipefail
 #==============================================================#
 # File      :   pgb-user
 # Desc      :   add user to pgbouncer pool
 # Ctime     :   2021-03-29
 # Mtime     :   2026-11-10
 # Path      :   /pg/bin/pgb-user
-# Deps      :   psql, sed
+# Deps      :   psql, flock, awk, coreutils
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
-PROG_NAME="$(basename $0)"
-PROG_DIR="$(cd $(dirname $0) && pwd)"
-
 PATH=/usr/pgsql/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin:$PATH
 #--------------------------------------------------------------#
 # use AUTO or "" as password will fetch from database
@@ -47,9 +44,8 @@ function pgbouncer_create_user() {
     local password=${2-''}
     local userlist=${3-'/etc/pgbouncer/userlist.txt'}
     local entry="\"${username}\" \"\""   # "username" ""
-    mkdir -p /etc/pgbouncer/
     umask 077   # userlist holds password hashes, keep it (and its temp file) 0600
-    touch ${userlist}
+    mkdir -p -- "$(dirname -- "$userlist")"
 
     case ${password} in
     NULL | null) # force empty password
@@ -57,7 +53,7 @@ function pgbouncer_create_user() {
         echo "use nil md5pwd: ${entry}"
         ;;
     AUTO | auto | "") # fetch db password
-        entry=$(psql -AXtwq -U postgres -d postgres -c "SELECT concat('\"', rolname, '\" \"', rolpassword, '\"') FROM pg_authid WHERE rolname = '${username}'")
+        entry=$(psql -AXtwq -U "${PGUSER:-postgres}" -d postgres -c "SELECT concat('\"', rolname, '\" \"', rolpassword, '\"') FROM pg_authid WHERE rolname = '${username}'")
         if [[ ! -z ${entry} ]]; then
             echo "password fetched via postgres: ${entry}"
         else
@@ -66,14 +62,15 @@ function pgbouncer_create_user() {
         fi
         ;;
     *)
-        pwdenc=$(psql -AXtwq -U postgres -d postgres -c "SHOW password_encryption;" 2>/dev/null)
+        pwdenc=$(psql -AXtwq -U "${PGUSER:-postgres}" -d postgres -c "SHOW password_encryption;" 2>/dev/null)
         case $pwdenc in
         md5)
             if [[ ${password} == md5* ]] && [[ ${#password} == 35 ]]; then # just use the md5password
                 entry="\"${username}\" \"${password}\""
                 echo "md5pwd given: ${entry}"
             else
-                local md5_mon_pass="md5$(echo -n "${password}${username}" | md5sum | awk '{print $1}')"
+                local md5_mon_pass
+                md5_mon_pass="md5$(printf '%s' "${password}${username}" | md5sum | awk '{print $1}')"
                 entry="\"${username}\" \"${md5_mon_pass}\""
                 echo "md5pwd calculated: ${entry}"
             fi
@@ -86,18 +83,23 @@ function pgbouncer_create_user() {
         ;;
     esac
 
-    # if username already exists
-    if grep -q ${username} ${userlist}; then
-        sed -i "/^\"${username}\"[[:blank:]]*.*$/d" ${userlist}
-    fi
-    # write the "username" "password" to userlist
-    echo "${entry}" >> ${userlist};
-    cat ${userlist} | sort -r | uniq > "${userlist}e";
-    mv -f "${userlist}e" "${userlist}"
+    # Keep the previous userlist readable until the complete update is ready.
+    # Lock a separate inode so concurrent writers still serialize across rename.
+    (
+        flock -x 9
+        pending=$(mktemp -- "${userlist}.XXXXXX")
+        trap 'rm -f -- "$pending"' EXIT
+        if [[ -e "$userlist" ]]; then
+            awk -v user="\"${username}\"" 'index($0, user) != 1' "$userlist" > "$pending"
+        fi
+        printf '%s\n' "$entry" >> "$pending"
+        LC_ALL=C sort -ru -o "$pending" "$pending"
+        mv -f -- "$pending" "$userlist"
+    ) 9>>"${userlist}.lock"
 }
 
 
 #--------------------------------------------------------------#
 #                             Main                             #
 #--------------------------------------------------------------#
-pgbouncer_create_user $@
+pgbouncer_create_user "$@"

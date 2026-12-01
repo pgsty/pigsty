@@ -35,10 +35,16 @@
       tags: pgbouncer_user
       become_user: "{{ pg_dbsu }}"
       no_log: true
-      ignore_errors: true
+      register: pgbouncer_userlist
+      retries: 3
+      delay: 2
+      until: pgbouncer_userlist.rc == 0
+      environment:
+        PGHOST: "{{ pg_localhost }}"
+        PGPORT: "{{ pg_port }}"
+        PGUSER: "{{ pg_dbsu }}"
       shell: |
-        export PGHOST={{ pg_localhost }}
-        export PGPORT={{ pg_port }}
+        set -e
         /bin/bash /pg/bin/pgb-user "{{ pg_dbsu }}" NULL
         /bin/bash /pg/bin/pgb-user "{{ pg_monitor_username }}"
         /bin/bash /pg/bin/pgb-user "{{ pg_admin_username }}"
