@@ -16,7 +16,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c fork/polar       # PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 ./configure -c fork/ivory       # IvorySQL Kernel for Oracle grammar compatibility (18)
 ./configure -c halo             # OpenHalo Kernel for MySQL Compatibility (19)
-./configure -c fork/pgtde       # Percona PostgreSQL Server with TDE (18)
+./configure -c fork/pgtde       # Percona PostgreSQL Server with TDE (PG 19 by default)
 ./configure -c fork/oriole      # OrioleDB Kernel for OLTP Enhancement (16/17/18)
 ./configure -c fork/agens       # AgensGraph kernel for Graph DB workloads (18)
 ./configure -c fork/mongo       # 1-node PostgreSQL Mongo mode (DocumentDB + FerretDB APP)
@@ -49,6 +49,7 @@ Pigsty will use the `meta.yml` single node config template if you do not specify
 These are 1-node config template, which can be used to install pigsty on a single node:
 
 * [meta.yml](meta.yml) : **DEFAULT**,  1-node PostgreSQL online installation
+* [pg19.yml](pg19.yml) : PostgreSQL 19 with PostGIS and pgvector
 * [rich.yml](rich.yml) : feature-rich config with local repo, minio, and more examples
 * [slim.yml](slim.yml) : install postgres directly without monitoring and infra
 * [fat.yml](fat.yml) : extreme feature-rich config with all extensions installed!
@@ -64,7 +65,7 @@ These are 1-node config template, which can be used to install pigsty on a singl
 * [fork/polar.yml](fork/polar.yml) : PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 * [fork/ivory.yml](fork/ivory.yml) : IvorySQL Kernel for Oracle grammar compatibility (18)
 * [fork/halo.yml](fork/halo.yml) : OpenHalo Kernel for MySQL Compatibility (19)
-* [fork/pgtde.yml](fork/pgtde.yml) : Percona PostgreSQL Server with TDE (18)
+* [fork/pgtde.yml](fork/pgtde.yml) : Percona PostgreSQL Server with TDE (PG 19 by default, use `-v 18` on EL8)
 * [fork/oriole.yml](fork/oriole.yml) : OrioleDB Kernel for OLTP Enhancement (16/17/18)
 * [fork/agens.yml](fork/agens.yml) : AgensGraph kernel for Graph DB workloads (18)
 * [fork/pgedge.yml](fork/pgedge.yml) : pgEdge kernel for distributed PostgreSQL workloads (15~18)
