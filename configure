@@ -114,26 +114,28 @@ function check_region(){
 # postgres major version
 #----------------------------------------------#
 function check_version(){
-    local found="false"
-    if [ -z "$PGVER" ]; then
-        return 0
-    else
-        for version in ${VALID_VERSIONS}; do
-            if [[ "$PGVER" == "$version" ]]; then
-                found="true"
-                break
-            fi
-        done
-
-        if [[ "$found" != "true" ]]; then
-            log_error "invalid pg major version: ${PGVER}"
-            log_hint "valid pg version numbers: ${VALID_VERSIONS}"
-            # If version is explicitly given and invalid, exit
-            exit 1
-        else
+    [[ -z "${PGVER}" ]] && return 0
+    local mode
+    mode=$(resolve_conf_mode "${MODE:-meta}")
+    local supported="${VALID_VERSIONS}"
+    case "${mode}" in
+        fork/pgtde) supported="18 19" ;;
+        fork/halo) supported="19" ;;
+    esac
+    local major
+    for major in ${supported}; do
+        if [[ "${PGVER}" == "${major}" ]]; then
             log_info "pg_ver = ${PGVER}"
+            return 0
         fi
+    done
+    if [[ "${supported}" != "${VALID_VERSIONS}" ]]; then
+        log_error "template ${mode} does not support PostgreSQL ${PGVER} (supported majors: ${supported})" >&2
+        exit 2
     fi
+    log_error "invalid pg major version: ${PGVER}"
+    log_hint "valid pg version numbers: ${VALID_VERSIONS}"
+    exit 1
 }
 
 function check_proxy_env(){
@@ -576,13 +578,10 @@ function check_conf(){
 
 
 #----------------------------------------------#
-# generate config
+# resolve config template name
 #----------------------------------------------#
-function check_config(){
-    local primary_ip=${1-${PRIMARY_IP}}
-    local mode=${2-${MODE}}
-    local pigsty_home=${3-${PIGSTY_HOME}}
-
+function resolve_conf_mode(){
+    local mode=$1 pigsty_home=${2:-${PIGSTY_HOME}} group
     # Accept conf/foo.yml as well as foo; probe root, ha, fork, app, demo, build.
     mode=${mode#./}
     mode=${mode#conf/}
@@ -595,6 +594,17 @@ function check_config(){
             fi
         done
     fi
+    printf '%s\n' "${mode}"
+}
+
+#----------------------------------------------#
+# generate config
+#----------------------------------------------#
+function check_config(){
+    local primary_ip=${1-${PRIMARY_IP}}
+    local pigsty_home=${3-${PIGSTY_HOME}}
+    local mode
+    mode=$(resolve_conf_mode "${2-${MODE}}" "${pigsty_home}")
     local config_src="${pigsty_home}/conf/${mode}.yml"
     local config_dst=""
     if [[ "${OUTPUT}" == /* ]]; then
@@ -824,8 +834,8 @@ function main(){
 
     log_hint "configure pigsty ${PIGSTY_VERSION} begin\n"
     # check
-    check_region          # region        = default
     check_version         # pg_ver        = 18
+    check_region          # region        = default
     check_kernel          # kernel        = Linux
     check_machine         # machine       = x86_64/aarch64
     check_package_manager # package = rpm|deb, manager = dnf|yum|zypper|apt|apt-get
