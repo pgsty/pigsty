@@ -189,7 +189,7 @@ Dashboards use the following Grafana data sources:
 |-----------------|------------|-----------------|-------------------------------|
 | `ds-prometheus` | Prometheus | VictoriaMetrics | Time-series metrics (default) |
 | `ds-meta`       | Meta       | PostgreSQL      | CMDB metadata queries         |
-| `ds-vlogs`      | Loki       | VictoriaLogs    | Log queries                   |
+| `ds-vlogs`      | Logs       | VictoriaLogs    | Log queries                   |
 
 
 ## Customization
