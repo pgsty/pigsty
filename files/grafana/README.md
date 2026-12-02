@@ -200,6 +200,10 @@ To customize dashboards:
 2. Edit the JSON files as needed
 3. Reload dashboards: `./grafana.py load .`
 
+In raw VictoriaLogs panels, include `_time` and `_msg` when selecting fields
+with LogsQL (`| fields _time,level,unit,_msg`). Grafana uses them for the
+event timestamp and log message.
+
 Dashboard JSON files follow the standard Grafana dashboard format and can be edited using:
 - Grafana UI (export after editing)
 - Direct JSON editing
