@@ -1639,6 +1639,7 @@ INSERT INTO pigsty.default_var VALUES
 (933, 'pg_vip_interface', '"auto"', 'PGSQL', 'PG_ACCESS', 'string', 'C/I', 'vip network interface to listen, auto by default', NULL),
 (934, 'pg_dns_suffix', '""', 'PGSQL', 'PG_ACCESS', 'string', 'C', 'pgsql dns suffix, '''' by default', NULL),
 (935, 'pg_dns_target', '"auto"', 'PGSQL', 'PG_ACCESS', 'enum', 'C', 'auto, primary, vip, none, or ad hoc ip', NULL),
+(936, 'pg_sans', '[]', 'PGSQL', 'PG_ACCESS', 'string[]', 'C/I', 'extra DNS names, IPv4 or IPv6 addresses for the PostgreSQL server certificate SAN', NULL),
 
 (940, 'pg_exporter_enabled', 'true', 'PGSQL', 'PG_MONITOR', 'bool', 'C', 'enable pg_exporter on pgsql hosts?', NULL),
 (941, 'pg_exporter_config', '"pg_exporter.yml"', 'PGSQL', 'PG_MONITOR', 'string', 'C', 'pg_exporter configuration file name', NULL),

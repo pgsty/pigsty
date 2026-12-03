@@ -308,6 +308,7 @@ pg-meta:
       - {user: dbuser_view , db: all ,addr: infra ,auth: pwd ,title: 'allow grafana dashboard access cmdb from infra nodes'}
     pg_vip_enabled: true
     pg_vip_address: 10.10.10.2/24
+    # pg_sans: ['writer.example.net', '203.0.113.10', '2001:db8::10']  # extra TLS identities used by clients
     pg_crontab:  # make a full backup 1 am everyday
       - '00 01 * * * /pg/bin/pg-backup full'
 
@@ -333,7 +334,7 @@ The cluster keeps serving as long as **ANY** instance survives, with excellent [
 
 ## Customization
 
-Pigsty is highly customizable. You can describe the entire database and infra deployment with **300+** [**parameters**](https://pigsty.io/docs/concept/iac/inventory) in a single config file and materialize them with one command.
+Pigsty is highly customizable. You can describe the entire database and infra deployment with [**402 public parameters**](https://pigsty.io/docs/ref/param/) in a single config file and materialize them with one command.
 There are many built-in configuration [**templates**](https://pigsty.io/docs/concept/iac/template).
 
 <details><summary>Example: Sandbox (4-node) with two PG cluster</summary><br>

@@ -40,9 +40,14 @@
     ansible_python_interpreter: "{{ ansible_playbook_python }}"
   block:
 
-    # generate csr for each member
+    # generate csr for each member. haproxy passes tls through, so the san
+    # covers every address a client may dial: this member, the cluster name,
+    # the vips, the dedicated haproxy nodes and their vip, plus `pg_sans`
+    # (bare domain or ip, or with a DNS:/IP: prefix)
     - name: generate pg server signing request
       connection: local
+      vars:
+        pg_san_proxy: "{{ groups[pg_service_provider] if pg_service_provider in groups else [] }}"
       openssl_csr:
         path: "files/pki/csr/{{ pg_cluster }}-{{ pg_seq }}.csr"
         privatekey_path: "files/pki/pgsql/{{ pg_cluster }}.key"
@@ -50,7 +55,7 @@
         organization_name: pigsty
         organizational_unit_name: postgres
         subject_alt_name: >-
-          {{ [
+          {{ ([
             'DNS:localhost',
             'DNS:' ~ pg_cluster,
             'DNS:' ~ pg_cluster ~ '-' ~ pg_seq,
@@ -65,7 +70,16 @@
           ) + (
             ['IP:' ~ vip_address.split('/')[0]]
             if vip_enabled|default(false)|bool else []
-          ) }}
+          ) + (
+            pg_san_proxy | map('regex_replace', '^', 'IP:') | list
+          ) + (
+            pg_san_proxy | map('extract', hostvars) | selectattr('vip_enabled', 'defined') | selectattr('vip_enabled')
+            | map(attribute='vip_address') | map('regex_replace', '/.*$', '') | map('regex_replace', '^', 'IP:') | list
+          ) + (
+            pg_sans | default([], true)
+            | map('regex_replace', '^(?!DNS:|IP:)(?=[0-9.]+$|.*:)', 'IP:')
+            | map('regex_replace', '^(?!DNS:|IP:)', 'DNS:') | list
+          )) | unique | sort }}
 
     - name: issue pg server certificate
       connection: local
