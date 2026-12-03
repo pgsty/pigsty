@@ -523,7 +523,7 @@ def instance_dashboard():
     d.band([
         (timeseries("CPU", [('node:ins:cpu_usage{ip="$ip"}', "usage")], "percentunit", max_value=1, links=[{"title": "Node Instance", "url": "/d/node-instance?var-id=$ip&${__url_time_range}"}]), 8),
         (timeseries("Memory", [('node:ins:mem_usage{ip="$ip"}', "usage")], "percentunit", max_value=1), 8),
-        (timeseries("Load", [('node:ins:stdload1{ip="$ip"}', "load1")], "short"), 8),
+        (timeseries("Load", [('node:ins:stdload1{ip="$ip"}', "load1")], "percentunit"), 8),
     ], 7)
     d.band([
         (timeseries("Disk Throughput", [('node:dev:disk_read_bytes_rate1m{ip="$ip"}', "read / {{device}}"), ('node:dev:disk_write_bytes_rate1m{ip="$ip"}', "write / {{device}}")], "Bps"), 12),

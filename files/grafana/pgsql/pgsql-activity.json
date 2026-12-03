@@ -269,7 +269,7 @@
             "thresholdsStyle":{"mode":"area"}
           },
           "decimals":1,
-          "links":[{"title":"PGSQL Database for ${__field.labels.datname}","url":"/d/pgsql-database?var-ins=$ins\u0026var-datname=${__field.labels.datname}\u0026${__url_time_range}"}],
+          "links":[{"title":"PGSQL Database for ${__field.labels.datname}","url":"/d/pgsql-database?var-ins=${__field.labels.ins}\u0026var-datname=${__field.labels.datname}\u0026${__url_time_range}"}],
           "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"green","value":0.1},{"color":"#fcdb72","value":0.3},{"color":"#f79f64","value":0.5},{"color":"red","value":0.7},{"color":"#b783af","value":0.9}]},
           "unit":"percentunit"
         }
@@ -312,7 +312,7 @@
             "thresholdsStyle":{"mode":"area"}
           },
           "decimals":1,
-          "links":[{"title":"PGSQL Database for ${__field.labels.datname}","url":"/d/pgsql-database?var-ins=$ins\u0026var-datname=${__field.labels.datname}\u0026${__url_time_range}"}],
+          "links":[{"title":"PGSQL Database for ${__field.labels.datname}","url":"/d/pgsql-database?var-ins=${__field.labels.ins}\u0026var-datname=${__field.labels.datname}\u0026${__url_time_range}"}],
           "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"green","value":0.1},{"color":"#fcdb72","value":0.3},{"color":"#f79f64","value":0.5},{"color":"red","value":0.7},{"color":"#b783af","value":0.9}]},
           "unit":"percentunit"
         }
@@ -601,7 +601,7 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Instance for ${__field.labels.server}","url":"/d/pgsql-instance?var-ins=${__field.labels.server}\u0026${__url_time_range}"}],
+          "links":[{"title":"Proxy ${__field.labels.ins}","url":"/d/pgsql-proxy?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]}
         }
@@ -874,7 +874,7 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Database for ${__field.labels.datname}","url":"/d/pgsql-database?var-ins=${ins}\u0026var-cls=${cls}\u0026var-datname=${__field.labels.datname}\u0026${__url_time_range}"}],
+          "links":[{"title":"Database ${__field.labels.datname} in ${cls}","url":"/d/pgsql-databases?var-cls=${cls}\u0026var-datname=${__field.labels.datname}\u0026${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"short"
@@ -960,7 +960,7 @@
             "stacking":{"group":"A","mode":"normal"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Database for ${__field.labels.datname}","url":"/d/pgsql-database?var-ins=${ins}\u0026var-cls=${cls}\u0026var-datname=${__field.labels.datname}\u0026${__url_time_range}"}],
+          "links":[{"title":"Database ${__field.labels.datname} in ${cls}","url":"/d/pgsql-databases?var-cls=${cls}\u0026var-datname=${__field.labels.datname}\u0026${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"short"
@@ -1363,7 +1363,7 @@
         "overrides":[
           {
             "matcher":{"id":"byName","options":"Cluster"},
-            "properties":[{"id":"custom.fillOpacity","value":21},{"id":"custom.lineWidth","value":0},{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}},{"id":"custom.gradientMode","value":"hue"},{"id":"links","value":[{"title":"PGSQL Cluster for ${__field.labels.cls}","url":"/d/pgsql-instance?var-cls=${__field.labels.cls}\u0026${__url_time_range}"}]}]
+            "properties":[{"id":"custom.fillOpacity","value":21},{"id":"custom.lineWidth","value":0},{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}},{"id":"custom.gradientMode","value":"hue"},{"id":"links","value":[{"title":"PGSQL Cluster for ${__field.labels.cls}","url":"/d/pgsql-cluster?var-cls=${__field.labels.cls}\u0026${__url_time_range}"}]}]
           },
           {"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"links","value":[{"title":"PGSQL Instance for ${__field.labels.ins}","url":"/d/pgsql-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}]}]}
         ]
@@ -1407,17 +1407,17 @@
         "allowCustomValue":true,
         "current":{},
         "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-        "definition":"label_values(pg:cls:leader{cls=\"$cls\"}, ins)",
-        "description":"Unique instance identifier (e.g pg-meta-1)",
+        "definition":"query_result((group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0) and on() (count(group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0)) == 1)) or on() label_replace(vector(0), \"ins\", \"__no_unique_primary__\", \"\", \"^$\"))",
+        "description":"Unique primary instance of the selected cluster at range end",
         "hide":2,
         "includeAll":false,
         "label":"Primary",
         "multi":false,
         "name":"primary",
         "options":[],
-        "query":{"query":"label_values(pg:cls:leader{cls=\"$cls\"}, ins)","refId":"StandardVariableQuery"},
+        "query":{"query":"query_result((group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0) and on() (count(group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0)) == 1)) or on() label_replace(vector(0), \"ins\", \"__no_unique_primary__\", \"\", \"^$\"))","refId":"StandardVariableQuery"},
         "refresh":2,
-        "regex":"",
+        "regex":"/ins=\"([^\"]+)\"/",
         "regexApplyTo":"value",
         "skipUrlSync":false,
         "sort":1,

@@ -75,7 +75,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"All instances among pgsql cluster ${cls}\n\nInstance: Goto PGSQL Instance\n\nIP: Goto PGSQL Node\n\nStatus: Goto PGSQL Service\n\nLoad: max(cpu,postgres,pgbouncer)\n\nSpace: Disk space usage max(all device)\n\nProxy: session number, Goto Haproxy Admin Page",
+      "description":"Compares PostgreSQL roles, scrape availability, transaction throughput and database connections with current HAProxy backend sessions for cluster ${cls}.",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"max":1.2,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0}]}},
         "overrides":[
@@ -87,7 +87,7 @@
               {"id":"custom.width","value":80},
               {"id":"mappings","value":[{"options":{"0":{"color":"#3e668f","index":0,"text":"primary"},"1":{"color":"#346f36cc","index":1,"text":"replica"}},"type":"value"}]},
               {"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},
-              {"id":"links","value":[{"title":"PGSQL Service for ${cls}-${__data.fields.Role}","url":"/d/pgsql-service?var-svc=${cls}-${__data.fields.Role}\u0026${__url_time_range}"}]}
+              {"id":"links","value":[{"title":"PGSQL Service for ${cls}-${__value.text}","url":"/d/pgsql-service?var-svc=${cls}-${__value.text}\u0026${__url_time_range}"}]}
             ]
           },
           {
@@ -102,9 +102,7 @@
               {"id":"mappings","value":[{"options":{"-1":{"color":"transparent","index":0,"text":"N/A"}},"type":"value"}]}
             ]
           },
-          {"matcher":{"id":"byName","options":"Cluster"},"properties":[{"id":"links","value":[{"title":"PGSQL Cluster for ${__data.fields.Cluster}","url":"/d/pgsql-cluster?var-cls=${__data.fields.Cluster}\u0026${__url_time_range}"}]}]},
           {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
-          {"matcher":{"id":"byName","options":"QPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {
             "matcher":{"id":"byName","options":"DB Conn"},
             "properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#EAB839","value":20},{"color":"#EF843C","value":40},{"color":"#E24D42","value":80},{"color":"#b783af","value":100},{"color":"text","value":400}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
@@ -120,7 +118,6 @@
             ]
           },
           {"matcher":{"id":"byName","options":"LB Conn"},"properties":[{"id":"custom.width","value":72},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":1},{"color":"#fcdb72","value":1000},{"color":"#f79f64","value":2000},{"color":"red","value":3000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
-          {"matcher":{"id":"byName","options":"Queue"},"properties":[{"id":"custom.width","value":60},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":1}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {"matcher":{"id":"byName","options":"HAProxy"},"properties":[{"id":"links","value":[{"targetBlank":true,"title":"HAProxy Admin Page : ${__data.fields.Instance}","url":"/haproxy/${__data.fields.Instance}"}]}]},
           {"matcher":{"id":"byName","options":"Up"},"properties":[{"id":"custom.width","value":80},{"id":"mappings","value":[{"options":{"0":{"color":"#cc4637d9","index":0,"text":"Dead"},"1":{"color":"#346f36cc","index":1,"text":"Alive"}},"type":"value"}]},{"id":"custom.cellOptions","value":{"type":"color-background"}}]}
         ]
@@ -148,16 +145,12 @@
             "excludeByName":{
               "Time":true,
               "Time 1":true,
-              "Time 10":true,
               "Time 2":true,
               "Time 3":true,
               "Time 4":true,
               "Time 6":true,
-              "Time 8":true,
-              "Time 9":true,
               "Value #A":false,
               "Value #B":false,
-              "Value #H":false,
               "__name__":true,
               "__name__ 1":true,
               "__name__ 2":true,
@@ -195,7 +188,7 @@
               "job 7":true
             },
             "indexByName":{"Time 1":9,"Time 2":10,"Time 3":11,"Time 4":12,"Time 5":13,"Time 6":15,"Value #A":0,"Value #B":4,"Value #C":5,"Value #D":1,"Value #E":7,"Value #G":6,"ins":2,"instance":8,"ip 1":3,"ip 2":14},
-            "renameByName":{"Time 4":"","Value #A":"Up","Value #B":"Load","Value #C":"TPS","Value #D":"Role","Value #E":"DB Conn","Value #F":"RT","Value #G":"LB Conn","Value #H":"LB","Value #I":"QPS","Value #J":"LB Clients","Value #K":"Lag","cls 1":"","cls 2":"","ins":"Instance","instance":"HAProxy","instance 2":"","ip":"IP","ip 1":"IP"}
+            "renameByName":{"Time 4":"","Value #A":"Up","Value #B":"Load","Value #C":"TPS","Value #D":"Role","Value #E":"DB Conn","Value #F":"RT","Value #G":"LB Conn","cls 1":"","cls 2":"","ins":"Instance","instance":"HAProxy","instance 2":"","ip":"IP","ip 1":"IP"}
           }
         }
       ],
@@ -213,7 +206,6 @@
               {"id":"mappings","value":[{"options":{"postgres":{"color":"#808080","index":2},"template0":{"color":"#c0c0c0e0","index":0},"template1":{"color":"#a8a8a8e0","index":1}},"type":"value"}]},
               {"id":"custom.cellOptions","value":{"type":"color-text"}},
               {"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}},
-              {"id":"filterable","value":null},
               {"id":"custom.minWidth","value":120}
             ]
           },
@@ -241,42 +233,14 @@
         {
           "id":"organize",
           "options":{
-            "excludeByName":{"Time":true,"Time 1":true,"Time 10":true,"Time 11":true,"Time 12":true,"Time 13":true,"Time 14":true,"Time 15":true,"Time 2":true,"Time 3":true,"Time 4":true,"Time 5":true,"Time 6":true,"Time 7":true,"Time 8":true,"Time 9":true,"Value #G":false,"Value #H":false,"host":true},
+            "excludeByName":{"Time":true,"Time 1":true,"host":true},
             "indexByName":{
               "Time 1":17,
-              "Time 10":26,
-              "Time 11":27,
-              "Time 12":28,
-              "Time 13":29,
-              "Time 14":30,
-              "Time 15":31,
-              "Time 2":18,
-              "Time 3":19,
-              "Time 4":20,
-              "Time 5":21,
-              "Time 6":22,
-              "Time 7":23,
-              "Time 8":24,
-              "Time 9":25,
-              "Value #A":2,
-              "Value #B":3,
-              "Value #C":15,
-              "Value #D":4,
-              "Value #E":5,
-              "Value #F":11,
-              "Value #G":6,
-              "Value #H":10,
-              "Value #I":13,
-              "Value #J":14,
-              "Value #K":12,
-              "Value #L":9,
-              "Value #M":8,
-              "Value #N":7,
               "Value #O":1,
               "datname":0,
               "host":16
             },
-            "renameByName":{"Time 1":"","Time 7":"","Value":"OID","Value #A":"Size","Value #B":"Age","Value #C":"T","Value #D":"Backend","Value #E":"TPS","Value #F":"ConnLimit","Value #G":"RT","Value #H":"Conn%","Value #I":"D","Value #J":"P","Value #K":"PoolSize","Value #L":"Load","Value #M":"Client","Value #N":"Server","Value #O":"OID","datname":"Database","host":"Target","real_datname":"Datname"}
+            "renameByName":{"Time 1":"","Value":"OID","Value #O":"OID","datname":"Database","host":"Target","real_datname":"Datname"}
           }
         }
       ],
@@ -987,7 +951,7 @@
             "thresholdsStyle":{"mode":"off"}
           },
           "decimals":0,
-          "links":[{"title":"PGSQL Proxy for ${__field.labels.ins}","url":"/d/pgsql-proxy?var-ins=${__field.labels.ins}\u0026${__url_time_range}"},{"title":"PGSQL Instance for ${__field.labels.server}","url":"/d/pgsql-instance?var-ins=${__field.labels.server}\u0026${__url_time_range}"}],
+          "links":[{"title":"PGSQL Service : ${cls}-primary","url":"/d/pgsql-service?var-svc=${cls}-primary\u0026${__url_time_range}"},{"title":"PGSQL Instance for ${__field.labels.server}","url":"/d/pgsql-instance?var-ins=${__field.labels.server}\u0026${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"none"
@@ -1144,7 +1108,7 @@
           },
           {"matcher":{"id":"byName","options":"HAProxy"},"properties":[{"id":"custom.width","value":140},{"id":"links","value":[{"targetBlank":true,"title":"HAProxy Admin Page : ${__data.fields.Instance}","url":"/haproxy/${__data.fields.Instance}"}]}]},
           {"matcher":{"id":"byName","options":"Conn"},"properties":[{"id":"custom.width","value":60}]},
-          {"matcher":{"id":"byName","options":"Alive"},"properties":[{"id":"custom.width","value":100},{"id":"mappings","value":[{"options":{"0":{"color":"#cc4637d9","index":0,"text":"Down"},"1":{"color":"#346f36cc","index":1,"text":"UP"}},"type":"value"}]},{"id":"custom.cellOptions","value":{"type":"color-background"}},{"id":"custom.width","value":60}]}
+          {"matcher":{"id":"byName","options":"Alive"},"properties":[{"id":"mappings","value":[{"options":{"0":{"color":"#cc4637d9","index":0,"text":"Down"},"1":{"color":"#346f36cc","index":1,"text":"UP"}},"type":"value"}]},{"id":"custom.cellOptions","value":{"type":"color-background"}},{"id":"custom.width","value":60}]}
         ]
       },
       "gridPos":{"h":6,"w":19,"x":0,"y":38},
@@ -1318,7 +1282,7 @@
           {"matcher":{"id":"byFrameRefID","options":"VMALERT"},"properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"text","value":0},{"color":"#b3596d","value":1}]}},{"id":"links","value":[{"title":"VMAlert Instance : ${__field.labels.ins}","url":"/d/vmalert-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}]}]},
           {"matcher":{"id":"byFrameRefID","options":"ALERTMGR"},"properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"text","value":0},{"color":"#db7070","value":1}]}},{"id":"links","value":[{"title":"AlertManager Instance : ${__field.labels.ins}","url":"/d/alertmanager-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}]}]},
           {"matcher":{"id":"byFrameRefID","options":"K"},"properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"text","value":0},{"color":"#5b9cd5","value":1}]}},{"id":"links","value":[{"title":"ETCD Overview","url":"/d/etcd-overview?${__url_time_range}"}]}]},
-          {"matcher":{"id":"byFrameRefID","options":"L"},"properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"text","value":0},{"color":"#cc4637d9","value":1}]}},{"id":"links","value":[{"title":"Redis Instance ${__field.labels.ins} @ ${__field.labels.instance}","url":"/d/redis-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}]}]},
+          {"matcher":{"id":"byFrameRefID","options":"L"},"properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"text","value":0},{"color":"#cc4637d9","value":1}]}},{"id":"links","value":[{"title":"Redis Instance ${__field.labels.ins} @ ${__field.labels.instance}","url":"/d/redis-instance?var-id=${__field.labels.ins}\u0026${__url_time_range}"}]}]},
           {"matcher":{"id":"byFrameRefID","options":"M"},"properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"text","value":0},{"color":"#d0475799","value":1}]}},{"id":"links","value":[{"title":"MinIO Instance: ${__field.labels.ins}","url":"/d/minio-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}]}]},
           {"matcher":{"id":"byFrameRefID","options":"Y"},"properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"text","value":0},{"color":"#00758fe0","value":1}]}},{"id":"links","value":[{"title":"MySQL Instance : ${__field.labels.ins}","url":"/d/mysql-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}]}]},
           {"matcher":{"id":"byFrameRefID","options":"P"},"properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"text","value":0},{"color":"#00758fe0","value":1}]}},{"id":"links","value":[{"title":"MySQL Instance : ${__field.labels.ins}","url":"/d/mysql-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}]}]},
@@ -1445,7 +1409,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"All instances among pgsql cluster ${cls}\n\nInstance: Goto PGSQL Instance\n\nIP: Goto PGSQL Node\n\nStatus: Goto PGSQL Service\n\nLoad: max(cpu,postgres,pgbouncer)\n\nSpace: Disk space usage max(all device)\n\nProxy: session number, Goto Haproxy Admin Page",
+      "description":"One row per PostgreSQL instance in ${cls}. TPS counts commits and rollbacks per second over one minute. Xact RT is the mean duration of PgBouncer transactions over that minute. Conn% is the number of connected backends divided by the instance connection limit.",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"max":1.2,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0}]}},
         "overrides":[
@@ -1471,26 +1435,6 @@
               {"id":"decimals","value":1}
             ]
           },
-          {"matcher":{"id":"byName","options":"Cluster"},"properties":[{"id":"links","value":[{"title":"PGSQL Cluster for ${__data.fields.Cluster}","url":"/d/pgsql-cluster?var-cls=${__data.fields.Cluster}\u0026${__url_time_range}"}]}]},
-          {
-            "matcher":{"id":"byName","options":"Space"},
-            "properties":[
-              {"id":"custom.cellOptions","value":{"mode":"gradient","type":"gauge"}},
-              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.05},{"color":"#fcdb72","value":0.8},{"color":"#f79f64","value":0.85},{"color":"red","value":0.9},{"color":"#b783af","value":0.95},{"color":"text","value":0.99}]}},
-              {"id":"unit","value":"percentunit"},
-              {"id":"custom.width","value":120},
-              {"id":"decimals","value":1}
-            ]
-          },
-          {
-            "matcher":{"id":"byName","options":"Proxy"},
-            "properties":[
-              {"id":"custom.width","value":80},
-              {"id":"links","value":[{"targetBlank":true,"title":"HAProxy Admin Page : ${__data.fields.Instance}","url":"/haproxy/${__data.fields.Instance}/"}]},
-              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0},{"color":"#3275d9bf","value":0},{"color":"#55a64bbf","value":1},{"color":"#f2cc0c","value":1000},{"color":"#f79f64","value":2000},{"color":"red","value":3000}]}},
-              {"id":"custom.cellOptions","value":{"type":"color-text"}}
-            ]
-          },
           {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {"matcher":{"id":"byName","options":"QPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {
@@ -1498,7 +1442,7 @@
             "properties":[{"id":"custom.width","value":90},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#EAB839","value":20},{"color":"#EF843C","value":40},{"color":"#E24D42","value":80},{"color":"#b783af","value":100},{"color":"text","value":400}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
           },
           {
-            "matcher":{"id":"byName","options":"Query RT"},
+            "matcher":{"id":"byName","options":"Xact RT"},
             "properties":[
               {"id":"custom.width","value":80},
               {"id":"unit","value":"s"},
@@ -1509,9 +1453,8 @@
           },
           {
             "matcher":{"id":"byName","options":"Conn%"},
-            "properties":[{"id":"unit","value":"percentunit"},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"red","value":1}]}},{"id":"decimals","value":0},{"id":"custom.width","value":80},{"id":"custom.cellOptions","value":{"type":"color-text"}},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]}}]
+            "properties":[{"id":"unit","value":"percentunit"},{"id":"decimals","value":0},{"id":"custom.width","value":80},{"id":"custom.cellOptions","value":{"type":"color-text"}},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":0.8}]}}]
           },
-          {"matcher":{"id":"byName","options":"LB"},"properties":[{"id":"custom.width","value":80},{"id":"mappings","value":[{"options":{"1":{"index":0,"text":"Admin"}},"type":"value"}]},{"id":"links","value":[{"targetBlank":true,"title":"HAProxy Admin Page : ${__data.fields.Instance}","url":"/haproxy/${__data.fields.Instance}/"}]}]},
           {"matcher":{"id":"byName","options":"Queue"},"properties":[{"id":"custom.width","value":60},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":1}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {
             "matcher":{"id":"byName","options":"Lag"},
@@ -1554,7 +1497,6 @@
               "Time 9":true,
               "Value #A":false,
               "Value #B":false,
-              "Value #H":false,
               "__name__":true,
               "__name__ 1":true,
               "__name__ 2":true,
@@ -1593,7 +1535,7 @@
               "job 7":true
             },
             "indexByName":{"Time 1":10,"Time 2":13,"Time 3":16,"Time 4":17,"Time 5":19,"Time 6":20,"Time 7":23,"Value #A":1,"Value #B":5,"Value #C":6,"Value #D":0,"Value #E":8,"Value #G":7,"Value #K":24,"__name__ 1":11,"__name__ 2":14,"cls 1":18,"cls 2":9,"ins":2,"instance":22,"ip 1":4,"ip 2":3,"ip 3":21,"job 1":12,"job 2":15},
-            "renameByName":{"Time 4":"","Value #A":"Role","Value #B":"Load","Value #C":"TPS","Value #D":"Up","Value #E":"Backend","Value #F":"Query RT","Value #G":"Conn%","Value #H":"LB","Value #I":"QPS","Value #J":"Queue","Value #K":"Lag","cls 1":"","cls 2":"","ins":"Instance","ip":"IP","ip 1":"","ip 2":"IP"}
+            "renameByName":{"Time 4":"","Value #A":"Role","Value #B":"Load","Value #C":"TPS","Value #D":"Up","Value #E":"Backend","Value #F":"Xact RT","Value #G":"Conn%","Value #I":"QPS","Value #J":"Queue","Value #K":"Lag","cls 1":"","cls 2":"","ins":"Instance","ip":"IP","ip 1":"","ip 2":"IP"}
           }
         }
       ],
@@ -1610,7 +1552,7 @@
       "id":21,
       "options":{"cellHeight":"sm","showHeader":false},
       "pluginVersion":"12.3.1",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"pg_meta_info{ins=\"$primary\"}","format":"table","instant":false,"interval":"","legendFormat":"","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"pg_meta_info{ins=\"$primary\"}","format":"table","instant":true,"interval":"","legendFormat":"","refId":"A"}],
       "title":"Settings",
       "transformations":[
         {
@@ -1639,8 +1581,7 @@
               {"id":"links","value":[{"title":"PGSQL Cluster Database : ${cls}.${__data.fields.Database}","url":"/d/pgsql-databases?var-cls=${cls}\u0026var-datname=${__data.fields.Database}\u0026${__url_time_range}"}]},
               {"id":"mappings","value":[{"options":{"postgres":{"color":"#808080","index":2},"template0":{"color":"#c0c0c0e0","index":0},"template1":{"color":"#a8a8a8e0","index":1}},"type":"value"}]},
               {"id":"custom.cellOptions","value":{"type":"color-text"}},
-              {"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}},
-              {"id":"filterable","value":null}
+              {"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}}
             ]
           },
           {
@@ -1650,7 +1591,6 @@
               {"id":"unit","value":"decbytes"},
               {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":1000000000},{"color":"#fcdb72","value":1000000000000},{"color":"#f79f64","value":10000000000000}]}},
               {"id":"custom.cellOptions","value":{"type":"color-text"}},
-              {"id":"custom.cellOptions","value":{"type":"color-text"}},
               {"id":"color","value":{"mode":"thresholds"}},
               {"id":"decimals","value":0}
             ]
@@ -1658,7 +1598,7 @@
           {
             "matcher":{"id":"byName","options":"Age"},
             "properties":[
-              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":60000000},{"color":"#EAB839","value":200000000},{"color":"#f79f64","value":600000000},{"color":"red","value":1000000000},{"color":"#b783af","value":2000000000},{"color":"text","value":2137483647}]}},
+              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.02793967725147478},{"color":"#EAB839","value":0.09313225750491594},{"color":"#f79f64","value":0.2793967725147478},{"color":"red","value":0.4656612875245797},{"color":"#b783af","value":0.9313225750491594},{"color":"text","value":0.9953433871247542}]}},
               {"id":"custom.cellOptions","value":{"type":"color-text"}},
               {"id":"unit","value":"percentunit"},
               {"id":"custom.width","value":60},
@@ -1673,7 +1613,7 @@
           },
           {
             "matcher":{"id":"byName","options":"Backend"},
-            "properties":[{"id":"custom.cellOptions","value":{"type":"color-text"}},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#f79f64","value":1000}]}},{"id":"color","value":{"mode":"thresholds"}},{"id":"custom.width","value":75},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
+            "properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#f79f64","value":1000}]}},{"id":"color","value":{"mode":"thresholds"}},{"id":"custom.width","value":75},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
           },
           {
             "matcher":{"id":"byName","options":"ConnLimit"},
@@ -1723,7 +1663,6 @@
           },
           {"matcher":{"id":"byName","options":"P"},"properties":[{"id":"mappings","value":[{"options":{"0":{"color":"#346f36cc","index":0,"text":"F"},"1":{"color":"#f79f64","index":1,"text":"T"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"transparent","index":2,"text":"-"}},"type":"special"}]},{"id":"custom.width","value":50}]},
           {"matcher":{"id":"byName","options":"PoolSize"},"properties":[{"id":"custom.width","value":80},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
-          {"matcher":{"id":"byName","options":"Target"},"properties":[{"id":"custom.minWidth","value":60},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.inspect","value":true}]},
           {
             "matcher":{"id":"byName","options":"OID"},
             "properties":[
@@ -1754,7 +1693,7 @@
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (datname) (pg:db:active_time_rate1m{cls=\"$cls\"}) / sum by (datname) (pg_db_numbackends{cls=\"$cls\"})","format":"table","instant":true,"interval":"","legendFormat":"Load","refId":"L"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (datname) (pgbouncer:db:active_clients{cls=\"$cls\"})","format":"table","instant":true,"interval":"","legendFormat":"Client","refId":"M"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (datname) (pgbouncer:db:active_servers{cls=\"$cls\"})","format":"table","instant":true,"interval":"","legendFormat":"Server","refId":"N"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (datname,host) (pgbouncer_database_pool_size{cls=\"$cls\", datname!=\"pgbouncer\"} + pgbouncer_database_reserve_pool{cls=\"$cls\", datname!=\"pgbouncer\"})","format":"table","instant":true,"interval":"","legendFormat":"PoolSize","refId":"K"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (datname) (pgbouncer:db:pool_max_conn{cls=\"$cls\"})","format":"table","instant":true,"interval":"","legendFormat":"PoolSize","refId":"K"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (datname) (pg_db_datid{cls=\"$cls\"})","format":"table","instant":true,"interval":"","legendFormat":"OID","refId":"O"}
       ],
       "title":"Database",
@@ -1763,23 +1702,23 @@
         {
           "id":"organize",
           "options":{
-            "excludeByName":{"Time 1":true,"Time 10":true,"Time 11":true,"Time 12":true,"Time 13":true,"Time 14":true,"Time 15":true,"Time 2":true,"Time 3":true,"Time 4":true,"Time 5":true,"Time 6":true,"Time 7":true,"Time 8":true,"Time 9":true,"Value #G":false,"Value #H":false,"host":true},
+            "excludeByName":{"Time 1":true,"Time 10":true,"Time 11":true,"Time 12":true,"Time 13":true,"Time 14":true,"Time 15":true,"Time 2":true,"Time 3":true,"Time 4":true,"Time 5":true,"Time 6":true,"Time 7":true,"Time 8":true,"Time 9":true,"Value #G":false,"Value #H":false},
             "indexByName":{
-              "Time 1":17,
-              "Time 10":26,
-              "Time 11":27,
-              "Time 12":28,
-              "Time 13":29,
-              "Time 14":30,
-              "Time 15":31,
-              "Time 2":18,
-              "Time 3":19,
-              "Time 4":20,
-              "Time 5":21,
-              "Time 6":22,
-              "Time 7":23,
-              "Time 8":24,
-              "Time 9":25,
+              "Time 1":16,
+              "Time 10":25,
+              "Time 11":26,
+              "Time 12":27,
+              "Time 13":28,
+              "Time 14":29,
+              "Time 15":30,
+              "Time 2":17,
+              "Time 3":18,
+              "Time 4":19,
+              "Time 5":20,
+              "Time 6":21,
+              "Time 7":22,
+              "Time 8":23,
+              "Time 9":24,
               "Value #A":2,
               "Value #B":3,
               "Value #C":15,
@@ -1795,10 +1734,9 @@
               "Value #M":8,
               "Value #N":7,
               "Value #O":1,
-              "datname":0,
-              "host":16
+              "datname":0
             },
-            "renameByName":{"Time 1":"","Time 7":"","Value #A":"Size","Value #B":"Age","Value #C":"T","Value #D":"Backend","Value #E":"TPS","Value #F":"ConnLimit","Value #G":"RT","Value #H":"Conn%","Value #I":"D","Value #J":"P","Value #K":"PoolSize","Value #L":"Load","Value #M":"Client","Value #N":"Server","Value #O":"OID","datname":"Database","host":"Target","real_datname":"Datname"}
+            "renameByName":{"Time 1":"","Time 7":"","Value #A":"Size","Value #B":"Age","Value #C":"T","Value #D":"Backend","Value #E":"TPS","Value #F":"ConnLimit","Value #G":"RT","Value #H":"Conn%","Value #I":"D","Value #J":"P","Value #K":"PoolSize","Value #L":"Load","Value #M":"Client","Value #N":"Server","Value #O":"OID","datname":"Database"}
           }
         }
       ],
@@ -1840,33 +1778,9 @@
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"max":1.2,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0}]}},
         "overrides":[
           {"matcher":{"id":"byName","options":"Proxy"},"properties":[{"id":"links","value":[{"title":"PGSQL Proxy : ${__data.fields.Proxy}","url":"/d/pgsql-proxy?var-ins=${__data.fields.Proxy}\u0026${__url_time_range}"}]}]},
-          {
-            "matcher":{"id":"byName","options":"Load"},
-            "properties":[
-              {"id":"custom.cellOptions","value":{"mode":"gradient","type":"gauge"}},
-              {"id":"color","value":{"mode":"thresholds"}},
-              {"id":"unit","value":"percentunit"},
-              {"id":"custom.width","value":120},
-              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.1},{"color":"#fcdb72","value":0.3},{"color":"#f79f64","value":0.5},{"color":"red","value":0.7},{"color":"#b783af","value":0.9},{"color":"text","value":1}]}},
-              {"id":"decimals","value":1}
-            ]
-          },
-          {
-            "matcher":{"id":"byName","options":"Session"},
-            "properties":[
-              {"id":"custom.width","value":80},
-              {"id":"links","value":[{"targetBlank":true,"title":"HAProxy Admin Page : ${__data.fields.Instance}","url":"/haproxy/${__data.fields.Instance}/"}]},
-              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0},{"color":"#3275d9bf","value":0},{"color":"#55a64bbf","value":1},{"color":"#f2cc0c","value":1000},{"color":"#f79f64","value":2000},{"color":"red","value":3000}]}},
-              {"id":"custom.cellOptions","value":{"type":"color-text"}}
-            ]
-          },
           {"matcher":{"id":"byName","options":"Service"},"properties":[{"id":"custom.width","value":72},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#fcdb72","value":5}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {"matcher":{"id":"byName","options":"Server"},"properties":[{"id":"custom.width","value":72},{"id":"custom.cellOptions","value":{"type":"color-text"}},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"red","value":0},{"color":"#fcdb72","value":1},{"color":"#346f36cc","value":2}]}}]},
           {"matcher":{"id":"byName","options":"LB Session"},"properties":[{"id":"custom.width","value":96},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":1},{"color":"#fcdb72","value":1000},{"color":"#f79f64","value":2000},{"color":"red","value":3000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
-          {
-            "matcher":{"id":"byName","options":"DB Session"},
-            "properties":[{"id":"custom.width","value":96},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#f79f64","value":20},{"color":"#f79f64","value":40},{"color":"red","value":80},{"color":"#b783af","value":100},{"color":"text","value":400}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
-          },
           {"matcher":{"id":"byName","options":"Admin Page"},"properties":[{"id":"custom.width","value":160},{"id":"custom.minWidth","value":150},{"id":"links","value":[{"targetBlank":true,"title":"HAProxy Admin Page : ${__data.fields.Proxy}","url":"/haproxy/${__data.fields.Proxy}/"}]}]}
         ]
       },
@@ -1889,56 +1803,32 @@
             "excludeByName":{
               "Time":true,
               "Time 1":true,
-              "Time 10":true,
               "Time 2":true,
               "Time 3":true,
-              "Time 4":true,
-              "Time 5":true,
-              "Time 6":true,
-              "Time 8":true,
-              "Time 9":true,
               "Value #A":false,
               "Value #B":false,
-              "Value #H":false,
               "__name__":true,
               "__name__ 1":true,
               "__name__ 2":true,
               "__name__ 3":true,
-              "__name__ 5":true,
-              "__name__ 7":true,
               "cls":true,
               "cls 1":true,
               "cls 2":true,
               "cls 3":true,
-              "cls 4":true,
-              "cls 5":true,
-              "cls 6":true,
-              "cls 7":true,
               "instance":false,
               "instance 1":true,
               "instance 2":true,
               "instance 3":true,
-              "instance 4":true,
-              "instance 5":true,
-              "instance 6":true,
               "ip":true,
               "ip 2":true,
               "ip 3":true,
-              "ip 4":true,
-              "ip 5":true,
-              "ip 6":true,
-              "ip 7":true,
               "job":true,
               "job 1":true,
               "job 2":true,
-              "job 3":true,
-              "job 4":true,
-              "job 5":true,
-              "job 6":true,
-              "job 7":true
+              "job 3":true
             },
-            "indexByName":{"Time 1":7,"Time 2":8,"Time 3":9,"Time 4":10,"Time 5":14,"Value #A":1,"Value #B":2,"Value #C":3,"Value #D":5,"Value #E":4,"cls":11,"ins":0,"instance":6,"ip":13,"job":12},
-            "renameByName":{"Time 1":"","Time 4":"","Value #A":"Service","Value #B":"Server","Value #C":"LB Session","Value #D":"Load","Value #E":"DB Session","Value #F":"Query RT","Value #G":"Conn%","Value #H":"LB","Value #I":"QPS","Value #J":"Queue","Value #K":"Lag","cls 1":"","cls 2":"","ins":"Proxy","instance":"Admin Page","ip":"","ip 1":"IP","job":""}
+            "indexByName":{"Time 1":7,"Time 2":8,"Time 3":9,"Value #A":1,"Value #B":2,"Value #C":3,"cls":11,"ins":0,"instance":6,"ip":13,"job":12},
+            "renameByName":{"Time 1":"","Value #A":"Service","Value #B":"Server","Value #C":"LB Session","cls 1":"","cls 2":"","ins":"Proxy","instance":"Admin Page","ip":"","job":""}
           }
         }
       ],
@@ -2229,7 +2119,7 @@
         "overrides":[
           {
             "matcher":{"id":"byName","options":"cluster"},
-            "properties":[{"id":"custom.fillOpacity","value":10},{"id":"custom.lineWidth","value":0},{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}},{"id":"custom.gradientMode","value":"hue"},{"id":"links","value":[{"title":"PGSQL Cluster for ${__field.labels.cls}","url":"/d/pgsql-instance?var-cls=${__field.labels.cls}\u0026${__url_time_range}"}]}]
+            "properties":[{"id":"custom.fillOpacity","value":10},{"id":"custom.lineWidth","value":0},{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}},{"id":"custom.gradientMode","value":"hue"},{"id":"links","value":[{"title":"PGSQL Cluster for ${__field.labels.cls}","url":"/d/pgsql-cluster?var-cls=${__field.labels.cls}\u0026${__url_time_range}"}]}]
           },
           {"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"links","value":[{"title":"PGSQL Instance for ${__field.labels.ins}","url":"/d/pgsql-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}]}]},
           {"matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[{"title":"PGSQL Instance for ${__field.labels.ins}","url":"/d/pgsql-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}]}]}
@@ -2416,7 +2306,7 @@
         "defaults":{
           "color":{"mode":"thresholds"},
           "decimals":1,
-          "links":[{"title":"PGSQL Node : Disk for ${__field.labels.ins}:${__field.labels.mountpoint}","url":"/d/node-instance?var-id=${__field.labels.ins}\u0026viewPanel=199\u0026${__url_time_range}"}],
+          "links":[{"title":"Filesystem utilization in node cluster ${node_cls}","url":"/d/node-cluster?var-cls=${node_cls}\u0026${__url_time_range}"}],
           "max":1,
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.1},{"color":"#fcdb72","value":0.8},{"color":"#f79f64","value":0.85},{"color":"#cc4637d9","value":0.9},{"color":"#b783af","value":0.95},{"color":"text","value":0.99}]},
@@ -2572,17 +2462,17 @@
         "allowCustomValue":true,
         "current":{},
         "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-        "definition":"label_values(pg:cls:leader{cls=\"$cls\"}, ins)",
-        "description":"Unique instance identifier (e.g pg-meta-1)",
+        "definition":"query_result((group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0) and on() (count(group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0)) == 1)) or on() label_replace(vector(0), \"ins\", \"__no_unique_primary__\", \"\", \"^$\"))",
+        "description":"Unique primary instance of the selected cluster at range end",
         "hide":2,
         "includeAll":false,
         "label":"Primary",
         "multi":false,
         "name":"primary",
         "options":[],
-        "query":{"query":"label_values(pg:cls:leader{cls=\"$cls\"}, ins)","refId":"StandardVariableQuery"},
+        "query":{"query":"query_result((group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0) and on() (count(group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0)) == 1)) or on() label_replace(vector(0), \"ins\", \"__no_unique_primary__\", \"\", \"^$\"))","refId":"StandardVariableQuery"},
         "refresh":2,
-        "regex":"",
+        "regex":"/ins=\"([^\"]+)\"/",
         "regexApplyTo":"value",
         "skipUrlSync":false,
         "sort":1,

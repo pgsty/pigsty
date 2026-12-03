@@ -50,7 +50,6 @@
               {"id":"unit","value":"decbytes"},
               {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":1000000000},{"color":"#fcdb72","value":1000000000000},{"color":"#f79f64","value":10000000000000}]}},
               {"id":"custom.cellOptions","value":{"type":"color-text"}},
-              {"id":"custom.cellOptions","value":{"type":"color-text"}},
               {"id":"color","value":{"mode":"thresholds"}},
               {"id":"decimals","value":0}
             ]
@@ -58,7 +57,7 @@
           {
             "matcher":{"id":"byName","options":"Age"},
             "properties":[
-              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":60000000},{"color":"#EAB839","value":200000000},{"color":"#f79f64","value":600000000},{"color":"red","value":1000000000},{"color":"#b783af","value":2000000000},{"color":"text","value":2137483647}]}},
+              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.02793967725147478},{"color":"#EAB839","value":0.09313225750491594},{"color":"#f79f64","value":0.2793967725147478},{"color":"red","value":0.4656612875245797},{"color":"#b783af","value":0.9313225750491594},{"color":"text","value":0.9953433871247542}]}},
               {"id":"custom.cellOptions","value":{"type":"color-text"}},
               {"id":"unit","value":"percentunit"},
               {"id":"custom.width","value":60},
@@ -73,7 +72,7 @@
           },
           {
             "matcher":{"id":"byName","options":"Backend"},
-            "properties":[{"id":"custom.cellOptions","value":{"type":"color-text"}},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#f79f64","value":1000}]}},{"id":"color","value":{"mode":"thresholds"}},{"id":"custom.width","value":75},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
+            "properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#f79f64","value":1000}]}},{"id":"color","value":{"mode":"thresholds"}},{"id":"custom.width","value":75},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
           },
           {
             "matcher":{"id":"byName","options":"ConnLimit"},
@@ -154,7 +153,7 @@
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (datname) (pg:db:active_time_rate1m{cls=\"$cls\"}) / sum by (datname) (pg_db_numbackends{cls=\"$cls\"})","format":"table","instant":true,"interval":"","legendFormat":"Load","refId":"L"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (datname) (pgbouncer:db:active_clients{cls=\"$cls\"})","format":"table","instant":true,"interval":"","legendFormat":"Client","refId":"M"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (datname) (pgbouncer:db:active_servers{cls=\"$cls\"})","format":"table","instant":true,"interval":"","legendFormat":"Server","refId":"N"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (datname,host) (pgbouncer_database_pool_size{cls=\"$cls\", datname!=\"pgbouncer\"} + pgbouncer_database_reserve_pool{cls=\"$cls\", datname!=\"pgbouncer\"})","format":"table","instant":true,"interval":"","legendFormat":"PoolSize","refId":"K"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (datname,host) (pgbouncer:db:pool_max_conn{cls=\"$cls\", ins=\"$primary\"})","format":"table","instant":true,"interval":"","legendFormat":"PoolSize","refId":"K"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (datname) (pg_db_datid{cls=\"$cls\"})","format":"table","instant":true,"interval":"","legendFormat":"OID","refId":"O"}
       ],
       "title":"Database",
@@ -198,7 +197,7 @@
               "datname":0,
               "host":16
             },
-            "renameByName":{"Time 1":"","Time 7":"","Value #A":"Size","Value #B":"Age","Value #C":"T","Value #D":"Backend","Value #E":"TPS","Value #F":"ConnLimit","Value #G":"RT","Value #H":"Conn%","Value #I":"D","Value #J":"P","Value #K":"PoolSize","Value #L":"Load","Value #M":"Client","Value #N":"Server","Value #O":"OID","datname":"Database","host":"Target","real_datname":"Datname"}
+            "renameByName":{"Time 1":"","Time 7":"","Value #A":"Size","Value #B":"Age","Value #C":"T","Value #D":"Backend","Value #E":"TPS","Value #F":"ConnLimit","Value #G":"RT","Value #H":"Conn%","Value #I":"D","Value #J":"P","Value #K":"PoolSize","Value #L":"Load","Value #M":"Client","Value #N":"Server","Value #O":"OID","datname":"Database","host":"Target"}
           }
         }
       ],
@@ -239,7 +238,7 @@
               {"id":"custom.width","value":80},
               {"id":"mappings","value":[{"options":{"0":{"color":"#3e668f","index":0,"text":"primary"},"1":{"color":"#346f36cc","index":1,"text":"replica"}},"type":"value"}]},
               {"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},
-              {"id":"links","value":[{"title":"PGSQL Service for ${cls}-${__data.fields.Role}","url":"/d/pgsql-service?var-svc=${cls}-${__data.fields.Role}\u0026${__url_time_range}"}]}
+              {"id":"links","value":[{"title":"PGSQL Service for ${cls}-${__value.text}","url":"/d/pgsql-service?var-svc=${cls}-${__value.text}\u0026${__url_time_range}"}]}
             ]
           },
           {
@@ -254,9 +253,7 @@
               {"id":"mappings","value":[{"options":{"-1":{"color":"transparent","index":0,"text":"N/A"}},"type":"value"}]}
             ]
           },
-          {"matcher":{"id":"byName","options":"Cluster"},"properties":[{"id":"links","value":[{"title":"PGSQL Cluster for ${__data.fields.Cluster}","url":"/d/pgsql-cluster?var-cls=${__data.fields.Cluster}\u0026${__url_time_range}"}]}]},
           {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
-          {"matcher":{"id":"byName","options":"QPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {
             "matcher":{"id":"byName","options":"DB Conn"},
             "properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#EAB839","value":20},{"color":"#EF843C","value":40},{"color":"#E24D42","value":80},{"color":"#b783af","value":100},{"color":"text","value":400}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
@@ -272,7 +269,6 @@
             ]
           },
           {"matcher":{"id":"byName","options":"LB Conn"},"properties":[{"id":"custom.width","value":72},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":1},{"color":"#fcdb72","value":1000},{"color":"#f79f64","value":2000},{"color":"red","value":3000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
-          {"matcher":{"id":"byName","options":"Queue"},"properties":[{"id":"custom.width","value":60},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":1}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {"matcher":{"id":"byName","options":"HAProxy"},"properties":[{"id":"links","value":[{"targetBlank":true,"title":"HAProxy Admin Page : ${__data.fields.Instance}","url":"/haproxy/${__data.fields.Instance}"}]}]},
           {"matcher":{"id":"byName","options":"Up"},"properties":[{"id":"custom.width","value":80},{"id":"mappings","value":[{"options":{"0":{"color":"#cc4637d9","index":0,"text":"Dead"},"1":{"color":"#346f36cc","index":1,"text":"Alive"}},"type":"value"}]},{"id":"custom.cellOptions","value":{"type":"color-background"}}]}
         ]
@@ -300,16 +296,12 @@
             "excludeByName":{
               "Time":true,
               "Time 1":true,
-              "Time 10":true,
               "Time 2":true,
               "Time 3":true,
               "Time 4":true,
               "Time 6":true,
-              "Time 8":true,
-              "Time 9":true,
               "Value #A":false,
               "Value #B":false,
-              "Value #H":false,
               "__name__":true,
               "__name__ 1":true,
               "__name__ 2":true,
@@ -347,7 +339,7 @@
               "job 7":true
             },
             "indexByName":{"Time 1":9,"Time 2":10,"Time 3":11,"Time 4":12,"Time 5":13,"Time 6":15,"Value #A":0,"Value #B":4,"Value #C":5,"Value #D":1,"Value #E":7,"Value #G":6,"ins":2,"instance":8,"ip 1":3,"ip 2":14},
-            "renameByName":{"Time 4":"","Value #A":"Up","Value #B":"Load","Value #C":"TPS","Value #D":"Role","Value #E":"DB Conn","Value #F":"RT","Value #G":"LB Conn","Value #H":"LB","Value #I":"QPS","Value #J":"LB Clients","Value #K":"Lag","cls 1":"","cls 2":"","ins":"Instance","instance":"HAProxy","instance 2":"","ip":"IP","ip 1":"IP"}
+            "renameByName":{"Time 4":"","Value #A":"Up","Value #B":"Load","Value #C":"TPS","Value #D":"Role","Value #E":"DB Conn","Value #F":"RT","Value #G":"LB Conn","cls 1":"","cls 2":"","ins":"Instance","instance":"HAProxy","instance 2":"","ip":"IP","ip 1":"IP"}
           }
         }
       ],
@@ -362,7 +354,7 @@
           "mappings":[{"options":{"match":"null+nan","result":{"color":"gray","index":0,"text":"∅"}},"type":"special"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":32},{"color":"#fcdb72","value":100000}]},
-          "unit":"none"
+          "unit":"short"
         }
       },
       "gridPos":{"h":3,"w":2,"x":0,"y":14},
@@ -858,7 +850,7 @@
             "thresholdsStyle":{"mode":"off"}
           },
           "decimals":2,
-          "links":[{"title":"PGSQL Database for ${__field.labels.datname}","url":"/d/pgsql-database?var-ins=${ins}\u0026var-datname=${__field.labels.datname}\u0026${__url_time_range}"}],
+          "links":[{"title":"PGSQL Database for ${__field.labels.datname}","url":"/d/pgsql-database?var-ins=${__field.labels.ins}\u0026var-datname=${__field.labels.datname}\u0026${__url_time_range}"}],
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"percentunit"
         }
@@ -953,7 +945,7 @@
         "overrides":[
           {
             "matcher":{"id":"byName","options":"Cluster"},
-            "properties":[{"id":"custom.fillOpacity","value":35},{"id":"custom.lineWidth","value":0},{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}},{"id":"custom.gradientMode","value":"scheme"},{"id":"links","value":[{"title":"PGSQL Cluster for ${__field.labels.cls}","url":"/d/pgsql-instance?var-cls=${__field.labels.cls}\u0026${__url_time_range}"}]}]
+            "properties":[{"id":"custom.fillOpacity","value":35},{"id":"custom.lineWidth","value":0},{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}},{"id":"custom.gradientMode","value":"scheme"},{"id":"links","value":[{"title":"PGSQL Cluster ${cls}","url":"/d/pgsql-cluster?var-cls=${cls}\u0026${__url_time_range}"}]}]
           },
           {"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"links","value":[{"title":"PGSQL Instance for ${__field.labels.ins}","url":"/d/pgsql-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}]}]}
         ]
@@ -1094,7 +1086,7 @@
       "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[{"desc":true,"displayName":"Row"}]},
       "pluginVersion":"11.3.0",
       "targets":[
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (relname, relid) (pg_table_relid{ins=\"$primary\"})","format":"table","instant":true,"interval":"","legendFormat":"OID","refId":"A"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (relname, relid) (pg_table_relid{ins=\"$primary\", datname=\"$datname\"})","format":"table","instant":true,"interval":"","legendFormat":"OID","refId":"A"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (relname) (pg_table_size_bytes{cls=\"$cls\", datname=\"$datname\"})","format":"table","instant":true,"interval":"","legendFormat":"Table Size","refId":"B"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (relname) (pg:table:scan_rate1m{cls=\"$cls\", datname=\"$datname\"})","format":"table","instant":true,"interval":"","legendFormat":"Table Scan","refId":"C"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (relname) (pg:table:scan_rate1m{ins=\"$primary\", datname=\"$datname\"})","format":"table","instant":true,"interval":"","legendFormat":"Primary Scan","refId":"D"},
@@ -1113,7 +1105,7 @@
           "options":{
             "excludeByName":{"Time":true,"Time 1":true,"Time 2":true,"Time 3":true,"Time 4":true,"Time 5":true,"Time 6":true,"Time 7":true,"Time 8":true,"Time 9":true,"Value #B":false,"__name__":true,"cls":true,"datname":true,"ins":true,"instance":true,"ip":true,"job":true},
             "indexByName":{"Time 1":10,"Time 10":20,"Time 2":11,"Time 3":12,"Time 4":13,"Time 5":14,"Time 6":15,"Time 7":16,"Time 8":17,"Time 9":19,"Value #A":1,"Value #B":18,"Value #C":3,"Value #D":4,"Value #E":5,"Value #F":6,"Value #G":7,"Value #H":2,"Value #I":8,"Value #J":9,"relname":0},
-            "renameByName":{"Time":"","Time 2":"","Time 4":"","Value":"OID","Value #A":"OID","Value #B":"Size","Value #C":"Scan","Value #D":"Scan (P)","Value #E":"Scan(Seq)","Value #F":"Row(r/s)","Value #G":"Row(w/s)","Value #H":"Row","Value #I":"Row(dead)","Value #J":"Dead%","Value #K":"Last Vacuum","relname":"Relation"}
+            "renameByName":{"Time":"","Time 2":"","Time 4":"","Value":"OID","Value #A":"OID","Value #B":"Size","Value #C":"Scan","Value #D":"Scan (P)","Value #E":"Scan(Seq)","Value #F":"Row(r/s)","Value #G":"Row(w/s)","Value #H":"Row","Value #I":"Row(dead)","Value #J":"Dead%","relname":"Relation"}
           }
         }
       ],
@@ -1281,7 +1273,6 @@
               {"id":"mappings","value":[{"options":{"0":{"color":"#80808080","index":0,"text":"0"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"#808080","index":1,"text":"-"}},"type":"special"}]}
             ]
           },
-          {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"links","value":[{"title":"PGSQL Database for ${__data.fields.Database}","url":"/d/pgsql-database?var-ins=${ins}\u0026var-datname=${__data.fields.Database}\u0026${__url_time_range}"}]}]},
           {
             "matcher":{"id":"byName","options":"Rows"},
             "properties":[
@@ -1313,12 +1304,13 @@
       "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[{"desc":true,"displayName":"Call"}]},
       "pluginVersion":"11.3.0",
       "targets":[
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins, query) (pg_query_calls{cls=\"$cls\", datname=\"$datname\"}) \u003e 0","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"A"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (query) (pg_query_calls{cls=\"$cls\", datname=\"$datname\"}) \u003e 0","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"A"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (query) (pg_query_exec_time{cls=\"$cls\", datname=\"$datname\"})","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"B"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (query) (pg:query:rt_1m{cls=\"$cls\", datname=\"$datname\"})","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"C"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (query) (pg:query:call_rate1m{cls=\"$cls\", datname=\"$datname\"})","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"D"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (query) (rate(pg_query_rows{cls=\"$cls\", datname=\"$datname\"}[5m])\n/ rate(pg_query_calls{cls=\"$cls\", datname=\"$datname\"}[5m])\n)","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"E"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (query) (rate(pg_query_wal_bytes{cls=\"$cls\", datname=\"$datname\"}[5m]) / rate(pg_query_calls{cls=\"$cls\", datname=\"$datname\"}[5m])\n)","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"F"}
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (query) (rate(pg_query_exec_time{cls=\"$cls\", datname=\"$datname\"}[1m])) / (sum by (query) (rate(pg_query_calls{cls=\"$cls\", datname=\"$datname\"}[1m])) \u003e 0)","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"C"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (query) (pg:query:call_rate1m{cls=\"$cls\", datname=\"$datname\"})","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"D"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (query) (rate(pg_query_rows{cls=\"$cls\", datname=\"$datname\"}[5m])) / (sum by (query) (rate(pg_query_calls{cls=\"$cls\", datname=\"$datname\"}[5m])) \u003e 0)","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"E"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (query) (rate(pg_query_wal_bytes{cls=\"$cls\", datname=\"$datname\"}[5m])) / (sum by (query) (rate(pg_query_calls{cls=\"$cls\", datname=\"$datname\"}[5m])) \u003e 0)","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"F"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"topk by (query) (1, sum by (query, ins) (pg_query_calls{cls=\"$cls\", datname=\"$datname\"}))","format":"table","instant":true,"interval":"","legendFormat":"{{ query }}","refId":"G"}
       ],
       "title":"Statements",
       "transformations":[
@@ -1326,9 +1318,9 @@
         {
           "id":"organize",
           "options":{
-            "excludeByName":{"Time":true,"Time 1":true,"Time 2":true,"Time 3":true,"Time 4":true,"Time 5":true,"Time 6":true,"Time 7":true,"Time 8":true,"datname":true,"ins":false},
-            "indexByName":{"Time 1":5,"Time 2":9,"Time 3":10,"Time 4":11,"Time 5":12,"Time 6":13,"Value #A":2,"Value #B":3,"Value #C":4,"Value #D":6,"Value #E":7,"Value #F":8,"ins":0,"query":1},
-            "renameByName":{"Time 1":"RT (rate1m)","Value #A":"Call","Value #B":"Time","Value #C":"RT","Value #D":"QPS","Value #E":"Rows","Value #F":"WAL","Value #G":"Call (rate1h)","Value #H":"Time (rate1h)","datname":"Database","ins":"Instance","query":"Query"}
+            "excludeByName":{"Time":true,"Time 1":true,"Time 2":true,"Time 3":true,"Time 4":true,"Time 5":true,"Time 6":true,"Time 7":true,"Value #G":true,"ins":false},
+            "indexByName":{"Time 1":5,"Time 2":9,"Time 3":10,"Time 4":11,"Time 5":12,"Time 6":13,"Time 7":14,"Value #A":2,"Value #B":3,"Value #C":4,"Value #D":6,"Value #E":7,"Value #F":8,"Value #G":15,"ins":0,"query":1},
+            "renameByName":{"Time 1":"RT (rate1m)","Value #A":"Call","Value #B":"Time","Value #C":"RT","Value #D":"QPS","Value #E":"Rows","Value #F":"WAL","ins":"Instance","query":"Query"}
           }
         }
       ],
@@ -1336,7 +1328,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Area represent time spent in last 1h\ncolor represent RT of this query",
+      "description":"Area represent cluster time spent in last 1h\ncolor represent cluster weighted RT in last 1h",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"thresholds"},
@@ -1353,46 +1345,45 @@
       "gridPos":{"h":12,"w":9,"x":15,"y":75},
       "id":1453,
       "links":[{"title":"PGSQL Database : ${primary}.${datname}","url":"/d/pgsql-database?var-ins=${primary}\u0026var-datname=${datname}\u0026${__url_time_range}\u0026viewPanel=135"}],
-      "options":{"colorByField":"Value #B","colorField":"rt","labelFields":["ins","ip","Value #A","Value #B"],"sizeField":"Value #A","textField":"query","tiling":"treemapSquarify"},
+      "options":{"colorByField":"Value #B","labelFields":["ins","Value #A","Value #B"],"sizeField":"Value #A","textField":"query","tiling":"treemapSquarify"},
       "pluginVersion":"2.0.1",
       "targets":[
         {
           "datasource":{"type":"prometheus","uid":"ds-prometheus"},
           "exemplar":false,
-          "expr":"increase(pg_query_exec_time{cls=\"$cls\", datname=\"$datname\"}[1h])",
+          "expr":"sum by (query) (increase(pg_query_exec_time{cls=\"$cls\", datname=\"$datname\"}[1h]))",
           "format":"table",
-          "group":[],
+          "instant":true,
           "interval":"",
           "legendFormat":"",
-          "metricColumn":"none",
-          "rawQuery":true,
-          "refId":"A",
-          "select":[[{"params":["video_duration"],"type":"column"}]],
-          "table":"predefined_message_translations1",
-          "timeColumn":"created_time",
-          "timeColumnType":"timestamp",
-          "where":[{"name":"$__timeFilter","params":[],"type":"macro"}]
+          "range":false,
+          "refId":"A"
         },
         {
           "datasource":{"type":"prometheus","uid":"ds-prometheus"},
           "exemplar":false,
-          "expr":"max by (query) (pg:query:rt_1m{cls=\"$cls\", datname=\"$datname\"})",
+          "expr":"sum by (query) (increase(pg_query_exec_time{cls=\"$cls\", datname=\"$datname\"}[1h])) / (sum by (query) (increase(pg_query_calls{cls=\"$cls\", datname=\"$datname\"}[1h])) \u003e 0)",
           "format":"table",
-          "group":[],
+          "instant":true,
           "interval":"",
           "legendFormat":"",
-          "metricColumn":"none",
-          "rawQuery":true,
-          "refId":"B",
-          "select":[[{"params":["video_duration"],"type":"column"}]],
-          "table":"predefined_message_translations1",
-          "timeColumn":"created_time",
-          "timeColumnType":"timestamp",
-          "where":[{"name":"$__timeFilter","params":[],"type":"macro"}]
+          "range":false,
+          "refId":"B"
+        },
+        {
+          "datasource":{"type":"prometheus","uid":"ds-prometheus"},
+          "exemplar":false,
+          "expr":"topk by (query) (1, sum by (query, ins) (increase(pg_query_exec_time{cls=\"$cls\", datname=\"$datname\"}[1h])))",
+          "format":"table",
+          "instant":true,
+          "interval":"",
+          "legendFormat":"",
+          "range":false,
+          "refId":"G"
         }
       ],
       "title":"Query Time Spent \u0026 RT",
-      "transformations":[{"id":"seriesToColumns","options":{"byField":"query"}},{"id":"organize","options":{"excludeByName":{"Time 1":true,"Time 2":true,"instance":true,"ip":true,"job":true},"indexByName":{"Time 1":9,"Time 2":10,"Value #A":0,"Value #B":1,"cls":3,"datname":4,"ins":5,"instance":6,"ip":7,"job":8,"query":2},"renameByName":{"Value #A":"Time","Value #B":"RT","query":""}}}],
+      "transformations":[{"id":"seriesToColumns","options":{"byField":"query"}},{"id":"organize","options":{"excludeByName":{"Time":true,"Time 1":true,"Time 2":true,"Time 3":true,"Value #G":true},"indexByName":{"Time 1":4,"Time 2":5,"Time 3":6,"Value #A":0,"Value #B":1,"Value #G":7,"ins":3,"query":2},"renameByName":{"Value #A":"Time","Value #B":"RT","query":""}}}],
       "type":"marcusolsson-treemap-panel"
     },
     {
@@ -1426,7 +1417,7 @@
           "links":[{"title":"PGSQL Query ${__field.labels.query} on ${__field.labels.ins}","url":"/d/pgsql-query?var-ins=${__field.labels.ins}\u0026var-cls=${cls}\u0026var-datname=${datname}\u0026var-query=${__field.labels.query}\u0026${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":null}]},
-          "unit":"ops"
+          "unit":"qps"
         }
       },
       "gridPos":{"h":8,"w":12,"x":0,"y":87},
@@ -1512,17 +1503,17 @@
         "allowCustomValue":true,
         "current":{},
         "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-        "definition":"label_values(pg:cls:leader{cls=\"$cls\"}, ins)",
-        "description":"Unique instance identifier (e.g pg-meta-1)",
+        "definition":"query_result((group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0) and on() (count(group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0)) == 1)) or on() label_replace(vector(0), \"ins\", \"__no_unique_primary__\", \"\", \"^$\"))",
+        "description":"Unique primary instance of the selected cluster at range end",
         "hide":2,
         "includeAll":false,
         "label":"Primary",
         "multi":false,
         "name":"primary",
         "options":[],
-        "query":{"query":"label_values(pg:cls:leader{cls=\"$cls\"}, ins)","refId":"StandardVariableQuery"},
+        "query":{"query":"query_result((group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0) and on() (count(group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0)) == 1)) or on() label_replace(vector(0), \"ins\", \"__no_unique_primary__\", \"\", \"^$\"))","refId":"StandardVariableQuery"},
         "refresh":2,
-        "regex":"",
+        "regex":"/ins=\"([^\"]+)\"/",
         "regexApplyTo":"value",
         "skipUrlSync":false,
         "sort":1,

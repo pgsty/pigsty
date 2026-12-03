@@ -396,7 +396,7 @@ groups:
       - record: pg:ins:wlock_count
         expr: sum without(datname) (pg:db:wlock_count)
       - record: pg:cls:wlock_count
-        expr: sum by (job, cls) (pg:ins:wlock)
+        expr: sum by (job, cls) (pg:ins:wlock_count)
         
       # exclusive category lock
       - record: pg:db:xlock_count
@@ -711,18 +711,18 @@ groups:
       # temp file generated in last 1m in bytes
       - record: pg:db:temp_bytes_rate1m
         expr: rate(pg_db_temp_bytes[1m])
-      - record: pg:ins:temp_bytes
-        expr: sum without (datname) (pg:db:temp_bytes)
-      - record: pg:cls:temp_bytes
-        expr: sum by (job, cls) (pg:ins:temp_bytes)
+      - record: pg:ins:temp_bytes_rate1m
+        expr: sum without (datname) (pg:db:temp_bytes_rate1m)
+      - record: pg:cls:temp_bytes_rate1m
+        expr: sum by (job, cls) (pg:ins:temp_bytes_rate1m)
 
       # temp file count generated in last 1m
       - record: pg:db:temp_files_1m
         expr: increase(pg_db_temp_files[1m])
       - record: pg:ins:temp_files_1m
-        expr: sum without(datname) (pg:db:temp_files)
+        expr: sum without(datname) (pg:db:temp_files_1m)
       - record: pg:cls:temp_files_1m
-        expr: sum by (job, cls) (pg:ins:temp_files)
+        expr: sum by (job, cls) (pg:ins:temp_files_1m)
 
 
       #--------------------------------#
@@ -805,6 +805,13 @@ groups:
       - record: pg:cls:buf_flush_backend_rate1m
         expr: sum by (job, cls) (pg:ins:buf_flush_backend_rate1m)
 
+      # other backend relation writes in bytes/s (PG17+)
+      - record: pg:ins:io_backend_rel_write_bytes_rate1m
+        expr: >-
+          sum without (type, object, context) (rate(pg_io_write_bytes{object="relation", type!~"background writer|checkpointer"}[1m]))
+          or
+          ((sum without (type, object, context) (rate(pg_io_writes{object="relation", type!~"background writer|checkpointer"}[1m])) * pg_setting_block_size) and on (job, instance) pg_meta_info{ver_num=~"17[0-9]{4}"})
+
       # buffer cleaned
       - record: pg:ins:buf_clean_rate1m
         expr: rate(pg_bgwriter_buffers_clean[1m])
@@ -813,9 +820,9 @@ groups:
 
       # buffer flushed (checkpoint + backend) ins,cls,env
       - record: pg:ins:buf_write_rate1m
-        expr: pg:ins:buf_flush_backend + pg:ins:buf_flush_checkpoint + pg:ins:buf_clean_rate1m
+        expr: pg:ins:buf_flush_backend_rate1m + pg:ins:buf_flush_checkpoint_rate1m + pg:ins:buf_clean_rate1m
       - record: pg:cls:buf_write_rate1m
-        expr: sum by (job, cls) (pg:ins:buf_flush_rate1m)
+        expr: sum by (job, cls) (pg:ins:buf_write_rate1m)
 
       # buffer allocated
       - record: pg:ins:buf_alloc_rate1m
