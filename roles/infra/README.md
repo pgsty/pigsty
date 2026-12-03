@@ -145,6 +145,24 @@ infra (full role)
 |------------------------|---------|----------------------------|
 | `dns_enabled`          | `true`  | Enable Dnsmasq             |
 | `dns_port`             | `53`    | DNS listen port            |
+| `dns_upstreams`        | `[]`    | Upstream DNS servers       |
+
+With an empty `dns_upstreams`, dnsmasq forwards to the nameservers in `/etc/resolv.conf`.
+With a non-empty list, Pigsty adds `no-resolv` to skip `/etc/resolv.conf` and writes one `server=` line per entry.
+
+```yaml
+dns_upstreams:
+  - 10.0.0.53                     # forward everything else to this server
+  - /corp.internal/10.1.1.53      # forward one domain to another server
+```
+
+Set it when dnsmasq may forward queries back to itself: the node address is on an interface
+that comes up after dnsmasq (overlay network, VIP), or several infra nodes list each other in `node_dns_servers`.
+
+- Use IP addresses rather than hostnames, a hostname is resolved through this node's own resolver.
+- Keep one server without a domain, queries for other domains are refused without it.
+- `server=` lines in `/etc/dnsmasq.d/` are added to this list, keep upstream servers in one place.
+- Apply changes with `./infra.yml -t dns_config,dns_launch` to regenerate the configuration and restart dnsmasq.
 
 ### Nginx
 
