@@ -158,6 +158,26 @@
               {% endif %}
               {% endfor %}
 
+        - name: prepare pgbouncer auth permissions
+          shell: |
+            set -euo pipefail
+            if [[ -L /etc/pgbouncer ]]; then
+                echo "/etc/pgbouncer must not be a symlink" >&2
+                exit 1
+            fi
+            install -d -m 0750 -o "{{ pg_dbsu|default('postgres') }}" -g postgres /etc/pgbouncer
+            for f in /etc/pgbouncer/userlist.txt /etc/pgbouncer/userlist.txt.lock; do
+                if [[ -e "$f" || -L "$f" ]]; then
+                    if [[ -L "$f" || ! -f "$f" || "$(stat -c %h -- "$f")" -ne 1 ]]; then
+                        echo "Unsafe pgbouncer file: $f" >&2
+                        exit 1
+                    fi
+                    chown -- "{{ pg_dbsu|default('postgres') }}:postgres" "$f"
+                    chmod 0600 -- "$f"
+                fi
+            done
+          args: { executable: /bin/bash }
+
         - name: add business users to pgbouncer
           no_log: true
           ignore_errors: true

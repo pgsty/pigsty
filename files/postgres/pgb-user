@@ -43,6 +43,15 @@ function pgbouncer_create_user() {
     local username=$1
     local password=${2-''}
     local userlist=${3-'/etc/pgbouncer/userlist.txt'}
+    if [[ $EUID -eq 0 ]]; then
+        local dbsu=${PGUSER:-postgres} uid
+        uid=$(id -u -- "$dbsu")
+        if [[ $uid -eq 0 ]]; then
+            echo "Refusing to run pgb-user as UID 0 ($dbsu)" >&2
+            exit 1
+        fi
+        exec runuser -u "$dbsu" -- /bin/bash "$0" "$@"
+    fi
     local entry="\"${username}\" \"\""   # "username" ""
     umask 077   # userlist holds password hashes, keep it (and its temp file) 0600
     mkdir -p -- "$(dirname -- "$userlist")"
@@ -90,7 +99,11 @@ function pgbouncer_create_user() {
         pending=$(mktemp -- "${userlist}.XXXXXX")
         trap 'rm -f -- "$pending"' EXIT
         if [[ -e "$userlist" ]]; then
-            awk -v user="\"${username}\"" 'index($0, user) != 1' "$userlist" > "$pending"
+            # Skip copying unmodified 56-byte upstream/EPEL sample userlist.txt
+            if [[ ! -r "$userlist" ]] || [[ "$userlist" != '/etc/pgbouncer/userlist.txt' ]] || \
+               [[ "$(sha256sum -- "$userlist" | awk '{print $1}')" != 'cf284082c3b23fd1475acdd7a1804871eda8ba89b19b38223d80bf2c12fe8ec3' ]]; then
+                awk -v user="\"${username}\"" 'index($0, user) != 1' "$userlist" > "$pending"
+            fi
         fi
         printf '%s\n' "$entry" >> "$pending"
         LC_ALL=C sort -ru -o "$pending" "$pending"
