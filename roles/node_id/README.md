@@ -156,8 +156,7 @@ for PGDG, operating-system, Docker, Grafana, Percona, and supported MongoDB
 mirrors. PGDG APT entries use Tencent Cloud directly, while PGDG YUM entries
 put Tencent Cloud first and retain the Pigsty mirror as a compatibility
 fallback. EL operating-system and Docker entries retain Huawei Cloud and
-Aliyun fallbacks where declared; MySQL/Kubernetes use USTC and ClickHouse uses
-Huawei Cloud. Treat each `repo_upstream_default` entry as authoritative.
+Aliyun fallbacks where declared. MySQL and Kubernetes use USTC. Treat each `repo_upstream_default` entry as authoritative.
 
 **Fallback Mechanism**: If the detected OS code doesn't have a vars file,
 the role falls back to: `el10` (rpm), `u24` (ubuntu), `d12` (debian).
