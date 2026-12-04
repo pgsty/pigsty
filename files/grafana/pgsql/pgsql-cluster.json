@@ -94,7 +94,6 @@
             "matcher":{"id":"byName","options":"Load"},
             "properties":[
               {"id":"custom.cellOptions","value":{"mode":"gradient","type":"gauge"}},
-              {"id":"color","value":{"mode":"thresholds"}},
               {"id":"unit","value":"percentunit"},
               {"id":"custom.width","value":120},
               {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.1},{"color":"#fcdb72","value":0.3},{"color":"#f79f64","value":0.5},{"color":"red","value":0.7},{"color":"#b783af","value":0.9},{"color":"text","value":1}]}},
@@ -102,7 +101,7 @@
               {"id":"mappings","value":[{"options":{"-1":{"color":"transparent","index":0,"text":"N/A"}},"type":"value"}]}
             ]
           },
-          {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
+          {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {
             "matcher":{"id":"byName","options":"DB Conn"},
             "properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#EAB839","value":20},{"color":"#EF843C","value":40},{"color":"#E24D42","value":80},{"color":"#b783af","value":100},{"color":"text","value":400}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
@@ -266,7 +265,7 @@
       "targets":[
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(pg_up{cls=\"$cls\"})","instant":true,"interval":"","legendFormat":"Instance","queryType":"measurements","refId":"A"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(count by (proxy) (haproxy_server_status{proxy=~\"$cls-.*\"}))","instant":true,"interval":"","legendFormat":"Service","queryType":"measurements","refId":"C"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(max by (cls,datname) (pg_db_age{cls=\"$cls\"}))","instant":true,"interval":"","legendFormat":"Database","queryType":"measurements","refId":"D"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(max by (cls,datname) (pg_db_age{cls=\"$cls\", datname!~\"template0|template1\"}))","instant":true,"interval":"","legendFormat":"Database","queryType":"measurements","refId":"D"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(group by (ins) (haproxy_backend_current_sessions{cls='$cls'}))","instant":true,"interval":"","legendFormat":"Proxy","queryType":"measurements","refId":"H"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"count(count by (ip) (pg_up{cls=\"$cls\"}))","instant":true,"interval":"","legendFormat":"Node","queryType":"measurements","refId":"B"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum(pg:cls:cpu_count{cls=\"$cls\"})","instant":true,"interval":"","legendFormat":"Core","queryType":"measurements","refId":"E"},
@@ -339,7 +338,7 @@
       "fieldConfig":{
         "defaults":{
           "color":{"fixedColor":"transparent","mode":"fixed"},
-          "custom":{"axisPlacement":"auto","fillOpacity":60,"hideFrom":{"legend":false,"tooltip":false,"viz":false},"insertNulls":false,"lineWidth":0,"spanNulls":false},
+          "custom":{"fillOpacity":60,"hideFrom":{"legend":false,"tooltip":false,"viz":false},"insertNulls":false,"lineWidth":0,"spanNulls":false},
           "links":[{"title":"PGSQL Service : ${__field.labels.proxy}","url":"/d/pgsql-service?var-svc=${__field.labels.proxy}\u0026${__url_time_range}"}],
           "mappings":[{"options":{"0":{"color":"#cc4637d9","index":0,"text":"DOWN"},"1":{"color":"#346f36cc","index":1,"text":"UP"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"#808080","index":2}},"type":"special"}]
         }
@@ -412,13 +411,13 @@
       "id":131,
       "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"value_and_name","wideLayout":true},
       "pluginVersion":"13.0.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins) (haproxy_backend_current_sessions{proxy=~'$cls.*'})","interval":"","legendFormat":"{{ ins }}","range":true,"refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins) (haproxy_backend_current_sessions{proxy=~'$cls-.*'})","interval":"","legendFormat":"{{ ins }}","range":true,"refId":"A"}],
       "title":"Proxy",
       "type":"stat"
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Load of different compoents.",
+      "description":"Load of different components.",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"thresholds"},
@@ -459,8 +458,8 @@
           "color":{"mode":"thresholds"},
           "links":[{"title":"PGSQL Service for ${__field.labels.proxy}","url":"/d/pgsql-service?var-svc=${__field.labels.proxy}\u0026${__url_time_range}"}],
           "mappings":[{"options":{"match":"null+nan","result":{"color":"#818181bf","index":0,"text":"N/A"}},"type":"special"}],
-          "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":1},{"color":"#346f36cc","value":10},{"color":"#f79f64","value":1000},{"color":"red","value":3000},{"color":"#b783af","value":5000}]},
-          "unit":"c"
+          "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":1},{"color":"#f79f64","value":1000},{"color":"red","value":3000},{"color":"#b783af","value":5000}]},
+          "unit":"short"
         }
       },
       "gridPos":{"h":10,"w":4,"x":16,"y":11},
@@ -872,7 +871,7 @@
       },
       "gridPos":{"h":5,"w":6,"x":6,"y":31},
       "id":158,
-      "links":[{"title":"PGSQL Replication : ${cls} ${__url_time_range}","url":"/d/pgsql-replication?var-cls=${cls}\u0026${__url_time_range}"}],
+      "links":[{"title":"PGSQL Replication : ${cls}","url":"/d/pgsql-replication?var-cls=${cls}\u0026${__url_time_range}"}],
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":[],"displayMode":"list","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.0.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"(pg_in_recovery{cls=\"$cls\"} == 0) * 0 + 1","interval":"","legendFormat":"{{ ins }}","range":true,"refId":"A"}],
@@ -1023,7 +1022,6 @@
             "matcher":{"id":"byName","options":"CPU%"},
             "properties":[
               {"id":"custom.cellOptions","value":{"mode":"gradient","type":"gauge"}},
-              {"id":"color","value":{"mode":"thresholds"}},
               {"id":"unit","value":"percentunit"},
               {"id":"custom.width","value":120},
               {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.1},{"color":"#fcdb72","value":0.3},{"color":"#f79f64","value":0.5},{"color":"red","value":0.7},{"color":"#b783af","value":0.9},{"color":"text","value":1}]}},
@@ -1038,20 +1036,7 @@
                 "id":"thresholds",
                 "value":{
                   "mode":"absolute",
-                  "steps":[
-                    {"color":"#b3b5b7","value":0},
-                    {"color":"super-light-blue","value":1},
-                    {"color":"#3275d9c4","value":2},
-                    {"color":"dark-blue","value":4},
-                    {"color":"#346f36cc","value":8},
-                    {"color":"#346f36cc","value":16},
-                    {"color":"dark-green","value":32},
-                    {"color":"#fcdb72","value":62},
-                    {"color":"super-light-orange","value":64},
-                    {"color":"#f79f64","value":128},
-                    {"color":"#e02f44bf","value":256},
-                    {"color":"red","value":512}
-                  ]
+                  "steps":[{"color":"#b3b5b7","value":0},{"color":"super-light-blue","value":1},{"color":"#3275d9c4","value":2},{"color":"dark-blue","value":4},{"color":"#346f36cc","value":8},{"color":"dark-green","value":32},{"color":"#fcdb72","value":62},{"color":"super-light-orange","value":64},{"color":"#f79f64","value":128},{"color":"#e02f44bf","value":256},{"color":"red","value":512}]
                 }
               },
               {"id":"unit","value":"gbytes"},
@@ -1067,7 +1052,7 @@
               {"id":"custom.width","value":120},
               {"id":"unit","value":"percentunit"},
               {"id":"custom.cellOptions","value":{"mode":"gradient","type":"gauge"}},
-              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.1},{"color":"#f79f64","value":0.3},{"color":"#f79f64","value":0.5},{"color":"red","value":0.7},{"color":"#b783af","value":0.9},{"color":"text","value":1}]}},
+              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.1},{"color":"#f79f64","value":0.3},{"color":"red","value":0.7},{"color":"#b783af","value":0.9},{"color":"text","value":1}]}},
               {"id":"decimals","value":1}
             ]
           },
@@ -1345,7 +1330,7 @@
           },
           {
             "matcher":{"id":"byName","options":"Lock"},
-            "properties":[{"id":"custom.width","value":80},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},{"id":"mappings","value":[{"options":{"0":{"color":"#346f36cc","index":0,"text":"Unlocked"},"1":{"color":"#b783af","index":1,"text":"Locked"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"transparent","index":2}},"type":"special"}]}]
+            "properties":[{"id":"custom.width","value":80},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},{"id":"mappings","value":[{"options":{"0":{"color":"#346f36cc","index":0,"text":"Locked"},"1":{"color":"#b783af","index":1,"text":"Unlocked"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"transparent","index":2}},"type":"special"}]}]
           },
           {
             "matcher":{"id":"byName","options":"Restart"},
@@ -1380,7 +1365,7 @@
       "options":{"cellHeight":"sm","showHeader":true,"sortBy":[{"desc":false,"displayName":"Instance"}]},
       "pluginVersion":"12.4.0",
       "targets":[
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (ins) (patroni_primary{cls=\"$cls\"}) + \nmax by (ins) (patroni_standby_leader{cls=\"$cls\"})","format":"table","instant":true,"legendFormat":"__auto","range":false,"refId":"A"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (ins) (patroni_primary{cls=\"$cls\"}) + \n2 * max by (ins) (patroni_standby_leader{cls=\"$cls\"})","format":"table","instant":true,"legendFormat":"__auto","range":false,"refId":"A"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (cls,ins,scope) (patroni_version{cls=\"$cls\"})","format":"table","instant":true,"legendFormat":"__auto","range":false,"refId":"B"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (ins) (patroni_postgres_server_version{cls=\"$cls\"})","format":"table","instant":true,"legendFormat":"__auto","range":false,"refId":"C"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (ins) (patroni_is_paused{cls=\"$cls\"})","format":"table","instant":true,"legendFormat":"__auto","range":false,"refId":"D"},
@@ -1428,15 +1413,14 @@
             "matcher":{"id":"byName","options":"Load"},
             "properties":[
               {"id":"custom.cellOptions","value":{"mode":"gradient","type":"gauge"}},
-              {"id":"color","value":{"mode":"thresholds"}},
               {"id":"unit","value":"percentunit"},
               {"id":"custom.width","value":120},
               {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.1},{"color":"#fcdb72","value":0.3},{"color":"#f79f64","value":0.5},{"color":"red","value":0.7},{"color":"#b783af","value":0.9},{"color":"text","value":1}]}},
               {"id":"decimals","value":1}
             ]
           },
-          {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
-          {"matcher":{"id":"byName","options":"QPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
+          {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
+          {"matcher":{"id":"byName","options":"QPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {
             "matcher":{"id":"byName","options":"Backend"},
             "properties":[{"id":"custom.width","value":90},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#EAB839","value":20},{"color":"#EF843C","value":40},{"color":"#E24D42","value":80},{"color":"#b783af","value":100},{"color":"text","value":400}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
@@ -1458,7 +1442,7 @@
           {"matcher":{"id":"byName","options":"Queue"},"properties":[{"id":"custom.width","value":60},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":1}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {
             "matcher":{"id":"byName","options":"Lag"},
-            "properties":[{"id":"custom.width","value":72},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#EAB839","value":1000},{"color":"#f79f64","value":100000},{"color":"#b783af","value":100000},{"color":"red","value":1000000},{"color":"text","value":100000000}]}},{"id":"unit","value":"decbytes"},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
+            "properties":[{"id":"custom.width","value":72},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#EAB839","value":1000},{"color":"#b783af","value":100000},{"color":"red","value":1000000},{"color":"text","value":100000000}]}},{"id":"unit","value":"decbytes"},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
           },
           {"matcher":{"id":"byName","options":"Up"},"properties":[{"id":"custom.width","value":90},{"id":"mappings","value":[{"options":{"0":{"color":"#cc4637d9","index":0,"text":"Dead"},"1":{"color":"#346f36cc","index":1,"text":"Alive"}},"type":"value"}]},{"id":"custom.cellOptions","value":{"type":"color-background"}}]}
         ]
@@ -1746,7 +1730,7 @@
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
       "description":"Service map tells whether a server can be used as a specific service/role/svc.\ne.g Offline marks this server can be used as offline server",
       "fieldConfig":{
-        "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"color-background"},"footer":{"reducers":[]},"inspect":false,"minWidth":60},"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0},{"color":"#e3e3e3e0","value":0},{"color":"#e02f44bf","value":1}]}},
+        "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"color-background"},"footer":{"reducers":[]},"inspect":false,"minWidth":60},"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0},{"color":"#e02f44bf","value":1}]}},
         "overrides":[
           {"matcher":{"id":"byName","options":"Server"},"properties":[{"id":"unit","value":"string"},{"id":"links","value":[{"title":"PGSQL Instance for ${__data.fields.Server}","url":"/d/pgsql-instance?var-ins=${__data.fields.Server}\u0026${__url_time_range}"}]},{"id":"custom.minWidth","value":100},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
           {"matcher":{"id":"byRegexp","options":"/primary/"},"properties":[{"id":"mappings","value":[{"options":{"0":{"color":"transparent","index":1}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"gray","index":0,"text":"∅"}},"type":"special"},{"options":{"from":1,"result":{"color":"#3e668f","index":2},"to":9999999},"type":"range"}]}]},
@@ -1761,12 +1745,12 @@
       "links":[{"title":"PGSQL Service : ${cls}-primary","url":"/d/pgsql-service?var-svc=${cls}-primary\u0026${__url_time_range}"}],
       "options":{"cellHeight":"sm","showHeader":true,"sortBy":[{"desc":false,"displayName":"Server"}]},
       "pluginVersion":"12.3.1",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (proxy,server) (\n    haproxy_server_current_sessions{proxy=~\"$cls.*\"}\n)","format":"time_series","instant":true,"interval":"","legendFormat":"","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (proxy,server) (\n    haproxy_server_current_sessions{proxy=~\"$cls-.*\"}\n)","format":"time_series","instant":true,"interval":"","legendFormat":"","refId":"A"}],
       "title":"Service",
       "transformations":[
         {"id":"labelsToFields","options":{"valueLabel":"proxy"}},
         {"id":"merge","options":{}},
-        {"id":"organize","options":{"excludeByName":{"Time":true,"cls":true,"ins":true,"instance":true,"ip":true,"job":true},"indexByName":{"Time":1,"cls":6,"job":7,"pg-moderation-tt-default":2,"pg-moderation-tt-offline":3,"pg-moderation-tt-primary":4,"pg-moderation-tt-replica":5,"server":0},"renameByName":{"proxy":"","server":"Server"}}},
+        {"id":"organize","options":{"excludeByName":{"Time":true,"cls":true,"ins":true,"instance":true,"ip":true,"job":true},"indexByName":{"Time":1,"cls":6,"job":7,"server":0},"renameByName":{"proxy":"","server":"Server"}}},
         {"id":"renameByRegex","options":{"regex":"(.*)-(.*)","renamePattern":"$2"}}
       ],
       "type":"table"
@@ -2235,7 +2219,7 @@
         "defaults":{
           "color":{"mode":"thresholds"},
           "decimals":1,
-          "links":[{"title":"Node Cluster : Disk for ${cls}","url":"/d/node-cluster?var-cls=${cls}\u0026viewPanel=199\u0026${__url_time_range}"}],
+          "links":[{"title":"PGSQL Persist : Age for ${cls}","url":"/d/pgsql-persist?var-ins=${primary}\u0026viewPanel=228\u0026${__url_time_range}"}],
           "max":1,
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.1},{"color":"#fcdb72","value":0.8},{"color":"#f79f64","value":0.85},{"color":"#E24D42","value":0.9},{"color":"#b783af","value":0.95},{"color":"text","value":0.99}]},
@@ -2486,7 +2470,7 @@
         "description":"Unique instance identifier (e.g pg-meta-1)",
         "hide":2,
         "includeAll":true,
-        "label":"Primary",
+        "label":"Members",
         "multi":true,
         "name":"members",
         "options":[],

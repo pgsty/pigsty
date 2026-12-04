@@ -58,7 +58,6 @@
             "matcher":{"id":"byName","options":"Load"},
             "properties":[
               {"id":"custom.cellOptions","value":{"mode":"gradient","type":"gauge"}},
-              {"id":"color","value":{"mode":"thresholds"}},
               {"id":"unit","value":"percentunit"},
               {"id":"custom.width","value":120},
               {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.1},{"color":"#fcdb72","value":0.3},{"color":"#f79f64","value":0.5},{"color":"red","value":0.7},{"color":"#b783af","value":0.9},{"color":"text","value":1}]}},
@@ -66,7 +65,7 @@
               {"id":"mappings","value":[{"options":{"-1":{"color":"transparent","index":0,"text":"N/A"}},"type":"value"}]}
             ]
           },
-          {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
+          {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {
             "matcher":{"id":"byName","options":"Conn"},
             "properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#EAB839","value":20},{"color":"#EF843C","value":40},{"color":"#E24D42","value":80},{"color":"#b783af","value":100},{"color":"text","value":400}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
@@ -466,7 +465,7 @@
         }
       ],
       "title":"",
-      "transformations":[{"id":"organize","options":{"excludeByName":{},"indexByName":{"I":9,"S":2,"c":5,"f":7,"i":1,"m":4,"p":8,"r":0,"t":6,"v":3},"renameByName":{"I":"P Index","S":"Seq","c":"C Type","f":"F Table","i":"Index","m":"M View","p":"P Table","r":"Table","t":"Toast","v":"View"}}}],
+      "transformations":[{"id":"organize","options":{"excludeByName":{},"indexByName":{"I":9,"S":2,"c":5,"f":7,"i":1,"m":4,"p":8,"r":0,"t":6,"v":3},"renameByName":{"I":"P Index","S":"Seq","c":"Composite Type","f":"F Table","i":"Index","m":"M View","p":"P Table","r":"Table","t":"Toast","v":"View"}}}],
       "type":"stat"
     },
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":11},"id":227,"title":"Schema","type":"row"},
@@ -553,7 +552,7 @@
               "S":"Sequence",
               "Schema":"Schema",
               "Value #A":"Size",
-              "c":"Compose Type",
+              "c":"Composite Type",
               "f":"Foreign Table",
               "i":"Index",
               "m":"Materialized View",
@@ -740,7 +739,7 @@
               "analyze_count":"Analyze Count",
               "autoanalyze_count":"AutoAnalyze Count",
               "autovacuum_count":"AutoVacuum Count",
-              "c":"Compose Type",
+              "c":"Composite Type",
               "comment":"Description",
               "datallowconn":"Conn",
               "datcollate":"Collate",
@@ -937,7 +936,7 @@
                 "matcher":{"id":"byName","options":"XID Age"},
                 "properties":[
                   {"id":"custom.width","value":80},
-                  {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":8},{"color":"#f79f64","value":32},{"color":"#EAB839","value":32},{"color":"#cc4637d9","value":128},{"color":"#7771a4","value":1000000000},{"color":"text","value":2000000000}]}},
+                  {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":8},{"color":"#EAB839","value":32},{"color":"#cc4637d9","value":128},{"color":"#7771a4","value":1000000000},{"color":"text","value":2000000000}]}},
                   {"id":"custom.cellOptions","value":{"type":"color-background"}},
                   {"id":"color","value":null}
                 ]
@@ -957,7 +956,7 @@
               "group":[],
               "metricColumn":"none",
               "rawQuery":true,
-              "rawSql":"with recursive\n    activity as (select pg_blocking_pids(pid) blocked_by, *,\n                        extract(seconds FROM age(clock_timestamp(), xact_start)) as xact_wait,\n                        extract(seconds FROM age(clock_timestamp(),\n                            -- (select max(l.waitstart) from pg_locks l where a.pid = l.pid)    -- PG 14 and newer\n                             state_change       -- PG 13 and below\n                            )) as lock_wait\n                 from pg_stat_activity a\n                 where state is distinct from 'idle'),\n    blockers as (select array_agg(distinct c order by c) as pids\n                 from (select unnest(blocked_by)\n                       from activity) as dt(c)),\n    tree as (select activity.*,\n                    1                           as level,\n                    activity.pid                as top_blocker_pid,\n                    array [activity.pid]        as path,\n                    array [activity.pid]::int[] as all_blockers_above\n             from activity, blockers\n             where array [pid] \u003c@ blockers.pids and blocked_by = '{}'::int[]\n             union all\n             select activity.*,\n                    tree.level + 1 as level,\n                    tree.top_blocker_pid,\n                    path || array [activity.pid] as path,\n                    tree.all_blockers_above || array_agg(activity.pid) over () as all_blockers_above\n             from activity,\n                  tree\n             where not array [activity.pid] \u003c@ tree.all_blockers_above\n               and activity.blocked_by \u003c\u003e '{}'::int[]\n               and activity.blocked_by \u003c@ tree.all_blockers_above)\nselect pid,\n       blocked_by,\n       case when wait_event_type = 'Lock' then 'waiting' else state end                                      as state,\n       wait_event_type,\n       wait_event,\n       xact_wait,\n       lock_wait,\n       age(backend_xid) AS xid_age,\n       -- 2147483647 - age(backend_xmin) as xmin_ttf,\n       datname, usename, level - 1 AS level,\n       (select count(distinct t1.pid) from tree t1 where array [tree.pid] \u003c@ t1.path and t1.pid \u003c\u003e tree.pid) as blkd,\n       format('%s %s%s', lpad('[' || pid::text || ']', 9, ' '), repeat('.', level - 1) || case when level \u003e 1 then ' ' end, left(query, 1000) ) as query\nfrom tree\nWHERE datname = CURRENT_DATABASE()\norder by top_blocker_pid, level, pid;",
+              "rawSql":"with recursive\n    activity as (select pg_blocking_pids(pid) blocked_by, *,\n                        extract(epoch FROM clock_timestamp() - xact_start) as xact_wait,\n                        extract(epoch FROM clock_timestamp() - (\n                            -- (select max(l.waitstart) from pg_locks l where a.pid = l.pid)    -- PG 14 and newer\n                             state_change       -- PG 13 and below\n                            )) as lock_wait\n                 from pg_stat_activity a\n                 where state is distinct from 'idle'),\n    blockers as (select array_agg(distinct c order by c) as pids\n                 from (select unnest(blocked_by)\n                       from activity) as dt(c)),\n    tree as (select activity.*,\n                    1                           as level,\n                    activity.pid                as top_blocker_pid,\n                    array [activity.pid]        as path,\n                    array [activity.pid]::int[] as all_blockers_above\n             from activity, blockers\n             where array [pid] \u003c@ blockers.pids and blocked_by = '{}'::int[]\n             union all\n             select activity.*,\n                    tree.level + 1 as level,\n                    tree.top_blocker_pid,\n                    path || array [activity.pid] as path,\n                    tree.all_blockers_above || array_agg(activity.pid) over () as all_blockers_above\n             from activity,\n                  tree\n             where not array [activity.pid] \u003c@ tree.all_blockers_above\n               and activity.blocked_by \u003c\u003e '{}'::int[]\n               and activity.blocked_by \u003c@ tree.all_blockers_above)\nselect pid,\n       blocked_by,\n       case when wait_event_type = 'Lock' then 'waiting' else state end                                      as state,\n       wait_event_type,\n       wait_event,\n       xact_wait,\n       lock_wait,\n       age(backend_xid) AS xid_age,\n       -- 2147483647 - age(backend_xmin) as xmin_ttf,\n       datname, usename, level - 1 AS level,\n       (select count(distinct t1.pid) from tree t1 where array [tree.pid] \u003c@ t1.path and t1.pid \u003c\u003e tree.pid) as blkd,\n       format('%s %s%s', lpad('[' || pid::text || ']', 9, ' '), repeat('.', level - 1) || case when level \u003e 1 then ' ' end, left(query, 1000) ) as query\nfrom tree\nWHERE datname = CURRENT_DATABASE()\norder by top_blocker_pid, level, pid;",
               "refId":"A",
               "select":[[{"params":["value"],"type":"column"}]],
               "sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50},
@@ -1095,21 +1094,7 @@
                     "id":"mappings",
                     "value":[
                       {
-                        "options":{
-                          " autovacuum worker":{"color":"#346f36cc","index":12,"text":"Vacuum Worker"},
-                          "archiver":{"color":"#cc4637d9","index":5,"text":"Archiver"},
-                          "autovacuum launcher":{"color":"#346f36cc","index":11,"text":"Vacuum Main"},
-                          "background writer":{"color":"#cc4637d9","index":4,"text":"BGWriter"},
-                          "checkpointer":{"color":"#cc4637d9","index":3,"text":"Checkpointer"},
-                          "client backend":{"color":"#3e668f","index":0,"text":"Client"},
-                          "logical replication launcher":{"color":"#f79f64","index":9,"text":"Logical Launcher"},
-                          "logical replication worker":{"color":"#f79f64","index":10,"text":"Logical Worker"},
-                          "parallel worker":{"color":"#5b9cd5","index":1,"text":"Worker"},
-                          "startup":{"color":"#fcdb72","index":8,"text":"Startup"},
-                          "walreceiver":{"color":"#fcdb72","index":7,"text":"WAL Receiver"},
-                          "walsender":{"color":"#fcdb72","index":6,"text":"WAL Sender"},
-                          "walwriter":{"color":"#cc4637d9","index":2,"text":"WAL Writer"}
-                        },
+                        "options":{"autovacuum worker":{"color":"#346f36cc","index":12,"text":"Vacuum Worker"},"archiver":{"color":"#cc4637d9","index":5,"text":"Archiver"},"autovacuum launcher":{"color":"#346f36cc","index":11,"text":"Vacuum Main"},"background writer":{"color":"#cc4637d9","index":4,"text":"BGWriter"},"checkpointer":{"color":"#cc4637d9","index":3,"text":"Checkpointer"},"client backend":{"color":"#3e668f","index":0,"text":"Client"},"logical replication launcher":{"color":"#f79f64","index":9,"text":"Logical Launcher"},"logical replication worker":{"color":"#f79f64","index":10,"text":"Logical Worker"},"parallel worker":{"color":"#5b9cd5","index":1,"text":"Worker"},"startup":{"color":"#fcdb72","index":8,"text":"Startup"},"walreceiver":{"color":"#fcdb72","index":7,"text":"WAL Receiver"},"walsender":{"color":"#fcdb72","index":6,"text":"WAL Sender"},"walwriter":{"color":"#cc4637d9","index":2,"text":"WAL Writer"}},
                         "type":"value"
                       },
                       {"options":{"pattern":"(Citus|TimescaleDB).*","result":{"color":"#7771a4","index":13}},"type":"regex"}
@@ -1530,7 +1515,6 @@
             "overrides":[
               {"matcher":{"id":"byName","options":"Table ID"},"properties":[{"id":"custom.width","value":90},{"id":"custom.filterable","value":true}]},
               {"matcher":{"id":"byName","options":"Index ID"},"properties":[{"id":"custom.width","value":90}]},
-              {"matcher":{"id":"byName","options":"Schema"},"properties":[{"id":"custom.width","value":100}]},
               {"matcher":{"id":"byName","options":"Table"},"properties":[{"id":"links","value":[{"title":"Relation detail for ${__data.fields.Table}","url":"/d/pgcat-table?var-dsn=${dsn:text}\u0026var-relname=${__data.fields.Table}"}]},{"id":"custom.align","value":"left"},{"id":"custom.filterable","value":true}]},
               {"matcher":{"id":"byName","options":"Index"},"properties":[{"id":"links","value":[{"title":"${__data.fields.Define}","url":"/d/pgcat-table?var-dsn=${dsn:text}\u0026var-relname=${__data.fields.Index}"}]},{"id":"custom.minWidth","value":300},{"id":"custom.align","value":"left"}]},
               {"matcher":{"id":"byName","options":"Define"},"properties":[{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.align","value":"left"},{"id":"custom.minWidth","value":300},{"id":"custom.inspect","value":true}]},
@@ -1766,7 +1750,7 @@
             "defaults":{"custom":{"align":"center","cellOptions":{"type":"auto"},"filterable":false,"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0}]}},
             "overrides":[
               {"matcher":{"id":"byName","options":"Schema"},"properties":[{"id":"links","value":[{"title":"PGCAT Schema : ${__data.fields.Schema}","url":"/d/pgcat-schema?var-dsn=${dsn:text}\u0026var-schema=${__data.fields.Schema}\u0026${__url_time_range}"}]},{"id":"custom.align","value":"left"},{"id":"custom.minWidth","value":180},{"id":"custom.filterable","value":true}]},
-              {"matcher":{"id":"byName","options":"Sequence"},"properties":[{"id":"links","value":[{"title":"PGCAT Seqeuence : ${__data.fields.Sequence}","url":"/d/pgcat-table?var-dsn=${dsn:text}\u0026var-relname=${__data.fields.Sequence}"}]},{"id":"custom.minWidth","value":360},{"id":"custom.align","value":"left"}]},
+              {"matcher":{"id":"byName","options":"Sequence"},"properties":[{"id":"links","value":[{"title":"PGCAT Sequence : ${__data.fields.Sequence}","url":"/d/pgcat-table?var-dsn=${dsn:text}\u0026var-relname=${__data.fields.Sequence}"}]},{"id":"custom.minWidth","value":360},{"id":"custom.align","value":"left"}]},
               {"matcher":{"id":"byName","options":"Last Value"},"properties":[{"id":"mappings","value":[{"options":{"match":"null+nan","result":{"color":"#80808080","index":0}},"type":"special"}]},{"id":"custom.cellOptions","value":{"type":"color-text"}},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0}]}}]},
               {"matcher":{"id":"byName","options":"Cycle"},"properties":[{"id":"custom.width","value":80},{"id":"mappings","value":[{"options":{"false":{"color":"#346f36cc","index":0,"text":"F"},"true":{"color":"#f79f64","index":1,"text":"T"}},"type":"value"}]},{"id":"custom.cellOptions","value":{"type":"color-text"}},{"id":"custom.filterable","value":true}]},
               {"matcher":{"id":"byType","options":"number"},"properties":[{"id":"custom.width","value":120}]},
@@ -3299,11 +3283,10 @@
                   {"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}}
                 ]
               },
-              {"matcher":{"id":"byName","options":"Restart LSN"},"properties":[{"id":"unit","value":"hex"},{"id":"custom.width","value":126}]},
+              {"matcher":{"id":"byName","options":"Restart LSN"},"properties":[{"id":"unit","value":"hex"},{"id":"custom.width","value":130}]},
               {"matcher":{"id":"byName","options":"PID"},"properties":[{"id":"custom.width","value":70}]},
               {"matcher":{"id":"byName","options":"XMIN"},"properties":[{"id":"custom.width","value":100}]},
               {"matcher":{"id":"byName","options":"Cat XMIN"},"properties":[{"id":"custom.width","value":100}]},
-              {"matcher":{"id":"byName","options":"Restart LSN"},"properties":[{"id":"custom.width","value":130}]},
               {"matcher":{"id":"byName","options":"Confirmed"},"properties":[{"id":"custom.width","value":130}]},
               {"matcher":{"id":"byName","options":"Safe Size"},"properties":[{"id":"custom.width","value":75},{"id":"unit","value":"decbytes"}]}
             ]

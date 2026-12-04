@@ -259,7 +259,7 @@
           {"matcher":{"id":"byName","options":"Encoding"},"properties":[{"id":"custom.width","value":90}]},
           {
             "matcher":{"id":"byName","options":"Owner"},
-            "properties":[{"id":"custom.align","value":"center"},{"id":"color","value":{"fixedColor":"text","mode":"fixed"}},{"id":"mappings","value":[{"options":{"dbuser_dba":{"color":"light-blue","index":1,"text":"postgres"},"postgres":{"color":"#3e668f","index":0,"text":"postgres"}},"type":"value"},{"options":{"pattern":"(dbuser_.*)","result":{"color":"#346f36cc","index":2,"text":"$1"}},"type":"regex"}]}]
+            "properties":[{"id":"custom.align","value":"center"},{"id":"color","value":{"fixedColor":"text","mode":"fixed"}},{"id":"mappings","value":[{"options":{"dbuser_dba":{"color":"light-blue","index":1,"text":"dbuser_dba"},"postgres":{"color":"#3e668f","index":0,"text":"postgres"}},"type":"value"},{"options":{"pattern":"(dbuser_.*)","result":{"color":"#346f36cc","index":2,"text":"$1"}},"type":"regex"}]}]
           },
           {"matcher":{"id":"byName","options":"Tablespace"},"properties":[{"id":"custom.width","value":100}]},
           {"matcher":{"id":"byName","options":"Privileges"},"properties":[{"id":"custom.width","value":150}]},
@@ -420,21 +420,7 @@
                 "id":"mappings",
                 "value":[
                   {
-                    "options":{
-                      " autovacuum worker":{"color":"#346f36cc","index":12,"text":"Vacuum Worker"},
-                      "archiver":{"color":"#cc4637d9","index":5,"text":"Archiver"},
-                      "autovacuum launcher":{"color":"#346f36cc","index":11,"text":"Vacuum Main"},
-                      "background writer":{"color":"#cc4637d9","index":4,"text":"BGWriter"},
-                      "checkpointer":{"color":"#cc4637d9","index":3,"text":"Checkpointer"},
-                      "client backend":{"color":"#3e668f","index":0,"text":"Client"},
-                      "logical replication launcher":{"color":"#f79f64","index":9,"text":"Logical Launcher"},
-                      "logical replication worker":{"color":"#f79f64","index":10,"text":"Logical Worker"},
-                      "parallel worker":{"color":"#5b9cd5","index":1,"text":"Worker"},
-                      "startup":{"color":"#fcdb72","index":8,"text":"Startup"},
-                      "walreceiver":{"color":"#fcdb72","index":7,"text":"WAL Receiver"},
-                      "walsender":{"color":"#fcdb72","index":6,"text":"WAL Sender"},
-                      "walwriter":{"color":"#cc4637d9","index":2,"text":"WAL Writer"}
-                    },
+                    "options":{"autovacuum worker":{"color":"#346f36cc","index":12,"text":"Vacuum Worker"},"archiver":{"color":"#cc4637d9","index":5,"text":"Archiver"},"autovacuum launcher":{"color":"#346f36cc","index":11,"text":"Vacuum Main"},"background writer":{"color":"#cc4637d9","index":4,"text":"BGWriter"},"checkpointer":{"color":"#cc4637d9","index":3,"text":"Checkpointer"},"client backend":{"color":"#3e668f","index":0,"text":"Client"},"logical replication launcher":{"color":"#f79f64","index":9,"text":"Logical Launcher"},"logical replication worker":{"color":"#f79f64","index":10,"text":"Logical Worker"},"parallel worker":{"color":"#5b9cd5","index":1,"text":"Worker"},"startup":{"color":"#fcdb72","index":8,"text":"Startup"},"walreceiver":{"color":"#fcdb72","index":7,"text":"WAL Receiver"},"walsender":{"color":"#fcdb72","index":6,"text":"WAL Sender"},"walwriter":{"color":"#cc4637d9","index":2,"text":"WAL Writer"}},
                     "type":"value"
                   },
                   {"options":{"pattern":"(Citus|TimescaleDB).*","result":{"color":"#7771a4","index":13}},"type":"regex"}
@@ -730,7 +716,7 @@
                 "matcher":{"id":"byName","options":"XID Age"},
                 "properties":[
                   {"id":"custom.width","value":80},
-                  {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f"},{"color":"#346f36cc","value":8},{"color":"#f79f64","value":32},{"color":"#EAB839","value":32},{"color":"#cc4637d9","value":128},{"color":"#7771a4","value":1000000000},{"color":"text","value":2000000000}]}},
+                  {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f"},{"color":"#346f36cc","value":8},{"color":"#EAB839","value":32},{"color":"#cc4637d9","value":128},{"color":"#7771a4","value":1000000000},{"color":"text","value":2000000000}]}},
                   {"id":"custom.cellOptions","value":{"type":"color-background"}},
                   {"id":"color","value":null}
                 ]
@@ -740,7 +726,7 @@
           "gridPos":{"h":11,"w":24,"x":0,"y":31},
           "id":179,
           "links":[{"title":"PGCAT Database : ${dsn:text}","url":"/d/pgcat-database?var-dsn=${dsn:text}\u0026viewPanel=220"}],
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
           "pluginVersion":"11.6.0",
           "targets":[
             {
@@ -750,7 +736,7 @@
               "group":[],
               "metricColumn":"none",
               "rawQuery":true,
-              "rawSql":"WITH RECURSIVE\n    activity as (select pg_blocking_pids(pid) blocked_by, *,\n                        extract(seconds FROM age(clock_timestamp(), xact_start)) as xact_wait,\n                        extract(seconds FROM age(clock_timestamp(),\n                            -- (select max(l.waitstart) from pg_locks l where a.pid = l.pid)    -- PG 14 and newer\n                             state_change       -- PG 13 and below\n                            )) as lock_wait\n                 -- \"pg_locks.waitstart\" – PG14+ only; for older versions:  age(clock_timestamp(), state_change) as wait_age\n                 from pg_stat_activity a\n                 where state is distinct from 'idle'),\n    blockers as (select array_agg(distinct c order by c) as pids\n                 from (select unnest(blocked_by)\n                       from activity) as dt(c)),\n    tree as (select activity.*,\n                    1                           as level,\n                    activity.pid                as top_blocker_pid,\n                    array [activity.pid]        as path,\n                    array [activity.pid]::int[] as all_blockers_above\n             from activity, blockers\n             where array [pid] \u003c@ blockers.pids and blocked_by = '{}'::int[]\n             union all\n             select activity.*,\n                    tree.level + 1 as level,\n                    tree.top_blocker_pid,\n                    path || array [activity.pid] as path,\n                    tree.all_blockers_above || array_agg(activity.pid) over () as all_blockers_above\n             from activity,\n                  tree\n             where not array [activity.pid] \u003c@ tree.all_blockers_above\n               and activity.blocked_by \u003c\u003e '{}'::int[]\n               and activity.blocked_by \u003c@ tree.all_blockers_above)\nselect pid,\n       blocked_by,\n       case when wait_event_type = 'Lock' then 'waiting' else state end                                      as state,\n       wait_event_type,\n       wait_event,\n       xact_wait,\n       lock_wait,\n       age(backend_xid) AS xid_age,\n       -- 2147483647 - age(backend_xmin) as xmin_ttf,\n       datname, usename, level - 1 AS level,\n       (select count(distinct t1.pid) from tree t1 where array [tree.pid] \u003c@ t1.path and t1.pid \u003c\u003e tree.pid) as blkd,\n       format('%s %s%s', lpad('[' || pid::text || ']', 9, ' '), repeat('.', level - 1) || case when level \u003e 1 then ' ' end, left(query, 1000) ) as query\nfrom tree\nWHERE datname = CURRENT_DATABASE()\norder by top_blocker_pid, level, pid;",
+              "rawSql":"WITH RECURSIVE\n    activity as (select pg_blocking_pids(pid) blocked_by, *,\n                        extract(epoch FROM clock_timestamp() - xact_start) as xact_wait,\n                        extract(epoch FROM clock_timestamp() - (\n                            -- (select max(l.waitstart) from pg_locks l where a.pid = l.pid)    -- PG 14 and newer\n                             state_change       -- PG 13 and below\n                            )) as lock_wait\n                 -- \"pg_locks.waitstart\" – PG14+ only; for older versions:  age(clock_timestamp(), state_change) as wait_age\n                 from pg_stat_activity a\n                 where state is distinct from 'idle'),\n    blockers as (select array_agg(distinct c order by c) as pids\n                 from (select unnest(blocked_by)\n                       from activity) as dt(c)),\n    tree as (select activity.*,\n                    1                           as level,\n                    activity.pid                as top_blocker_pid,\n                    array [activity.pid]        as path,\n                    array [activity.pid]::int[] as all_blockers_above\n             from activity, blockers\n             where array [pid] \u003c@ blockers.pids and blocked_by = '{}'::int[]\n             union all\n             select activity.*,\n                    tree.level + 1 as level,\n                    tree.top_blocker_pid,\n                    path || array [activity.pid] as path,\n                    tree.all_blockers_above || array_agg(activity.pid) over () as all_blockers_above\n             from activity,\n                  tree\n             where not array [activity.pid] \u003c@ tree.all_blockers_above\n               and activity.blocked_by \u003c\u003e '{}'::int[]\n               and activity.blocked_by \u003c@ tree.all_blockers_above)\nselect pid,\n       blocked_by,\n       case when wait_event_type = 'Lock' then 'waiting' else state end                                      as state,\n       wait_event_type,\n       wait_event,\n       xact_wait,\n       lock_wait,\n       age(backend_xid) AS xid_age,\n       -- 2147483647 - age(backend_xmin) as xmin_ttf,\n       datname, usename, level - 1 AS level,\n       (select count(distinct t1.pid) from tree t1 where array [tree.pid] \u003c@ t1.path and t1.pid \u003c\u003e tree.pid) as blkd,\n       format('%s %s%s', lpad('[' || pid::text || ']', 9, ' '), repeat('.', level - 1) || case when level \u003e 1 then ' ' end, left(query, 1000) ) as query\nfrom tree\nWHERE datname = CURRENT_DATABASE()\norder by top_blocker_pid, level, pid;",
               "refId":"A",
               "select":[[{"params":["value"],"type":"column"}]],
               "sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50},
@@ -1039,7 +1025,7 @@
           },
           "gridPos":{"h":18,"w":24,"x":0,"y":33},
           "id":172,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[{"desc":true,"displayName":"Time"}]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[{"desc":true,"displayName":"Time"}]},
           "pluginVersion":"11.6.0",
           "targets":[
             {
@@ -1243,7 +1229,7 @@
           },
           "gridPos":{"h":11,"w":24,"x":0,"y":34},
           "id":84,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
           "pluginVersion":"11.6.0",
           "targets":[
             {
@@ -1406,7 +1392,7 @@
           },
           "gridPos":{"h":22,"w":12,"x":12,"y":35},
           "id":92,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
           "pluginVersion":"11.6.0",
           "targets":[
             {
@@ -1500,11 +1486,10 @@
                 "properties":[
                   {"id":"custom.width","value":90},
                   {"id":"mappings","value":[{"options":{"-1":{"color":"#b783af","index":4,"text":"unknown"},"0":{"color":"#346f36cc","index":0,"text":"async"},"1":{"color":"#fcdb72","index":1,"text":"potential"},"2":{"color":"#3e668f","index":2,"text":"sync"},"3":{"color":"#f79f64","index":3,"text":"quorum"}},"type":"value"}]},
-                  {"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},
-                  {"id":"color","value":{"mode":"thresholds"}}
+                  {"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}}
                 ]
               },
-              {"matcher":{"id":"byName","options":"App"},"properties":[{"id":"links","value":[{"title":"PGSQL Instance for replication destination instance ${__data.fields.DST}","url":"/d/pgsql-instance?var-ins=${__data.fields.DST}\u0026${__url_time_range}"}]}]},
+              {"matcher":{"id":"byName","options":"App"},"properties":[{"id":"links","value":[{"title":"PGSQL Instance : ${__data.fields.App}","url":"/d/pgsql-instance?var-ins=${__data.fields.App}\u0026${__url_time_range}"}]}]},
               {"matcher":{"id":"byName","options":"reply_time"},"properties":[{"id":"unit","value":"dateTimeFromNow"}]},
               {"matcher":{"id":"byName","options":"Priority"},"properties":[{"id":"custom.width","value":70},{"id":"mappings","value":[{"options":{"0":{"color":"#3e668f","index":0,"text":"0"},"1":{"color":"#f79f64","index":1,"text":"Sync"}},"type":"value"}]},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}}]},
               {"matcher":{"id":"byRegexp","options":"/lags.*/"},"properties":[{"id":"unit","value":"s"},{"id":"custom.width","value":85}]},
@@ -1526,7 +1511,7 @@
           },
           "gridPos":{"h":6,"w":24,"x":0,"y":36},
           "id":140,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
           "pluginVersion":"11.6.0",
           "targets":[
             {
@@ -1628,11 +1613,10 @@
                   {"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}}
                 ]
               },
-              {"matcher":{"id":"byName","options":"Restart LSN"},"properties":[{"id":"unit","value":"hex"},{"id":"custom.width","value":126}]},
+              {"matcher":{"id":"byName","options":"Restart LSN"},"properties":[{"id":"unit","value":"hex"},{"id":"custom.width","value":130}]},
               {"matcher":{"id":"byName","options":"PID"},"properties":[{"id":"custom.width","value":70}]},
               {"matcher":{"id":"byName","options":"XMIN"},"properties":[{"id":"custom.width","value":100}]},
               {"matcher":{"id":"byName","options":"Cat XMIN"},"properties":[{"id":"custom.width","value":100}]},
-              {"matcher":{"id":"byName","options":"Restart LSN"},"properties":[{"id":"custom.width","value":130}]},
               {"matcher":{"id":"byName","options":"Confirmed"},"properties":[{"id":"custom.width","value":130}]},
               {"matcher":{"id":"byName","options":"Safe Size"},"properties":[{"id":"custom.width","value":95},{"id":"unit","value":"decbytes"}]},
               {"matcher":{"id":"byName","options":"Two Phase"},"properties":[{"id":"custom.width","value":90},{"id":"mappings","value":[{"options":{"false":{"color":"#346f36cc","index":1,"text":"Disabled"},"true":{"color":"#f79f64","index":0,"text":"Enabled"}},"type":"value"}]}]},
@@ -1645,7 +1629,7 @@
           },
           "gridPos":{"h":6,"w":24,"x":0,"y":42},
           "id":142,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
           "pluginVersion":"11.6.0",
           "targets":[
             {
@@ -1719,18 +1703,17 @@
                   {"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}}
                 ]
               },
-              {"matcher":{"id":"byName","options":"Restart LSN"},"properties":[{"id":"unit","value":"hex"},{"id":"custom.width","value":126}]},
+              {"matcher":{"id":"byName","options":"Restart LSN"},"properties":[{"id":"unit","value":"hex"},{"id":"custom.width","value":130}]},
               {"matcher":{"id":"byName","options":"PID"},"properties":[{"id":"custom.width","value":70}]},
               {"matcher":{"id":"byName","options":"XMIN"},"properties":[{"id":"custom.width","value":100}]},
               {"matcher":{"id":"byName","options":"Cat XMIN"},"properties":[{"id":"custom.width","value":100}]},
-              {"matcher":{"id":"byName","options":"Restart LSN"},"properties":[{"id":"custom.width","value":130}]},
               {"matcher":{"id":"byName","options":"Confirmed"},"properties":[{"id":"custom.width","value":130}]},
               {"matcher":{"id":"byName","options":"Safe Size"},"properties":[{"id":"custom.width","value":75},{"id":"unit","value":"decbytes"}]}
             ]
           },
           "gridPos":{"h":6,"w":24,"x":0,"y":48},
           "id":144,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
           "pluginVersion":"11.6.0",
           "targets":[
             {
@@ -1865,7 +1848,7 @@
           },
           "gridPos":{"h":10,"w":8,"x":0,"y":37},
           "id":118,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[{"desc":true,"displayName":"Size"}]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[{"desc":true,"displayName":"Size"}]},
           "pluginVersion":"11.6.0",
           "targets":[{"datasource":{"type":"postgres","uid":"${dsn}"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT coalesce(name, 'Free') AS name, off AS offset, allocated_size AS size FROM pg_shmem();","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
           "title":"",
@@ -2016,7 +1999,7 @@
           },
           "gridPos":{"h":10,"w":16,"x":8,"y":47},
           "id":113,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
           "pluginVersion":"11.6.0",
           "targets":[
             {
@@ -2254,7 +2237,7 @@
           },
           "gridPos":{"h":10,"w":24,"x":0,"y":39},
           "id":158,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[{"desc":true,"displayName":"StopAt"}]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[{"desc":true,"displayName":"StopAt"}]},
           "pluginVersion":"11.6.0",
           "targets":[{"datasource":{"type":"postgres","uid":"${dsn}"},"editorMode":"code","format":"table","rawQuery":true,"rawSql":"SELECT * FROM pgbackrest\nWHERE name = '${cls}';","refId":"A","sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50}}],
           "title":"pgBackRest Backup Info",
@@ -2307,7 +2290,7 @@
           },
           "gridPos":{"h":16,"w":10,"x":0,"y":40},
           "id":170,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
           "pluginVersion":"11.6.0",
           "targets":[{"datasource":{"type":"postgres","uid":"${dsn}"},"editorMode":"code","format":"table","rawQuery":true,"rawSql":"SELECT key, value FROM patroni_conf d, jsonb_each(d.data)  WHERE key != 'postgresql' ;\n-- WHERE name = '${cls}';","refId":"A","sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50}}],
           "title":"Patroni Conf",
@@ -2334,7 +2317,7 @@
           },
           "gridPos":{"h":16,"w":14,"x":10,"y":40},
           "id":171,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[{"desc":false,"displayName":"Key"}]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[{"desc":false,"displayName":"Key"}]},
           "pluginVersion":"11.6.0",
           "targets":[
             {
@@ -2385,7 +2368,7 @@
           },
           "gridPos":{"h":15,"w":24,"x":0,"y":41},
           "id":162,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[{"desc":true,"displayName":"cpu"}]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[{"desc":true,"displayName":"cpu"}]},
           "pluginVersion":"11.6.0",
           "targets":[{"datasource":{"type":"postgres","uid":"${dsn}"},"editorMode":"code","format":"table","rawQuery":true,"rawSql":"SELECT * FROM process_status;\n-- WHERE name = '${cls}';","refId":"A","sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50}}],
           "title":"Process Status",
@@ -2463,7 +2446,7 @@
           },
           "gridPos":{"h":9,"w":24,"x":0,"y":42},
           "id":167,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
           "pluginVersion":"11.6.0",
           "targets":[{"datasource":{"type":"postgres","uid":"${dsn}"},"editorMode":"code","format":"table","rawQuery":true,"rawSql":"SELECT * FROM disk_free;","refId":"A","sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50}}],
           "title":"Disk Free",
