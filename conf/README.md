@@ -14,7 +14,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c fork/pgsql       # Vanilla PostgreSQL kernel with basic features (14~18)
 ./configure -c fork/mssql       # Babelfish with SQL Server wire compatibility (PG 18 by default)
 ./configure -c fork/polar       # PolarDB PG kernel for Aurora / RAC flavor postgres (17)
-./configure -c fork/ivory       # IvorySQL Kernel for Oracle grammar compatibility (18)
+./configure -c fork/ivory       # IvorySQL 6.0 with Oracle SQL and PL/SQL compatibility (PG 19)
 ./configure -c halo             # OpenHalo Kernel for MySQL Compatibility (19)
 ./configure -c fork/pgtde       # Percona PostgreSQL Server with TDE (PG 19 by default)
 ./configure -c fork/oriole      # OrioleDB Kernel for OLTP Enhancement (16/17/18)
@@ -63,7 +63,7 @@ These are 1-node config template, which can be used to install pigsty on a singl
 * [fork/pgsql.yml](fork/pgsql.yml) : Vanilla PostgreSQL kernel with basic features (14~18)
 * [fork/mssql.yml](fork/mssql.yml) : Babelfish with SQL Server wire compatibility (PG 18 by default, also supports PG 17)
 * [fork/polar.yml](fork/polar.yml) : PolarDB PG kernel for Aurora / RAC flavor postgres (17)
-* [fork/ivory.yml](fork/ivory.yml) : IvorySQL Kernel for Oracle grammar compatibility (18)
+* [fork/ivory.yml](fork/ivory.yml) : IvorySQL 6.0 (PG 19) with Oracle SQL and PL/SQL compatibility. Use `-v 18` for IvorySQL 5.6.
 * [fork/halo.yml](fork/halo.yml) : OpenHalo Kernel for MySQL Compatibility (19)
 * [fork/pgtde.yml](fork/pgtde.yml) : Percona PostgreSQL Server with TDE (PG 19 by default, use `-v 18` on EL8)
 * [fork/oriole.yml](fork/oriole.yml) : OrioleDB Kernel for OLTP Enhancement (16/17/18)

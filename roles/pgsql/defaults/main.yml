@@ -126,22 +126,10 @@ pg_default_privileges:            # default privileges when created by admin use
   - GRANT TRIGGER    ON TABLES     TO  dbrole_admin
   - GRANT CREATE     ON SCHEMAS    TO  dbrole_admin
 pg_default_schemas: [ monitor ]   # default schemas to be created
-pg_default_extensions:            # default extensions to be created
-  - { name: pg_stat_statements ,schema: monitor }
-  - { name: pgstattuple        ,schema: monitor }
-  - { name: pg_buffercache     ,schema: monitor }
-  - { name: pageinspect        ,schema: monitor }
-  - { name: pg_prewarm         ,schema: monitor }
-  - { name: pg_visibility      ,schema: monitor }
-  - { name: pg_freespacemap    ,schema: monitor }
-  - { name: postgres_fdw       ,schema: public  }
-  - { name: file_fdw           ,schema: public  }
-  - { name: btree_gist         ,schema: public  }
-  - { name: btree_gin          ,schema: public  }
-  - { name: pg_trgm            ,schema: public  }
-  - { name: intagg             ,schema: public  }
-  - { name: intarray           ,schema: public  }
-  - { name: pg_repack }
+# IvorySQL 6.0+ (PG 19+) provides native REPACK. The pg_repack extension ships in ivorysql-18-contrib.
+pg_default_extensions: >-         # default extensions to be created
+  {{ pg_default_extensions_common if pg_mode == 'ivory' and pg_version | int >= 19
+     else pg_default_extensions_common + [{'name': 'pg_repack'}] }}
 pg_reload: true                   # reload postgres/pgbouncer/vip after conf changes
 pg_default_hba_rules:             # postgres default host-based authentication rules, order by `order`
   - {user: '${dbsu}'    ,db: all         ,addr: local     ,auth: ident ,title: 'dbsu access via local os user ident'  ,order: 100}
