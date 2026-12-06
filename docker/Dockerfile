@@ -2,14 +2,14 @@
 # File      :   Dockerfile
 # Desc      :   Pigsty Docker Image based on Debian 13 (Trixie)
 # Ctime     :   2025-01-27
-# Mtime     :   2026-11-12
+# Mtime     :   2026-12-06
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license
 # Copyright :   2018-2025  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
 FROM debian:13.7@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6
 
 ARG VERSION=4.7.0
-ARG PIG_VERSION=1.11.0
+ARG PIG_VERSION=1.12.0
 
 LABEL maintainer="Ruohang Feng <rh@vonng.com>"
 LABEL org.opencontainers.image.title="Pigsty"
