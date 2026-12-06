@@ -98,7 +98,7 @@ vibe
 | Variable         | Default  | Description                                 |
 |------------------|----------|---------------------------------------------|
 | `claude_enabled` | `true`   | Install and configure Claude Code           |
-| `claude_package` | `claude` | Native infra package used to install Claude |
+| `claude_package` | `claude-code` | Native infra package used to install Claude |
 | `claude_env`     | `{}`     | Extra env vars merged with defaults         |
 
 Claude Code is pre-configured with OpenTelemetry, sending metrics and logs to VictoriaMetrics/VictoriaLogs at `admin_ip`. Prompt content is not collected by default; opt in through `claude_env` only when appropriate. The role preserves other keys in the user's `~/.claude/settings.json`.
@@ -135,7 +135,7 @@ npm_packages:
 
 ## Usage
 
-VIBE packages (`code-server`, `claude`, `codex`, `nodejs`) are served from the `pigsty-infra` repository (`infra` in `node_repo_modules`, included in `conf/vibe.yml` and `conf/meta.yml`).
+VIBE packages (`code-server`, `claude-code`, `codex`, `nodejs`) are served from the `pigsty-infra` repository (`infra` in `node_repo_modules`, included in `conf/vibe.yml` and `conf/meta.yml`). When `claude_package` is `claude-code`, any obsolete `claude` package is removed automatically before installation (`~/.claude` is preserved).
 
 ```bash
 ./vibe.yml -l <host>                                    # Full deployment

@@ -37,6 +37,7 @@
     dest: "{{ code_data }}/code-server/config.yaml"
     owner: "{{ node_user | default('root') }}"
     mode: '0600'
+  no_log: true
   register: code_config_result
 
 - name: render code-server systemd service
@@ -58,26 +59,28 @@
 #--------------------------------------------------------------#
 # code_launch - start code-server service
 #--------------------------------------------------------------#
-- name: start code-server service
+- name: launch code-server service
   tags: code_launch
-  systemd:
-    name: code-server
-    state: >-
-      {{ 'restarted' if
-         (code_install_result.changed | default(false)
-          or code_config_result.changed | default(false)
-          or code_service_result.changed | default(false)
-          or code_env_result.changed | default(false))
-         else 'started' }}
-    enabled: yes
-    daemon_reload: yes
+  when: not ansible_check_mode
+  block:
+    - name: start code-server service
+      systemd:
+        name: code-server
+        state: >-
+          {{ 'restarted' if
+             (code_install_result.changed | default(false)
+              or code_config_result.changed | default(false)
+              or code_service_result.changed | default(false)
+              or code_env_result.changed | default(false))
+             else 'started' }}
+        enabled: yes
+        daemon_reload: yes
 
-- name: wait for code-server to be ready
-  tags: code_launch
-  wait_for:
-    host: 127.0.0.1
-    port: "{{ code_port }}"
-    state: started
-    timeout: 30
+    - name: wait for code-server to be ready
+      wait_for:
+        host: 127.0.0.1
+        port: "{{ code_port }}"
+        state: started
+        timeout: 30
 
 ...

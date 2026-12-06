@@ -6,6 +6,13 @@
 #--------------------------------------------------------------#
 # claude_install - install claude code package
 #--------------------------------------------------------------#
+- name: remove legacy claude package before claude-code
+  tags: claude_install
+  when: claude_package == 'claude-code'
+  package:
+    name: claude
+    state: absent
+
 - name: install claude code cli
   tags: claude_install
   environment: "{{ proxy_env | default({}) }}"
@@ -71,7 +78,11 @@
     claude_otel_host: "{{ admin_ip | default('127.0.0.1', true) }}"
     claude_vmetrics_port: "{{ vmetrics_port | default(8428, true) }}"
     claude_vlogs_port: "{{ vlogs_port | default(9428, true) }}"
-    claude_env_default:
+    claude_otel_enabled: "{{ (groups['infra'] | default([]) | length) > 0 }}"
+    claude_env_vendor:
+      DISABLE_TELEMETRY: "1"
+      DISABLE_ERROR_REPORTING: "1"
+    claude_env_otel:
       CLAUDE_CODE_ENABLE_TELEMETRY: "1"             # write opentelemetry metrics/logs to victoria
       OTEL_METRICS_EXPORTER: otlp
       OTEL_LOGS_EXPORTER: otlp
@@ -80,6 +91,7 @@
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: "http://{{ claude_otel_host }}:{{ claude_vmetrics_port }}/opentelemetry/v1/metrics"
       OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: "http://{{ claude_otel_host }}:{{ claude_vlogs_port }}/insert/opentelemetry/v1/logs"
       OTEL_RESOURCE_ATTRIBUTES: "ip={{ inventory_hostname }},job=claude"
+    claude_env_default: "{{ claude_env_vendor | combine(claude_env_otel if claude_otel_enabled | bool else {}) }}"
     claude_settings_existing: >-
       {{ (claude_settings_raw.content | b64decode | from_json)
          if (claude_settings_raw is defined and claude_settings_raw.content is defined)

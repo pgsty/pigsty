@@ -6,6 +6,13 @@
 #--------------------------------------------------------------#
 # jupyter_install - install jupyter if not exists
 #--------------------------------------------------------------#
+- name: ensure uv package is installed
+  tags: jupyter_install
+  environment: "{{ proxy_env | default({}) }}"
+  package:
+    name: uv
+    state: present
+
 - name: install jupyter with uv if not exists
   tags: jupyter_install
   environment: "{{ proxy_env | default({}) }}"
@@ -41,6 +48,7 @@
     dest: "{{ jupyter_data }}/jupyter_config.py"
     owner: "{{ node_user | default('root') }}"
     mode: '0600'
+  no_log: true
   register: jupyter_config_result
 
 - name: render jupyter systemd service
@@ -62,26 +70,28 @@
 #--------------------------------------------------------------#
 # jupyter_launch - start jupyter service
 #--------------------------------------------------------------#
-- name: start jupyter service
+- name: launch jupyter service
   tags: jupyter_launch
-  systemd:
-    name: jupyter
-    state: >-
-      {{ 'restarted' if
-         (jupyter_install_result.changed | default(false)
-          or jupyter_config_result.changed | default(false)
-          or jupyter_service_result.changed | default(false)
-          or jupyter_env_result.changed | default(false))
-         else 'started' }}
-    enabled: yes
-    daemon_reload: yes
+  when: not ansible_check_mode
+  block:
+    - name: start jupyter service
+      systemd:
+        name: jupyter
+        state: >-
+          {{ 'restarted' if
+             (jupyter_install_result.changed | default(false)
+              or jupyter_config_result.changed | default(false)
+              or jupyter_service_result.changed | default(false)
+              or jupyter_env_result.changed | default(false))
+             else 'started' }}
+        enabled: yes
+        daemon_reload: yes
 
-- name: wait for jupyter to be ready
-  tags: jupyter_launch
-  wait_for:
-    host: 127.0.0.1
-    port: "{{ jupyter_port }}"
-    state: started
-    timeout: 30
+    - name: wait for jupyter to be ready
+      wait_for:
+        host: 127.0.0.1
+        port: "{{ jupyter_port }}"
+        state: started
+        timeout: 30
 
 ...

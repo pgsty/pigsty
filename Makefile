@@ -200,7 +200,7 @@ docker:
 app:
 	./app.yml
 
-# claude
+# claude & codex
 claude:
 	./vibe.yml -t claude
 codex:
@@ -507,7 +507,16 @@ upload-src:
 rd: release-dba
 release-dba:
 	@mkdir -p dist/$(VERSION)
-	tar -czf dist/$(VERSION)/$(DBA_PKG) .claude CLAUDE.md
+	@tmp=$$(mktemp -d dist/$(VERSION)/.dba.XXXXXX); trap 'rm -rf "$$tmp"' EXIT; \
+	cp files/AGENTS.md "$$tmp/AGENTS.md"; \
+	mkdir -p "$$tmp/.agents/skills" "$$tmp/.claude/skills" "$$tmp/.claude/commands"; \
+	for s in deploy config admin infra reference; do \
+		mkdir -p "$$tmp/.agents/skills/$$s" "$$tmp/.claude/skills/$$s"; \
+		cp ".agents/skills/$$s/SKILL.md" "$$tmp/.agents/skills/$$s/SKILL.md"; \
+		cp ".agents/skills/$$s/SKILL.md" "$$tmp/.claude/skills/$$s/SKILL.md"; \
+	done; \
+	cp .claude/commands/install.md .claude/commands/config.md .claude/commands/check.md "$$tmp/.claude/commands/"; \
+	COPYFILE_DISABLE=1 tar -C "$$tmp" -czf dist/$(VERSION)/$(DBA_PKG) AGENTS.md .agents .claude
 	@echo "Created: dist/$(VERSION)/$(DBA_PKG)"
 
 gd: get-dba
@@ -719,7 +728,7 @@ rs:
         c v validate \
         infra repo repo-upstream repo-check repo-build repo-add repo-clean \
         node-repo node-upstream node-pkg redeploy \
-        grafana vv vlogs vector nginx cert claude cc docker app \
+        grafana vv vlogs vector nginx cert claude codex cc docker app \
         pgsql-add pgsql-rm pgsql-ext \
         deps dns start ssh tssh \
         up dw del nuke new clean \
