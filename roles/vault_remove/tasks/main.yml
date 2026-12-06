@@ -45,7 +45,7 @@
 # when removing the entire cluster, show which pg_tde clusters (tde/*)
 # and kes clusters (kes/*) will lose their keys forever
 - name: check vault consumers before removal
-  tags: vault_consumer
+  tags: [ vault_consumer, vault_data ]
   when: vault_remove_all|bool and not ansible_check_mode
   run_once: true
   block:
@@ -97,7 +97,7 @@
 #--------------------------------------------------------------#
 # pause longer than other modules on purpose: this destroys key material
 - name: "pause for confirmation, Use Ctrl-C to ABORT"
-  tags: vault_pause
+  tags: [ vault_pause, vault_data ]
   pause: { seconds: 5 }
 
 #--------------------------------------------------------------#
@@ -109,7 +109,7 @@
 # on admin node. abort if anything fails, BEFORE anything is removed:
 # a broken or never initialized cluster can be removed with `--skip-tags vault_snapshot`.
 - name: verify admin unseal key matches all vault members
-  tags: vault_snapshot
+  tags: [ vault_snapshot, vault_data ]
   when: vault_remove_all|bool and vault_rm_data|bool
   any_errors_fatal: true
   ignore_errors: false
@@ -140,7 +140,7 @@
           or add --skip-tags vault_snapshot to remove the cluster WITHOUT a way back.
 
 - name: take final vault snapshot before removal
-  tags: vault_snapshot
+  tags: [ vault_snapshot, vault_data ]
   when: vault_remove_all|bool and vault_rm_data|bool and not ansible_check_mode and inventory_hostname == ansible_play_hosts | first
   any_errors_fatal: true
   ignore_errors: false
@@ -174,7 +174,7 @@
 #--------------------------------------------------------------#
 # only when part of the cluster survives this play
 - import_tasks: leave.yml
-  tags: vault_leave
+  tags: [ vault_leave, vault_data ]
   when: not vault_remove_all|bool and not ansible_check_mode
 
 #--------------------------------------------------------------#

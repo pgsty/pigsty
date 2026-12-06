@@ -65,13 +65,16 @@ vault-rm.yml tags
 ├── vault_leave          # Preflight verify & serialized raft remove-peer (partial only)
 ├── vault_deregister     # Remove VictoriaMetrics targets
 ├── vault_svc            # Remove cron/metrics & stop OpenBao
-├── vault_data           # Stop OpenBao, remove data, config, TLS, key copies, snapshots
+├── vault_data           # Consumer/pause/snapshot or raft leave, stop OpenBao, remove data, config, TLS, key copies, snapshots
 └── vault_pkg            # Uninstall openbao package (vault_rm_pkg=true)
 ```
 
-> `stop openbao service` carries both `vault_svc` and `vault_data` so `-t vault_data` stops
-> OpenBao before deleting files; do not pass `--skip-tags vault_svc` when removing data, as
-> Ansible skips any task carrying a skipped tag.
+> `vault_consumer`, `vault_pause`, `vault_snapshot`, `vault_leave`, and `vault_svc` also carry
+> `vault_data` so `-t vault_data` still warns about consumers, pauses, takes the final snapshot
+> (or leaves Raft on partial removal), and stops OpenBao before deleting files. Passing
+> `--skip-tags vault_snapshot` or `--skip-tags vault_leave` still skips those checks for broken
+> clusters; do not pass `--skip-tags vault_svc` when removing data, as Ansible skips any task
+> carrying a skipped tag.
 
 
 ## Variables
