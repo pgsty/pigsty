@@ -41,7 +41,7 @@ time when a controlled rollout or rollback window is required.
 
 **Docker**
 
-You can install docker with the [`docker.yml`](https://github.com/pgsty/pigsty/blob/master/docker.yml) playbook. 
+Install Docker with the [`docker.yml`](../docker.yml) playbook.
 If you wish to use a mirror, add them to `docker_registry_mirrors`. To use another registry: 
 
 ```bash
@@ -226,10 +226,7 @@ cat /tmp/docker.tgz | gzip -d -c - | docker load
 ```
 
 
-## Visualization App
+## Visualization Apps
 
-Check [pigsty-app](https://github.com/pgsty/pigsty-app) for details.
-
-Pigsty has one embed visualization app: [pglog](https://demo.pigsty.io/ui/d/pglog-overview) which is used for pg csv log analysis.
-
-There's another visualization app works on pigsty: ISD : noaa weather data visualization: [github.com/Vonng/isd](https://github.com/Vonng/isd), [Demo](https://demo.pigsty.io/ui/d/isd-overview)
+The bundled [PGLOG dashboard](https://demo.pigsty.io/ui/d/pglog-overview) analyzes PostgreSQL CSV logs.
+The [ISD project](https://github.com/Vonng/isd) visualizes NOAA weather data. Earlier examples are available in [Vonng/pigsty-app](https://github.com/Vonng/pigsty-app).

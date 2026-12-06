@@ -10,7 +10,7 @@ The Innovation Engine for GenAI Applications, Dify is an open-source LLM app dev
   per-service `.env` files. This template keeps a single `.env`, which `app.yml`
   updates from `apps.dify.conf`, and carries the required defaults in
   `docker-compose.yml`; it does not use upstream's `envs/` directory.
-- Pigsty v4.6.0 uses PostgreSQL 18.7 as its release baseline.
+- The [Dify inventory](../../conf/app/dify.yml) selects PostgreSQL 18.
 - Historical validation: Dify v1.17.0 on 2026-08-27, Ubuntu 24.04 arm64,
   Pigsty PostgreSQL 18.6 and pgvector 0.8.6:
   schema head `a4f8d2c9e1b0`, setup/login, collaboration handshake, an actual
@@ -27,11 +27,11 @@ The Innovation Engine for GenAI Applications, Dify is an open-source LLM app dev
   not prove the scheduler is running. Monitor scheduled task cadence separately.
 - [Self-Hosting Dify](https://pigsty.io/docs/app/dify)
 - [GitHub: langgenius/Dify](https://github.com/langgenius/dify/)
-- [Pigsty: Dify Docker Compose Template](https://github.com/pgsty/pigsty/tree/master/app/dify)
+- [Dify Docker Compose template](docker-compose.yml)
 
 
 ```bash
-curl -fsSL https://repo.pigsty.io/get | bash; cd ~/pigsty
+curl -fsSL https://repo.pigsty.io/get | bash
 cd ~/pigsty
 ./bootstrap               # prepare local repo & ansible
 ./configure -c app/dify   # IMPORTANT: CHANGE CREDENTIALS!!

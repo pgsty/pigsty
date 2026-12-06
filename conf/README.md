@@ -15,7 +15,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c fork/mssql       # Babelfish with SQL Server wire compatibility (PG 18 by default)
 ./configure -c fork/polar       # PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 ./configure -c fork/ivory       # IvorySQL 6.0 with Oracle SQL and PL/SQL compatibility (PG 19)
-./configure -c halo             # OpenHalo Kernel for MySQL Compatibility (19)
+./configure -c fork/halo        # OpenHalo Kernel for MySQL Compatibility (19)
 ./configure -c fork/pgtde       # Percona PostgreSQL Server with TDE (PG 19 by default)
 ./configure -c fork/oriole      # OrioleDB Kernel for OLTP Enhancement (16/17/18)
 ./configure -c fork/agens       # AgensGraph kernel for Graph DB workloads (18)
@@ -108,7 +108,8 @@ You can run docker software/app with the following templates:
 * [app/maybe.yml](app/maybe.yml) : launch the maybe personal finance app
 * [app/jumpserver.yml](app/jumpserver.yml) : launch the JumpServer PAM / bastion host app
 * [app/registry.yml](app/registry.yml) : launch the docker registry mirror
-* [app/silo.yml](app/silo.yml) : launch a standalone Silo object storage APP
+
+To run Silo as a standalone container, use its [Docker Compose template](../app/silo/README.md).
 
 ----------
 

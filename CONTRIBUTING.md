@@ -23,7 +23,7 @@ Your feedback and ideas help make PostgreSQL more accessible and powerful for ev
 
 ### Suggest Extensions
 
-Pigsty supports 626 PostgreSQL extensions. If you need an extension that's not included:
+To suggest an addition to the [packaged extension catalog](https://pgext.cloud/?scope=packaged), follow these steps.
 
 - Open an issue describing the extension and your use case
 - Include links to the extension's repository/documentation
@@ -76,7 +76,7 @@ If you have ideas for new dashboards or improvements to existing ones, please de
 
 ## Before Submitting
 
-1. Check the [FAQ](https://pigsty.io/docs/setup/faq) and [documentation](https://pigsty.io/docs)
+1. Check the [FAQ](https://pigsty.io/docs/about/faq/) and [documentation](https://pigsty.io/docs)
 2. Search [existing issues](https://github.com/pgsty/pigsty/issues) and [discussions](https://github.com/orgs/pgsty/discussions)
 3. Provide sufficient context (see [community help guide](https://github.com/pgsty/pigsty/discussions/338))
 

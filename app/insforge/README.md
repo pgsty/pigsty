@@ -4,7 +4,7 @@
 
 Pigsty allows you to self-host **InsForge** with an existing managed HA PostgreSQL cluster, and launch the stateless services with docker-compose.
 This template targets the prebuilt `v2.3.5` InsForge OSS image with external PostgreSQL managed by Pigsty.
-The Pigsty v4.6.0 release baseline is PostgreSQL 18.7.
+The [InsForge inventory](../../conf/app/insforge.yml) selects PostgreSQL 18.
 Historical validation: InsForge v2.3.1 on 2026-08-27, Ubuntu 24.04 arm64,
 Pigsty PostgreSQL 18.6, and all 67 application migrations through
 `064_compute-services-multi-driver`.
@@ -16,8 +16,7 @@ InsForge is an agent-oriented BaaS platform built upon PostgreSQL.
 It provides authentication, database APIs, storage, model gateway, edge functions, compute, and site deployment features.
 Design your database schema and frontend, and skip backend development entirely.
 
-Self-hosted InsForge with Pigsty enjoys full PostgreSQL monitoring, IaC, PITR, and high availability,
-with the latest PG 17/18 kernels and [626](https://pigsty.io/ext/list) PostgreSQL extensions ready to use.
+Pigsty provides PostgreSQL monitoring, IaC, point-in-time recovery, and high availability for InsForge. The [package matrix](https://pgext.cloud/matrix) lists extensions available for each PostgreSQL version and platform.
 
 
 -------

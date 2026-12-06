@@ -1,6 +1,6 @@
 # Vagrant Environment
 
-[Vagrant](https://www.vagrantup.com/) can create local VMs according to [specifications](#Specifications) in a declarative way.
+[Vagrant](https://www.vagrantup.com/) can create local VMs according to [specifications](#specifications) in a declarative way.
 
 [Virtualbox](https://www.virtualbox.org/) is used as the default provider, and [`libvirt`](https://vagrant-libvirt.github.io/vagrant-libvirt/) is also supported.
 
