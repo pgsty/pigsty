@@ -104,6 +104,10 @@ def validate_global_vars(conf):
         print("[ERRO] 'all.vars.minio_type' must be 'silo'")
         success = False
 
+    if 'pg_vip_enabled' in global_vars and not isinstance(global_vars['pg_vip_enabled'], bool):
+        print("[ERRO] 'all.vars.pg_vip_enabled' must be a bool")
+        success = False
+
     if 'pg_ssl_groups' in global_vars and not is_valid_ssl_groups(global_vars['pg_ssl_groups']):
         print("[ERRO] 'all.vars.pg_ssl_groups' must be a valid OpenSSL group string")
         success = False
@@ -304,7 +308,7 @@ def validate_pgsql_group(conf, cls):
             print("[ERRO] pg_cluster name %s is not valid for ^[a-zA-Z0-9-]+$ (and cannot be 'root')" % pg_cluster)
             success = False
 
-    if eff_mode == 'citus':
+    if eff_mode == 'citus' and (not has_group_cluster or 'pg_shard' in gvars or 'pg_shard' in global_vars):
         pg_shard = gvars.get("pg_shard", global_vars.get("pg_shard"))
         if not has_group_cluster and pg_shard != cls:
             print("[WARN] pg_shard name %s is different from group name %s" % (pg_shard, cls))
@@ -322,7 +326,8 @@ def validate_pgsql_group(conf, cls):
                     cls, hname, h_cls))
                 success = False
         if eff_mode == 'citus':
-            eff_group = hvars.get('pg_group', gvars.get('pg_group', global_vars.get('pg_group')))
+            eff_group = hvars.get('pg_group') if not has_group_cluster else hvars.get(
+                'pg_group', gvars.get('pg_group', global_vars.get('pg_group', 0)))
             if not is_int(eff_group) or eff_group < 0:
                 print("[ERRO] `all.children.%s.hosts.%s.pg_group` should be an integer >= 0" % (cls, hname))
                 success = False
@@ -480,43 +485,28 @@ def validate_pgsql_vip(gvars, cls, ghosts=None, global_vars=None):
     if "pg_vip_enabled" in gvars and not isinstance(gvars["pg_vip_enabled"], bool):
         print("[ERRO] `all.children.%s.vars.pg_vip_enabled` should be a bool" % cls)
         success = False
-    elif "pg_vip_enabled" not in gvars and "pg_vip_enabled" in global_vars and not isinstance(global_vars["pg_vip_enabled"], bool):
-        print("[ERRO] `all.vars.pg_vip_enabled` should be a bool")
-        success = False
 
     if "pg_vip_address" in gvars and not is_valid_ipv4_cidr(gvars["pg_vip_address"]):
         print("[ERRO] `all.children.%s.vars.pg_vip_address` '%s' should be a valid IPv4 CIDR" % (
             cls, gvars["pg_vip_address"]))
         success = False
 
-    group_vip_raw = gvars.get("pg_vip_enabled", global_vars.get("pg_vip_enabled", False))
-    group_vip = group_vip_raw if isinstance(group_vip_raw, bool) else False
-    any_host_addr = any("pg_vip_address" in hv for hv in ghosts.values())
-
-    if group_vip and "pg_vip_address" not in gvars and "pg_vip_address" not in global_vars and not any_host_addr:
-        print("[ERRO] `all.children.%s.vars.pg_vip_address` not given" % cls)
-        return False
-
     for hname, hvars in ghosts.items():
-        if "pg_vip_enabled" in hvars and not isinstance(hvars["pg_vip_enabled"], bool):
-            print("[ERRO] `all.children.%s.hosts.%s.pg_vip_enabled` should be a bool" % (cls, hname))
+        if "pg_vip_address" in hvars and not is_valid_ipv4_cidr(hvars["pg_vip_address"]):
+            print("[ERRO] `all.children.%s.hosts.%s.pg_vip_address` '%s' should be a valid IPv4 CIDR" % (
+                cls, hname, hvars["pg_vip_address"]))
             success = False
-            h_vip = False
-        else:
-            h_vip = hvars.get("pg_vip_enabled", group_vip)
 
-        if "pg_vip_address" in hvars:
-            if not is_valid_ipv4_cidr(hvars["pg_vip_address"]):
-                print("[ERRO] `all.children.%s.hosts.%s.pg_vip_address` '%s' should be a valid IPv4 CIDR" % (
-                    cls, hname, hvars["pg_vip_address"]))
-                success = False
-        elif h_vip and "pg_vip_address" not in gvars:
-            if "pg_vip_address" not in global_vars:
-                print("[ERRO] `all.children.%s.hosts.%s.pg_vip_address` not given" % (cls, hname))
-                success = False
-            elif not is_valid_ipv4_cidr(global_vars["pg_vip_address"]):
-                print("[ERRO] `all.vars.pg_vip_address` '%s' should be a valid IPv4 CIDR" % global_vars["pg_vip_address"])
-                success = False
+    raw_vip = gvars.get("pg_vip_enabled", global_vars.get("pg_vip_enabled", False))
+    if (raw_vip is True) and "pg_vip_address" not in gvars:
+        if not any("pg_vip_address" in hv for hv in ghosts.values()):
+            print("[ERRO] `all.children.%s.vars.pg_vip_address` not given" % cls)
+            success = False
+        else:
+            for hname, hvars in ghosts.items():
+                if "pg_vip_address" not in hvars:
+                    print("[ERRO] `all.children.%s.hosts.%s.pg_vip_address` not given" % (cls, hname))
+                    success = False
     return success
 
 
@@ -627,6 +617,8 @@ def validate_pgsql_svc(gvars, cls):
                                 cls, i, svc['port']))
 
                 for k, v in svc.items():
+                    if k == 'port':
+                        continue
                     if k not in SVC_FIELDS:
                         print("[WARN] `pgsql.%s.vars.pg_services[%s]` has an unknown key '%s'" % (cls, i, k))
                     elif not validate_type(v, SVC_FIELDS[k]):
