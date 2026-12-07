@@ -31,6 +31,13 @@ def is_valid_ipv4_cidr(s):
     return True if re.compile(r'^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$').match(s) else False
 
 
+def is_valid_ssl_groups(s):
+    if not isinstance(s, str):
+        return False
+    val = s.strip()
+    return val == '' or bool(re.match(r'^[A-Za-z0-9_:?/*+-]+$', val))
+
+
 #######################
 # parse
 #######################
@@ -88,6 +95,16 @@ def validate_global_vars(conf):
     if global_vars.get('minio_type', 'silo') != 'silo':
         print("[ERRO] 'all.vars.minio_type' must be 'silo'")
         success = False
+
+    if 'pg_ssl_groups' in global_vars and not is_valid_ssl_groups(global_vars['pg_ssl_groups']):
+        print("[ERRO] 'all.vars.pg_ssl_groups' must be a valid OpenSSL group string")
+        success = False
+
+    g_pg_params = global_vars.get('pg_parameters')
+    if isinstance(g_pg_params, dict):
+        if g_pg_params.get('ssl_groups') is not None and g_pg_params.get('ssl_ecdh_curve') is not None:
+            print("[ERRO] 'all.vars.pg_parameters' defines both ssl_groups and ssl_ecdh_curve")
+            success = False
 
     # print all.vars check result
     if success:
@@ -303,6 +320,53 @@ def validate_pgsql_group(conf, cls):
                 print("[ERRO] `all.children.%s.hosts.%s.pg_upstream` %s should be a valid IPv4" % (
                     cls, hname, hvars['pg_upstream']))
                 success = False
+
+        if 'pg_ssl_groups' in hvars:
+            print("[ERRO] `all.children.%s.hosts.%s.pg_ssl_groups` is not allowed, define it in cluster or global vars" % (
+                cls, hname))
+            success = False
+
+        h_pg_params = hvars.get('pg_parameters')
+        if isinstance(h_pg_params, dict):
+            if h_pg_params.get('ssl_groups') is not None and h_pg_params.get('ssl_ecdh_curve') is not None:
+                print("[ERRO] `all.children.%s.hosts.%s.pg_parameters` defines both ssl_groups and ssl_ecdh_curve" % (
+                    cls, hname))
+                success = False
+
+    # validate cluster-level pg_ssl_groups & dual-entry conflicts
+    global_vars = conf['all'].get('vars', {})
+    if 'pg_ssl_groups' in gvars and not is_valid_ssl_groups(gvars['pg_ssl_groups']):
+        print("[ERRO] `all.children.%s.vars.pg_ssl_groups` must be a valid OpenSSL group string" % cls)
+        success = False
+    else:
+        eff_ssl_groups = gvars.get('pg_ssl_groups', global_vars.get('pg_ssl_groups', 'auto'))
+        if isinstance(eff_ssl_groups, str):
+            norm_ssl_groups = eff_ssl_groups.strip() or 'default'
+            eff_pg_ver = gvars.get('pg_version', global_vars.get('pg_version', 18))
+            c_pg_params = gvars.get('pg_parameters', global_vars.get('pg_parameters', {}))
+            if isinstance(c_pg_params, dict):
+                if c_pg_params.get('ssl_groups') is not None and c_pg_params.get('ssl_ecdh_curve') is not None:
+                    print("[ERRO] `all.children.%s.vars.pg_parameters` defines both ssl_groups and ssl_ecdh_curve" % cls)
+                    success = False
+            if norm_ssl_groups not in ('auto', 'default'):
+                try:
+                    if int(eff_pg_ver) < 18:
+                        print("[ERRO] `all.children.%s` sets pg_ssl_groups=%r which requires pg_version >= 18" % (
+                            cls, eff_ssl_groups))
+                        success = False
+                except (TypeError, ValueError):
+                    pass
+                has_param_curve = isinstance(c_pg_params, dict) and (
+                    c_pg_params.get('ssl_groups') is not None or c_pg_params.get('ssl_ecdh_curve') is not None
+                )
+                for hname, hvars in gconf['hosts'].items():
+                    hp = hvars.get('pg_parameters')
+                    if isinstance(hp, dict) and (hp.get('ssl_groups') is not None or hp.get('ssl_ecdh_curve') is not None):
+                        has_param_curve = True
+                if has_param_curve:
+                    print("[ERRO] `all.children.%s` sets explicit pg_ssl_groups=%r alongside pg_parameters ssl_groups/ssl_ecdh_curve" % (
+                        cls, eff_ssl_groups))
+                    success = False
 
     # validate pgsql cluster objects
     success = validate_pgsql_user(gvars) and success

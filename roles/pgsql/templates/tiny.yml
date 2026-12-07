@@ -29,6 +29,8 @@
 {% set pg_listen_address = pg_listen_address | replace('${vip}', (pg_vip_address|string).split('/')[0]) %}
 {% endif %}
 {% set pg_effective_io_method = pg_io_method if pg_io_method|default('auto') != 'auto' else ('io_uring' if (os_package|default('rpm') == 'deb' or os_version|default(9)|int >= 10) else 'worker') %}
+{% set pg_ssl_groups_map = {'auto': '', 'default': '', '': '', 'pqtls': 'X25519MLKEM768/?X25519:prime256v1:secp384r1', 'nist': 'prime256v1:secp384r1'} %}
+{% set pg_ssl_groups_out = pg_effective_ssl_groups if pg_effective_ssl_groups is defined else (pg_ssl_groups_map.get(pg_ssl_groups|default('auto')|string|trim, pg_ssl_groups|default('')|string|trim) if pg_version|default(18)|int >= 18 else '') %}
 {% set pg_io_workers = 3 %}
 {% set pg_rto_mode = pg_rto if pg_rto in pg_rto_plan else 'norm' %}
 {% set rto = pg_rto_plan[pg_rto_mode] %}
@@ -304,6 +306,9 @@ bootstrap:
         ssl_cert_file: '/pg/cert/server.crt'    # public cert path
         ssl_key_file: '/pg/cert/server.key'     # private key path
         ssl_ca_file: '/pg/cert/ca.crt'          # ca file path
+{% if pg_ssl_groups_out != '' %}
+        ssl_groups: '{{ pg_ssl_groups_out }}'
+{% endif %}
 
         #------------------------------------------------------#
         # RESOURCE USAGE (except WAL)

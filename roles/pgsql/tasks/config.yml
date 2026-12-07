@@ -40,6 +40,100 @@
       debug:
         msg: "Node={{ node_cpu }}c{{ node_mem_gb }}g {{ node_tune }}, Memory={{ (node_mem_mb|int / 400 | round(0, 'ceil'))|int * 100 }}MB of {{ node_mem_mb }}MB , Disk={{ [ (pg_fs_size_res.stdout|trim|int / 1048576)|round(0, 'ceil')|int , 1 ] | max }}GB {{ pg_storage_type|default('SSD') }} @ {{ pg_fs_main }}, PG Conf={{ pg_conf }}"
 
+    - name: probe postgres tls group capabilities
+      tags: pg_ssl_groups
+      when: (pg_ssl_groups is string) and ((pg_ssl_groups | trim) not in ['', 'default'])
+      check_mode: no
+      changed_when: false
+      vars:
+        pg_ssl_preset_map:
+          pqtls: 'X25519MLKEM768/?X25519:prime256v1:secp384r1'
+          nist:  'prime256v1:secp384r1'
+        pg_ssl_raw_trim: "{{ pg_ssl_groups | trim }}"
+        pg_ssl_explicit_cand: "{{ [] if pg_ssl_raw_trim == 'auto' else [pg_ssl_preset_map.get(pg_ssl_raw_trim, pg_ssl_raw_trim)] }}"
+        pg_ssl_param_cands: >-
+          {%- set out = [] -%}
+          {%- for m in pg_cluster_members -%}
+          {%- set mp = hostvars[m].pg_parameters if (m in hostvars and 'pg_parameters' in hostvars[m] and hostvars[m].pg_parameters is mapping) else {} -%}
+          {%- if 'ssl_groups' in mp and mp['ssl_groups'] is not none -%}{%- set _ = out.append(mp['ssl_groups'] | string | trim) -%}{%- endif -%}
+          {%- if 'ssl_ecdh_curve' in mp and mp['ssl_ecdh_curve'] is not none -%}{%- set _ = out.append(mp['ssl_ecdh_curve'] | string | trim) -%}{%- endif -%}
+          {%- endfor -%}
+          {{ out | unique(case_sensitive=true) | list }}
+        pg_ssl_all_cands: >-
+          {{ (['?X25519MLKEM768/?X25519:prime256v1:secp384r1', 'X25519:prime256v1', 'prime256v1:secp384r1']
+              + pg_ssl_explicit_cand + pg_ssl_param_cands) | select('string') | reject('equalto', '') | unique(case_sensitive=true) | list }}
+        pg_ssl_scope: "{{ pg_shard if pg_mode|default('pgsql') == 'citus' else pg_cluster }}"
+        pg_ssl_group_arg: "{{ (pg_group | string) if pg_mode|default('pgsql') == 'citus' else '' }}"
+      script: >-
+        pg_ssl_groups_check.py probe
+        --pg-bin {{ (pg_bin_dir ~ '/postgres') | quote }}
+        --dbsu {{ pg_dbsu | quote }}
+        --pgdata {{ pg_data | quote }}
+        --scope {{ pg_ssl_scope | quote }}
+        {% if pg_ssl_group_arg != '' %}--group {{ pg_ssl_group_arg | quote }}{% endif %}
+        {% if ansible_check_mode %}--check-mode{% endif %}
+        {% for c in pg_ssl_all_cands %}--candidate {{ c | quote }} {% endfor %}
+      args:
+        executable: python3
+      register: pg_ssl_probe_res
+
+    - name: record postgres tls group probe fact
+      tags: pg_ssl_groups
+      when: pg_ssl_probe_res is not skipped
+      become: false
+      connection: local
+      set_fact:
+        pg_ssl_probe: "{{ pg_ssl_probe_res.stdout | trim | from_json }}"
+
+    - name: resolve cluster-wide pg_ssl_groups
+      tags: pg_ssl_groups
+      become: false
+      connection: local
+      check_mode: no
+      changed_when: false
+      vars:
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+        pg_ssl_resolve_payload:
+          cluster: "{{ pg_cluster }}"
+          current_host: "{{ inventory_hostname }}"
+          current_role: "{{ pg_role }}"
+          pg_version: "{{ pg_version | int }}"
+          check_mode: "{{ ansible_check_mode | bool }}"
+          members: >-
+            {%- set mdict = {} -%}
+            {%- for m in pg_cluster_members -%}
+            {%- set hv = hostvars[m] if m in hostvars else {} -%}
+            {%- set m_ssl = pg_ssl_groups if m == inventory_hostname else (hv.pg_ssl_groups if 'pg_ssl_groups' in hv else 'auto') -%}
+            {%- set m_params = pg_parameters if m == inventory_hostname else (hv.pg_parameters if 'pg_parameters' in hv else {}) -%}
+            {%- set m_ver = (pg_version if m == inventory_hostname else (hv.pg_version if 'pg_version' in hv else pg_version)) | int -%}
+            {%- set m_probe = hv.pg_ssl_probe if 'pg_ssl_probe' in hv else none -%}
+            {%- set _ = mdict.update({m: {'pg_ssl_groups': m_ssl, 'pg_parameters': m_params, 'pg_version': m_ver, 'probe': m_probe}}) -%}
+            {%- endfor -%}
+            {{ mdict }}
+      command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ role_path }}/files/pg_ssl_groups_check.py"
+          - resolve
+          - --payload
+          - "{{ pg_ssl_resolve_payload | to_json }}"
+      register: pg_ssl_resolve_res
+
+    - name: set effective pg_ssl_groups fact
+      tags: pg_ssl_groups
+      become: false
+      connection: local
+      set_fact:
+        pg_ssl_resolved: "{{ pg_ssl_resolve_res.stdout | trim | from_json }}"
+        pg_effective_ssl_groups: "{{ (pg_ssl_resolve_res.stdout | trim | from_json).effective_ssl_groups }}"
+
+    - name: report pg_ssl_groups verification notice
+      tags: pg_ssl_groups
+      when: (pg_ssl_resolved.notice | default('')) != ''
+      connection: local
+      debug:
+        msg: "{{ pg_ssl_resolved.notice }}"
+
     - name: config patroni
       template: src={{ item.src }} dest={{ item.dest }} owner={{ item.owner }} group={{ item.group }} mode={{ item.mode }}
       vars:

@@ -234,8 +234,21 @@ group exists and is non-empty.
 | `pg_shared_buffer_ratio` | `0.25`     | Shared buffers ratio                          |
 | `pg_rto`                 | `norm`     | RTO mode: fast,norm,safe,wide                 |
 | `pg_rto_plan`            | `{...}`    | RTO presets for Patroni HA & HAProxy HC       |
+| `pg_ssl_groups`          | `auto`     | TLS key exchange groups (PG 18+)              |
 | `patroni_enabled`        | `true`     | Enable Patroni                                |
 | `patroni_port`           | `8008`     | Patroni API port                              |
+
+**`pg_ssl_groups`** sets `bootstrap.dcs.postgresql.parameters.ssl_groups` for new PostgreSQL 18+ clusters (must be defined at global or cluster `vars` level, case-sensitive, and not combined with explicit `pg_parameters.ssl_groups` / `ssl_ecdh_curve`):
+
+| Value | Behavior |
+|-------|----------|
+| `auto` | Best-effort hybrid post-quantum key exchange across the full cluster. Uses `'?X25519MLKEM768/?X25519:prime256v1:secp384r1'` when all members support it (falling back silently to classical curves if the provider changes), converges to `'prime256v1:secp384r1'` when any member rejects `X25519` (e.g. FIPS hosts), or omits the key on PG <= 17 / older non-FIPS OpenSSL. Consistent cluster-wide `pg_parameters.ssl_groups` / `ssl_ecdh_curve` values are also propagated to initial `bootstrap.dcs` so first boot succeeds. |
+| `pqtls` | Requires server-side `X25519MLKEM768` support (`'X25519MLKEM768/?X25519:prime256v1:secp384r1'`, without leading `?`) while still allowing classical clients to connect. Fails if `X25519MLKEM768` is unavailable. |
+| `nist` | Selects NIST curves `'prime256v1:secp384r1'` (curve selection only; does not enable OS FIPS mode). |
+| `default` / `''` | Lowercase `default` omits `ssl_groups` so PostgreSQL uses its built-in default (new clusters only). |
+| `<raw>` | Passed verbatim with case preserved (including OpenSSL 3.5 `'DEFAULT'`). To require hybrid key exchange on every connection without classical fallback, combine a hybrid-only string (e.g. `'X25519MLKEM768'`) with `ssl_min_protocol_version: 'TLSv1.3'` and `hostssl`-only HBA rules. |
+
+Existing clusters read `ssl_groups` from Patroni DCS rather than `bootstrap.dcs` (and joining replicas verify inherited DCS groups via `patronictl show-config` before starting Patroni). Update live clusters via `patronictl -c /etc/patroni/patroni.yml edit-config <cluster> --pg "ssl_groups=..."` (add `--group <n>` for Citus), inspect PostgreSQL reload logs on each member, and verify new handshakes separately on direct PostgreSQL ports (`5432`/`5436`/`5438`), PgBouncer (`6432`, or `5433`/`5434` when `pg_default_service_dest=pgbouncer`), and replication links. On hosts where `X25519` is disabled (such as FIPS environments), roll back to a working group list (e.g. `'prime256v1:secp384r1'`) rather than `ssl_groups=null`.
 
 **`pg_rto_plan`** - shared RTO presets for Patroni HA and HAProxy health check:
 
