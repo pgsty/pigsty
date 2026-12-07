@@ -48,6 +48,7 @@ Make sure `API_EXTERNAL_URL` points to the Auth endpoint with the `/auth/v1` suf
 The default PostgREST schema list is `public,graphql_public`; the `storage` schema is used by the Storage API and is not exposed through PostgREST by default.
 Analytics data is stored in the internal `_supabase` database under the `_analytics` schema, controlled by `LOGFLARE_DB` and `LOGFLARE_SCHEMA`.
 Supabase Studio Query Performance is supported through `extensions.pg_stat_statements` compatibility wrappers while Pigsty keeps the actual `pg_stat_statements` extension in the `monitor` schema for pg_exporter.
+Supabase Vault (`supabase_vault` 0.3.2+) is preloaded via `pg_libs` instead of the deprecated `pgsodium` extension and reads its root key from `/pg/bin/pg-getkey` (`/pg/conf/pg.key`, defaulting to `sha256(pg_cluster)`); set a random 64-hex-character `pg_secret_key` (`openssl rand -hex 32`) in `pigsty.yml` before production deployment.
 To enable asymmetric auth, set `JWT_KEYS`, `JWT_JWKS`, and all four
 opaque/asymmetric API-key variables together, then enable the verification
 override (leaving it disabled preserves legacy HS256 mode):
@@ -118,11 +119,13 @@ the instance ever ran Storage `v1.72.0`-`v1.72.3` (Pigsty did not ship those;
 only possible with a manually pinned image), apply the fix from
 [storage#1394](https://github.com/supabase/storage/issues/1394) first.
 
-There is no `files/supabase-0.8.4.sql` and `files/supabase.sql` is unchanged:
-upstream `docker/volumes/db/` and its bundled `supabase/postgres` image are
-identical in 0.8.2 and 0.8.4. Auth, Storage, and Realtime apply their own schema
-migrations at startup with their existing roles. A database that has not yet
-been upgraded to 0.8.2 still needs the steps in the next section first.
+Upstream `docker/volumes/db/` and its bundled `supabase/postgres` image are
+identical in 0.8.2 and 0.8.4. Auth, Storage, and Realtime apply their own schema migrations at startup with their
+existing roles. Fresh installs now preload `supabase_vault` (`0.3.2+`) via
+`/pg/bin/pg-getkey` instead of `pgsodium`, while existing clusters running
+`pgsodium` do not require database extension changes for `0.8.4`. A database
+that has not yet been upgraded to 0.8.2 still needs the steps in the next
+section first.
 
 Review these behavior changes before updating:
 
@@ -185,18 +188,27 @@ secret, migrate them to a restricted Vault secret as described in
 limited to the function owner and no public RPC exposing the decrypted value.
 Do not copy the secret into SQL-visible settings again.
 
-After reviewing those dependencies and backing up the target database, run from
-the Pigsty installation root with an administrator connection to apply the narrow, idempotent
-[`files/supabase-0.8.2.sql`](../../files/supabase-0.8.2.sql) upgrade. It resets the
-old database-level secret and grants `extensions` schema USAGE to the webhook
-owner `supabase_functions_admin`, preserving JWT expiration and existing data:
+After reviewing those dependencies and backing up the target database, connect
+with an administrator account and apply the narrow, idempotent SQL migration
+below to reset the old database-level secret and grant `extensions` schema USAGE
+to the webhook owner `supabase_functions_admin`, preserving JWT expiration and
+existing data:
 
 ```bash
-psql -X -v ON_ERROR_STOP=1 -d '<target-supabase-database>' -f files/supabase-0.8.2.sql
+psql -X -v ON_ERROR_STOP=1 -d '<target-supabase-database>' <<'SQL'
+BEGIN;
+DO $$
+BEGIN
+    EXECUTE format('ALTER DATABASE %I RESET "app.settings.jwt_secret"', current_database());
+END
+$$;
+GRANT USAGE ON SCHEMA extensions TO supabase_functions_admin;
+COMMIT;
+SQL
 ```
 
 Remove the old database parameter from your deployment inventory as well as
-updating Compose. The script only resets the database-level setting used by the
+updating Compose. This migration only resets the database-level setting used by the
 old template. If you added the secret through `ALTER ROLE`, a server setting, or
 custom session SQL, review and remove those separate sources too. Recreate
 PostgREST with the new Compose configuration, and reconnect clients; existing

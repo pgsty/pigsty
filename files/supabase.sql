@@ -2,7 +2,7 @@
 -- # File      :   supabase.sql
 -- # Desc      :   Pigsty self-hosting supabase baseline schema
 -- # Ctime     :   2021-04-21
--- # Mtime     :   2026-10-08
+-- # Mtime     :   2026-12-07
 -- # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 -- # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 -- ######################################################################
@@ -459,7 +459,6 @@ GRANT ALL ON ALL ROUTINES  IN SCHEMA extensions TO dashboard_user;
 -----------------------------------------
 -- ALTER ROLE authenticator inherit;
 -- alter role authenticator superuser;
-GRANT pgsodium_keyholder to service_role;
 
 ---
 
@@ -1363,40 +1362,54 @@ revoke supabase_admin from authenticator;
 -- migrate:up
 
 DO $$
-    DECLARE
-        pgsodium_exists boolean;
-        vault_exists boolean;
-    BEGIN
-        pgsodium_exists = (
-            select count(*) = 1
-            from pg_available_extensions
-            where name = 'pgsodium'
-        );
+DECLARE
+  pgsodium_exists boolean;
+  vault_exists boolean;
+BEGIN
+  IF EXISTS (SELECT FROM pg_available_extensions WHERE name = 'supabase_vault' AND default_version != '0.2.8') THEN
+    CREATE EXTENSION IF NOT EXISTS supabase_vault;
 
-        vault_exists = (
-            select count(*) = 1
-            from pg_available_extensions
-            where name = 'supabase_vault'
-        );
+    -- for some reason extension custom scripts aren't run during AMI build, so
+    -- we manually run it here
+    grant usage on schema vault to postgres with grant option;
+    grant select, delete, truncate, references on vault.secrets, vault.decrypted_secrets to postgres with grant option;
+    grant execute on function vault.create_secret, vault.update_secret, vault._crypto_aead_det_decrypt to postgres with grant option;
+    grant usage on schema vault to service_role;
+    grant select, delete on vault.secrets, vault.decrypted_secrets to service_role;
+    grant execute on function vault.create_secret, vault.update_secret, vault._crypto_aead_det_decrypt to service_role;
+  ELSE
+    pgsodium_exists = (
+      select count(*) = 1
+      from pg_available_extensions
+      where name = 'pgsodium'
+      and default_version in ('3.1.6', '3.1.7', '3.1.8', '3.1.9')
+    );
 
-        IF pgsodium_exists
-        THEN
-            create extension if not exists pgsodium;
+    vault_exists = (
+      select count(*) = 1
+      from pg_available_extensions
+      where name = 'supabase_vault'
+    );
 
-            grant pgsodium_keyiduser to postgres with admin option;
-            grant pgsodium_keyholder to postgres with admin option;
-            grant pgsodium_keymaker  to postgres with admin option;
+    IF pgsodium_exists
+    THEN
+      create extension if not exists pgsodium;
 
-            grant execute on function pgsodium.crypto_aead_det_decrypt(bytea, bytea, uuid, bytea) to service_role;
-            grant execute on function pgsodium.crypto_aead_det_encrypt(bytea, bytea, uuid, bytea) to service_role;
-            grant execute on function pgsodium.crypto_aead_det_keygen to service_role;
+      grant pgsodium_keyiduser to postgres with admin option;
+      grant pgsodium_keyholder to postgres with admin option;
+      grant pgsodium_keymaker  to postgres with admin option;
 
-            IF vault_exists
-            THEN
-                create extension if not exists supabase_vault;
-            END IF;
-        END IF;
-    END $$;
+      grant execute on function pgsodium.crypto_aead_det_decrypt(bytea, bytea, uuid, bytea) to service_role;
+      grant execute on function pgsodium.crypto_aead_det_encrypt(bytea, bytea, uuid, bytea) to service_role;
+      grant execute on function pgsodium.crypto_aead_det_keygen to service_role;
+
+      IF vault_exists
+      THEN
+        create extension if not exists supabase_vault;
+      END IF;
+    END IF;
+  END IF;
+END $$;
 
 -- migrate:down
 
@@ -1468,7 +1481,15 @@ ALTER ROLE authenticated inherit;
 ALTER ROLE anon inherit;
 ALTER ROLE service_role inherit;
 
-GRANT pgsodium_keyholder to service_role;
+DO $$
+BEGIN
+  -- same condition under which 20221207154255_create_pgsodium_and_vault creates pgsodium
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'pgsodium_keyholder')
+    AND NOT EXISTS (SELECT FROM pg_available_extensions WHERE name = 'supabase_vault' AND default_version != '0.2.8')
+  THEN
+    GRANT pgsodium_keyholder to service_role;
+  END IF;
+END $$;
 
 -- migrate:down
 
@@ -2443,3 +2464,21 @@ ALTER FUNCTION extensions.pg_stat_statements(boolean) OWNER TO supabase_admin;
 
 -- migrate:down
 COMMIT;
+
+----------------------------------------------------
+-- Pigsty custom migration: revoke default role access to Supabase Vault
+--
+-- Pigsty grants default SELECT/USAGE/EXECUTE privileges on postgres-created
+-- objects to dbrole_readonly / dbrole_offline / dbrole_readwrite / dbrole_admin.
+-- Strip those inherited privileges from schema vault so vault.decrypted_secrets
+-- remains accessible only to postgres and service_role.
+----------------------------------------------------
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'vault') THEN
+    REVOKE ALL ON SCHEMA vault FROM PUBLIC, dbrole_readonly, dbrole_offline, dbrole_readwrite, dbrole_admin;
+    REVOKE ALL ON ALL TABLES IN SCHEMA vault FROM PUBLIC, dbrole_readonly, dbrole_offline, dbrole_readwrite, dbrole_admin;
+    REVOKE ALL ON ALL SEQUENCES IN SCHEMA vault FROM PUBLIC, dbrole_readonly, dbrole_offline, dbrole_readwrite, dbrole_admin;
+    REVOKE ALL ON ALL ROUTINES IN SCHEMA vault FROM PUBLIC, dbrole_readonly, dbrole_offline, dbrole_readwrite, dbrole_admin;
+  END IF;
+END $$;

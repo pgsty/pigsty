@@ -157,14 +157,25 @@
         state: link
 
 #--------------------------------------------------------------#
-# Generate pgSodium Key                                 [pg_key]
+# Generate Server Secret Key                           [pg_key]
 #--------------------------------------------------------------#
-- name: generate pgsodium key
+- name: generate pg secret key
   tags: pg_key
   block:
-    - name: create pgsodium.key
-      copy: dest=/pg/conf/pgsodium.key owner="{{ pg_dbsu }}" group=postgres mode=0600 content={{ pgsodium_key | default(pg_cluster|hash('sha256')) }}
-    - name: create pgsodium.getkey_script
-      template: src={{ pgsodium_getkey_script|default('pgsodium_getkey') }} dest=/pg/bin/pgsodium_getkey owner="root" group=postgres mode=0750
+    - name: create /pg/conf/pg.key
+      no_log: true
+      copy:
+        dest: /pg/conf/pg.key
+        owner: "{{ pg_dbsu }}"
+        group: postgres
+        mode: "0600"
+        content: "{{ (pg_secret_key | default(pgsodium_key | default('', true), true) | string | trim) | default(pg_cluster | hash('sha256'), true) }}"
+    - name: create /pg/bin/pg-getkey
+      template:
+        src: "{{ (pg_getkey_script | default('', true) | string | trim) | default('pg-getkey', true) }}"
+        dest: /pg/bin/pg-getkey
+        owner: root
+        group: postgres
+        mode: "0750"
 
 ...

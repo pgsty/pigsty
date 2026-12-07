@@ -541,8 +541,7 @@ pg-meta:
           - { name: pg_net           ,schema: extensions } # async HTTP
           - { name: pgjwt            ,schema: extensions } # json web token API for postgres
           - { name: uuid-ossp        ,schema: extensions } # generate universally unique identifiers (UUIDs)
-          - { name: pgsodium         ,schema: extensions } # pgsodium is a modern cryptography library for Postgres.
-          - { name: supabase_vault   ,schema: extensions } # Supabase Vault Extension
+          - { name: supabase_vault                       } # Supabase Vault Extension (fixed schema: vault)
           - { name: pg_jsonschema    ,schema: extensions } # pg_jsonschema: Validate json schema
           - { name: wrappers         ,schema: extensions } # wrappers: FDW collections
           - { name: http             ,schema: extensions } # http: allows web page retrieval inside the database.
@@ -558,7 +557,7 @@ pg-meta:
         extensions:
           - { name: pgcrypto         ,schema: extensions } # cryptographic functions
     # supabase required extensions
-    pg_libs: 'timescaledb, pgsodium, plpgsql, plpgsql_check, pg_cron, pg_net, pg_stat_statements, auto_explain, pg_wait_sampling, pg_tle, plan_filter'
+    pg_libs: 'timescaledb, supabase_vault, plpgsql, plpgsql_check, pg_cron, pg_net, pg_stat_statements, auto_explain, pg_wait_sampling, pg_tle, plan_filter'
     pg_extensions: [ pg18-main ,pg18-time ,pg18-gis ,pg18-rag ,pg18-fts ,pg18-olap ,pg18-feat ,pg18-lang ,pg18-type ,pg18-util ,pg18-func ,pg18-admin ,pg18-stat ,pg18-sec ,pg18-fdw ,pg18-sim ,pg18-etl]
     pg_parameters: { cron.database_name: postgres }
     pg_hba_rules: # supabase hba rules, require access from docker network

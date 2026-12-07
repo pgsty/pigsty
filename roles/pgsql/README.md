@@ -115,7 +115,7 @@ pgsql (full role)
 ├── pg_bootstrap               # Cluster bootstrap
 │   ├── pg_config              # Generate configuration files
 │   │   ├── pg_conf            # Generate patroni config
-│   │   └── pg_key             # Generate pgsodium key
+│   │   └── pg_key             # Generate server secret key (pg-getkey)
 │   ├── pg_cert                # Issue SSL certificates
 │   │   ├── pg_cert_private    # Check private key
 │   │   ├── pg_cert_issue      # Sign certificates

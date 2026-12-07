@@ -1612,8 +1612,8 @@ INSERT INTO pigsty.default_var VALUES
 (886, 'pg_lc_collate', '"C"', 'PGSQL', 'PG_BOOTSTRAP', 'enum', 'C', 'database cluster collate, `C` by default', NULL),
 (887, 'pg_lc_ctype', '"C"', 'PGSQL', 'PG_BOOTSTRAP', 'enum', 'C', 'database character type, `C` by default', NULL),
 (888, 'pg_ssl_groups', '"auto"', 'PGSQL', 'PG_BOOTSTRAP', 'string', 'G/C', 'tls key exchange groups (PG18+): auto,default,pqtls,nist, or OpenSSL groups', NULL),
-(890, 'pgsodium_key', NULL, 'PGSQL', 'PG_BOOTSTRAP', 'string', 'C', 'pgsodium key, 64 hex digit, default to sha256(pg_cluster) if not specified', NULL),
-(891, 'pgsodium_getkey_script', NULL, 'PGSQL', 'PG_BOOTSTRAP', 'path', 'C', 'pgsodium getkey script path, `pgsodium_getkey` in template by default', NULL),
+(890, 'pg_secret_key', NULL, 'PGSQL', 'PG_BOOTSTRAP', 'string', 'C', 'server secret key (64 hex digits) for vault/pgsodium, default to sha256(pg_cluster) if not specified', NULL),
+(891, 'pg_getkey_script', NULL, 'PGSQL', 'PG_BOOTSTRAP', 'path', 'C', 'getkey script template path, `pg-getkey` in template by default', NULL),
 
 (900, 'pg_provision', 'true', 'PGSQL', 'PG_PROVISION', 'bool', 'C', 'provision postgres cluster after bootstrap', NULL),
 (901, 'pg_init', '"pg-init"', 'PGSQL', 'PG_PROVISION', 'string', 'G/C', 'provision init script for cluster template, `pg-init` by default', NULL),
