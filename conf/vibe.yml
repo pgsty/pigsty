@@ -17,8 +17,8 @@
 #   curl https://repo.pigsty.io/get | bash
 #   ./configure -c vibe
 #   ./deploy.yml
-#   ./juice.yml     # pgfs: juicefs on pgsql, mount on /fs
-#   ./vibe.yml      # code-server, jupyter, claude-code, and codex cli
+#   ./juice.yml     # jfs: juicefs on pgsql, mount on /fs
+#   ./vibe.yml      # code-server, jupyter, claude, and codex cli
 
 all:
   children:
@@ -36,7 +36,7 @@ all:
     #----------------------------------------------#
     # INFRA: https://pigsty.io/docs/infra
     #----------------------------------------------#
-    version: v4.5.0                     # pigsty version string
+    version: v4.7.0                     # pigsty version string
     admin_ip: 10.10.10.10               # admin node ip address
     region: default                     # upstream mirror region: default,china,europe
     infra_portal:                       # infra services exposed via portal
@@ -45,8 +45,8 @@ all:
     #blackbox_enabled: false            # disable blackbox exporter
     #alertmanager_enabled: false        # disable alertmanager
     infra_extra_services:               # home page navigation entries
-      - { name: Code Server  ,url: '/code'             ,desc: 'VS Code Server'       ,icon: 'code'     }
-      - { name: Jupyter      ,url: '/jupyter'          ,desc: 'Jupyter Notebook'     ,icon: 'jupyter'  }
+      - { name: Code Server  ,url: '/code/'            ,desc: 'VS Code Server'       ,icon: 'code'     }
+      - { name: Jupyter      ,url: '/jupyter/'         ,desc: 'Jupyter Notebook'     ,icon: 'jupyter'  }
       - { name: Claude Code  ,url: '/ui/d/claude-code' ,desc: 'Claude Observability' ,icon: 'claude'   }
 
     #----------------------------------------------#
@@ -111,8 +111,9 @@ all:
         meta  : postgres://dbuser_meta:DBUser.Meta@10.10.10.10:5432/meta
         data  : --storage postgres --bucket 10.10.10.10:5432/meta --access-key dbuser_meta --secret-key DBUser.Meta
         port  : 9567
+        owner : '{{ node_user | default("root") }}'
 
-    # Claude Code is the default coding agent. Node.js is installed on demand when agents are enabled.
+    # Claude Code is the default coding agent. Claude and Codex use native infra packages; Node.js is standalone.
     nodejs_enabled: true              # standalone nodejs runtime
     npm_packages: []                  # extra global npm packages
     codex_enabled: true

@@ -1,10 +1,12 @@
 // Managed by Pigsty: conservative MySQL 8.4 InnoDB Cluster reconciliation.
-// No force, metadata removal, overwrite clone, switchover, or complete-outage path.
+// No force, overwrite clone, or switchover. Two recoveries run unattended,
+// because they need no judgement once every declared member is reachable:
+// a fresh machine replacing a lost member at the same address, and a
+// complete outage rebooted from the most advanced member.
 shell.options.useWizards = false;
 
 function secret(path) { return os.loadTextFile(path).replace(/[\r\n]+$/, ""); }
 const clusterName = {{ mysql_cluster | to_json }};
-const groupName = {{ mysql_gr_group_name | to_json }};
 const password = secret({{ mysql_cluster_password_file | to_json }});
 const ca = {{ mysql_tls_ca | to_json }};
 const members = [
@@ -26,7 +28,7 @@ function inspect(member) {
     metadata: Number(scalar(s, "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='mysql_innodb_cluster_metadata'")),
     channels: Number(scalar(s, "SELECT COUNT(*) FROM performance_schema.replication_connection_configuration WHERE channel_name NOT IN ('group_replication_recovery','group_replication_applier')")),
     gtid: String(scalar(s, "SELECT @@GLOBAL.gtid_executed")),
-    group: String(scalar(s, "SELECT @@GLOBAL.group_replication_group_name")),
+    group: String(scalar(s, "SELECT @@GLOBAL.group_replication_group_name") || ""),
     gr: Number(scalar(s, "SELECT COUNT(*) FROM performance_schema.replication_group_members WHERE MEMBER_STATE<>'OFFLINE'"))
   };
   s.close();
@@ -50,12 +52,13 @@ function view(cluster) {
 }
 // Find metadata on the declared members, anchoring on an ONLINE holder so a
 // stopped metadata holder (often seq=1) cannot masquerade as a full outage.
-// Fall back to any metadata holder only when no member is ONLINE. If no
-// metadata exists at all, every member must be reachable and fresh before
+// Fall back to a metadata holder for AdminAPI to select the GTID-superset seed.
+// If no metadata exists at all, every member must be reachable and fresh before
 // seq=1 may create a new cluster.
 let seed = null;
 let seedSession = null;
 let fallback = null;
+let online = false;
 let inspected = 0;
 for (const member of members) {
   let s;
@@ -63,7 +66,7 @@ for (const member of members) {
   inspected += 1;
   const hasMetadata = Number(scalar(s, "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='mysql_innodb_cluster_metadata'")) === 1;
   const isOnline = String(scalar(s, "SELECT COALESCE((SELECT MEMBER_STATE FROM performance_schema.replication_group_members WHERE MEMBER_ID=@@server_uuid),'OFFLINE')")) === "ONLINE";
-  if (hasMetadata && isOnline) { seed = member; seedSession = s; break; }
+  if (hasMetadata && isOnline) { seed = member; seedSession = s; online = true; break; }
   if (hasMetadata && !fallback) { fallback = {member: member, session: s}; continue; }
   s.close();
 }
@@ -78,6 +81,7 @@ shell.setSession(seedSession);
 
 let cluster;
 let changed = false;
+let primary = seed;
 const seedState = inspect(seed);
 if (seedState.metadata === 0) {
   members.forEach(member => {
@@ -85,7 +89,7 @@ if (seedState.metadata === 0) {
     if (!fresh(state)) { throw new Error(endpoint(member) + " is not a fresh Clone target"); }
   });
   cluster = dba.createCluster(clusterName, {
-    communicationStack: "XCOM", memberSslMode: "VERIFY_CA", groupName: groupName,
+    communicationStack: "XCOM", memberSslMode: "VERIFY_CA",
     localAddress: seed.host + ":33061", ipAllowlist: members.map(m => m.host).join(','),
     consistency: "BEFORE_ON_PRIMARY_FAILOVER", exitStateAction: "OFFLINE_MODE",
     autoRejoinTries: 3, manualStartOnBoot: false
@@ -98,11 +102,15 @@ if (seedState.metadata === 0) {
 } else {
   const names = seedSession.runSql("SELECT cluster_name FROM mysql_innodb_cluster_metadata.clusters").fetchAll();
   if (names.length !== 1 || String(names[0][0]) !== clusterName) { throw new Error("metadata cluster does not match inventory"); }
-  try { cluster = dba.getCluster(clusterName); }
-  catch (e) {
-    throw new Error("no ONLINE member holds the cluster; if every member is down, recover manually with " +
-      "dba.rebootClusterFromCompleteOutage('" + clusterName + "') via mysqlsh on the most advanced member, " +
-      "then rerun mysql.yml: " + e.message);
+  if (online) {
+    cluster = dba.getCluster(clusterName);
+  } else {
+    // AdminAPI selects the GTID-superset seed and rejects divergent histories.
+    if (inspected !== members.length) {
+      throw new Error("not every member is reachable; refusing complete-outage recovery");
+    }
+    cluster = dba.rebootClusterFromCompleteOutage(clusterName, {force: false});
+    changed = true;
   }
 
   const r = view(cluster);
@@ -110,18 +118,25 @@ if (seedState.metadata === 0) {
   if (onlinePrimaries.length !== 1) {
     throw new Error("cluster needs exactly one ONLINE PRIMARY before reconciliation");
   }
+  primary = members.find(m => endpoint(m) === onlinePrimaries[0]);
+  if (!primary) { throw new Error("undeclared cluster primary " + onlinePrimaries[0]); }
+  const groupName = String(r.groupName || "");
   members.forEach(member => {
     const key = endpoint(member);
     const state = inspect(member);
-    if (state.group !== groupName) { throw new Error(key + " has a foreign Group Replication UUID"); }
-    if (r.topology[key] && ["ONLINE", "RECOVERING"].indexOf(r.topology[key].status) >= 0) { return; }
-    if (r.topology[key]) {
+    const known = r.topology[key];
+    if (state.group.length && state.group !== groupName) { throw new Error(key + " has a foreign Group Replication UUID"); }
+    if (known && ["ONLINE", "RECOVERING"].indexOf(known.status) >= 0) { return; }
+    if (known && !fresh(state)) {
       const options = {recoveryMethod: "incremental", recoveryProgress: 0,
         localAddress: member.host + ":33061", ipAllowlist: members.map(m => m.host).join(',')};
       cluster.rejoinInstance(conn(member), Object.assign({dryRun: true}, options));
       cluster.rejoinInstance(conn(member), options);
     } else {
       if (!fresh(state)) { throw new Error(key + " is not a fresh replacement"); }
+      // A fresh machine answers at a registered address: the member it
+      // replaces is gone for good, so drop that registration before Clone.
+      if (known) { cluster.rescan({removeInstances: [key]}); }
       cluster.addInstance(conn(member), {recoveryMethod: "clone", recoveryProgress: 0,
         localAddress: member.host + ":33061", ipAllowlist: members.map(m => m.host).join(',')});
     }
@@ -130,8 +145,10 @@ if (seedState.metadata === 0) {
 }
 
 const expected = members.map(endpoint).sort();
-const metadata = seedSession.runSql("SELECT address FROM mysql_innodb_cluster_metadata.v2_instances ORDER BY address")
+const primarySession = primary.host === seed.host ? seedSession : mysql.getSession(conn(primary));
+const metadata = primarySession.runSql("SELECT address FROM mysql_innodb_cluster_metadata.v2_instances ORDER BY address")
   .fetchAll().map(row => String(row[0])).sort();
+if (primarySession !== seedSession) { primarySession.close(); }
 const foreign = metadata.filter(x => expected.indexOf(x) < 0);
 if (foreign.length) { throw new Error("metadata contains undeclared instances: " + foreign.join(',')); }
 const missing = expected.filter(x => metadata.indexOf(x) < 0);

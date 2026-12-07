@@ -146,18 +146,14 @@ Each vars file (`vars/<os_code>.<arch>.yml`) provides ~700 variables including:
 - `repo_upstream_default`: Repository configurations
 - `pg_home_map`: PostgreSQL installation paths
 
-The PostgreSQL 14-18 package-alias maps for all 16 currently supported
-EL8+/Debian 12+/Ubuntu 22+ platform and architecture combinations include
-`pg_local_cache` and `pg_policy`, keeping package resolution aligned with the
-575-extension online catalog. EL7 remains a legacy fallback map.
+The package aliases cover PostgreSQL 15–18 on EL8 and 15–19 on EL9/10, Debian 12/13, and Ubuntu 22.04/24.04/26.04, on both `x86_64` and `aarch64`. The maps include `pg_local_cache` and `pg_policy`. Check the [extension matrix](https://pgext.cloud/matrix) for availability on each target. EL7 retains a legacy `x86_64` map.
 
 China-region repository routes in these vars files now prefer Tencent Cloud
 for PGDG, operating-system, Docker, Grafana, Percona, and supported MongoDB
 mirrors. PGDG APT entries use Tencent Cloud directly, while PGDG YUM entries
 put Tencent Cloud first and retain the Pigsty mirror as a compatibility
 fallback. EL operating-system and Docker entries retain Huawei Cloud and
-Aliyun fallbacks where declared; MySQL/Kubernetes use USTC and ClickHouse uses
-Huawei Cloud. Treat each `repo_upstream_default` entry as authoritative.
+Aliyun fallbacks where declared. MySQL and Kubernetes use USTC. Treat each `repo_upstream_default` entry as authoritative.
 
 **Fallback Mechanism**: If the detected OS code doesn't have a vars file,
 the role falls back to: `el10` (rpm), `u24` (ubuntu), `d12` (debian).

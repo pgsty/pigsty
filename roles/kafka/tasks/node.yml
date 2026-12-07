@@ -1,0 +1,158 @@
+---
+# One gated lifecycle step (roll_step) for exactly one node. Looped by
+# launch.yml on the cluster admin host, so steps are strictly serialized:
+# node-local actions delegate to the node, cluster gates to another broker.
+#
+#   restart=false  enter a commissioned cluster. A pure broker is simply
+#     started; a controller-capable node was formatted with
+#     --no-initial-controllers, starts as an observer and is promoted with
+#     add-controller (launch.yml already rejected stale predecessor voters).
+#   restart=true   restart a running node whose static config changed,
+#     behind a quorum/minISR preflight. The only-node case accepts unavoidable
+#     downtime and a two-controller quorum a brief loss of its majority.
+#
+# Both end on the same gate: the node is a caught-up voter and/or a registered,
+# unfenced, in-sync broker and the whole cluster is healthy.
+- vars:
+    roll_host: "{{ roll_step.host }}"
+    roll_restart: "{{ roll_step.restart | bool }}"
+    roll_node: "{{ (kafka_controller_nodes + kafka_broker_nodes) | selectattr('host', 'equalto', roll_step.host) | first }}"
+    roll_other_brokers: "{{ kafka_broker_nodes | rejectattr('host', 'equalto', roll_step.host) | list }}"
+    roll_gate: "{{ (roll_other_brokers + kafka_broker_nodes) | first }}"
+    roll_bootstrap_nodes: "{{ roll_other_brokers if roll_other_brokers | length > 0 else kafka_broker_nodes }}"
+    roll_bootstrap: >-
+      {{ roll_bootstrap_nodes | map(attribute='host')
+         | zip(roll_bootstrap_nodes | map(attribute='port')) | map('join', ':') | join(',') }}
+    roll_is_controller: "{{ roll_node.role != 'broker' }}"
+    roll_is_broker: "{{ roll_node.role != 'controller' }}"
+    roll_health_args: "{{ ['--bootstrap-server', roll_bootstrap, '--node-id', roll_node.seq | string] }}"
+    roll_only_controller: "{{ roll_is_controller | bool and kafka_controller_nodes | length == 1 }}"
+    roll_only_broker: "{{ roll_is_broker | bool and kafka_broker_nodes | length == 1 }}"
+    roll_two_controllers: "{{ roll_is_controller | bool and kafka_controller_nodes | length == 2 }}"
+    roll_need_controller_pre: "{{ roll_is_controller | bool and not (roll_only_controller | bool) and not (roll_two_controllers | bool) }}"
+    roll_need_broker_pre: "{{ roll_is_broker | bool and not (roll_only_broker | bool) }}"
+  block:
+
+    # transient unsafety (a peer still catching up after an earlier step) heals
+    # by itself, so the preflight retries briefly before giving up; a topic
+    # whose replication factor equals its effective min.insync.replicas never
+    # does, and the failure names it with the fix. Sole-controller and
+    # sole-broker exceptions apply independently, and two voters skip the
+    # majority check while preserving both voter membership and broker minISR.
+    # Inventory can declare two controllers while a replacement is still only
+    # an observer: never restart the sole live voter under that escape.
+    - name: preflight quorum and minisr before restarting {{ roll_host }}
+      when: >-
+        roll_restart | bool and
+        (roll_need_controller_pre | bool or roll_need_broker_pre | bool or roll_two_controllers | bool)
+      delegate_to: "{{ roll_gate.host }}"
+      become_user: kafka
+      command:
+        argv: >-
+          {{ ['/usr/local/bin/pigsty-kafka-health', 'pre'] + roll_health_args +
+             (['--controller'] if roll_need_controller_pre | bool else []) +
+             (['--broker'] if roll_need_broker_pre | bool else []) }}
+      register: roll_preflight_internal
+      changed_when: false
+      vars:
+        roll_preflight_ok: >-
+          {{ roll_preflight_internal.rc == 0 and
+             (not (roll_two_controllers | bool) or
+              (kafka_controller_nodes | map(attribute='seq') | list
+               | difference((roll_preflight_internal.stdout | default('{}', true) | from_json).voters | default([]))
+               | length == 0)) }}
+      failed_when: not (roll_preflight_ok | bool)
+      retries: 15
+      delay: 4
+      until: roll_preflight_ok | bool or roll_preflight_internal.rc == 3
+
+    # the preflight lets through single-replica partitions that have no
+    # redundancy to protect and go offline until the restarting node is back
+    - name: warn about the unavoidable outage restarting {{ roll_host }}
+      when: >-
+        roll_restart | bool and
+        (roll_only_controller | bool or roll_only_broker | bool or
+         roll_two_controllers | bool or roll_exposed | length > 0)
+      vars:
+        roll_exposed: >-
+          {{ (roll_preflight_internal.stdout | default('{}', true) | from_json).warnings
+             | default([]) | map(attribute='topic') | unique | list }}
+      debug:
+        msg: >-
+          {% if roll_only_controller | bool and roll_only_broker | bool %}
+          {{ roll_host }} is the only controller and broker in {{ kafka_cluster }};
+          restarting it causes a brief unavoidable service outage.
+          {% elif roll_only_controller | bool %}
+          {{ roll_host }} is the only controller in {{ kafka_cluster }}; restarting
+          it pauses metadata changes and leader elections until it is back.
+          {% elif roll_only_broker | bool %}
+          {{ roll_host }} is the only broker in {{ kafka_cluster }}; restarting it
+          causes a brief unavoidable client outage.
+          {% elif roll_two_controllers | bool %}
+          {{ kafka_cluster }} has only two controllers: the kraft quorum has no
+          majority while {{ roll_host }} restarts, so metadata changes and leader
+          elections pause until it is back. Use an odd controller count.
+          {% endif %}
+          {% if roll_exposed | length > 0 %}
+          Topics without the replicas to ride out a restart
+          ({{ roll_exposed | join(', ') }}): their partitions on {{ roll_host }}
+          are unavailable until it is back.
+          {% endif %}
+
+    - name: "{{ 'restart' if roll_restart | bool else 'start' }} kafka on {{ roll_host }}"
+      delegate_to: "{{ roll_host }}"
+      systemd:
+        name: kafka
+        state: "{{ 'restarted' if roll_restart | bool else 'started' }}"
+        enabled: true
+        daemon_reload: true
+
+    # an entering controller is promoted from its controller listener; any
+    # other step waits for the listener the node finally serves
+    - name: wait for the kafka listener on {{ roll_host }}
+      delegate_to: "{{ roll_host }}"
+      wait_for:
+        host: "{{ roll_host }}"
+        port: >-
+          {{ roll_node.controller_port
+             if roll_is_controller | bool and not (roll_is_broker | bool and roll_restart | bool)
+             else roll_node.port }}
+        state: started
+        timeout: 180
+
+    # add-controller reads the node's own server identity plus client security
+    # settings from one file, so both role-owned channels are merged for the
+    # call; it fails on its own while the observer is still catching up, and
+    # for good on DuplicateVoter
+    - name: add controller {{ roll_host }} to the dynamic quorum
+      when: not roll_restart | bool and roll_is_controller | bool
+      delegate_to: "{{ roll_host }}"
+      become_user: kafka
+      shell: |
+        umask 077
+        channel=$(mktemp -p /etc/kafka .pigsty-kafka-XXXXXX) && trap 'rm -f "$channel"' EXIT
+        (cat /etc/kafka/server.properties; echo; cat /etc/kafka/controller.properties) > "$channel"
+        /opt/kafka/bin/kafka-metadata-quorum.sh \
+          --bootstrap-controller {{ kafka_controller_bootstrap_internal }} \
+          --command-config "$channel" add-controller
+      args: { executable: /bin/bash }
+      register: roll_join_internal
+      retries: 45
+      delay: 4
+      until: roll_join_internal.rc == 0 or 'DuplicateVoter' in roll_join_internal.stderr
+      failed_when: roll_join_internal.rc != 0 and 'DuplicateVoter' not in roll_join_internal.stderr
+
+    - name: require catch-up and full health for {{ roll_host }}
+      delegate_to: "{{ roll_gate.host }}"
+      become_user: kafka
+      command:
+        argv: >-
+          {{ ['/usr/local/bin/pigsty-kafka-health', 'post'] + roll_health_args +
+             (['--controller'] if roll_is_controller | bool else []) +
+             (['--broker'] if roll_is_broker | bool else []) }}
+      register: roll_health_internal
+      changed_when: false
+      retries: 45
+      delay: 4
+      until: roll_health_internal.rc == 0
+...

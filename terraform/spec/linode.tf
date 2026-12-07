@@ -41,8 +41,7 @@ locals {
   # g6-standard-2: 2 vCPU, 4GB RAM, 80GB SSD, $24/mo
   instance_type = "g6-standard-2"  # 2 vCPU, 4GB RAM
 
-  # Linode image IDs are rolling per major release
-  # (Pigsty baseline: Debian 12.15 / 13.6).
+  # Linode refreshes these images under the same major-release IDs.
   image_map = {
     d12 = "linode/debian12"
     d13 = "linode/debian13"

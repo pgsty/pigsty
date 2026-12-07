@@ -284,6 +284,20 @@ pg_rto_plan:  # [ttl, loop, retry, start, margin, inter, fastinter, downinter, r
 | `pg_vip_enabled`     | `false`        | Enable L2 VIP    |
 | `pg_vip_address`     | `127.0.0.1/24` | VIP address      |
 | `pg_vip_interface`   | `auto`         | VIP interface    |
+| `pg_sans`            | `[]`           | Extra DNS names, IPv4 or IPv6 addresses for the PostgreSQL server certificate |
+
+For `sslmode=verify-full`, add the hostnames or addresses clients use to reach the cluster. Set `pg_sans` in the cluster's `vars` so every member can serve the same identity after a switchover.
+
+```yaml
+pg-test:
+  vars:
+    pg_sans:
+      - 'writer.example.net'  # DNS:writer.example.net
+      - '203.0.113.10'        # IP:203.0.113.10
+      - '2001:db8::10'        # IP:2001:db8::10
+```
+
+The role adds these entries to the built-in SANs and accepts explicit `DNS:` and `IP:` prefixes. A host-level list replaces that host's cluster-level list. To apply a change to an existing cluster, run `./pgsql.yml -l pg-test -t pg_cert,pg_reload` and verify a new TLS connection. [Parameter reference](https://pigsty.io/docs/pgsql/param/#pg_sans)
 
 ### Business Objects
 
@@ -294,7 +308,7 @@ pg_rto_plan:  # [ttl, loop, retry, start, margin, inter, fastinter, downinter, r
 | `pg_services`  | `[]`    | Service definitions       |
 | `pg_hba_rules` | `[]`    | Custom HBA rules          |
 
-Full parameter list: [PGSQL Configuration](https://pigsty.io/docs/pgsql/config)
+[Full PGSQL parameter reference](https://pigsty.io/docs/pgsql/param/)
 
 
 ## See Also

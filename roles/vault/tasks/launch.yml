@@ -1,0 +1,41 @@
+---
+# A single loop iteration must finish before the next member is restarted.
+# Wait for rejoin only when the cluster currently has a live leader, so a
+# cold-started / quorum-lost cluster can bring remaining members online first.
+- name: check if vault cluster has an active leader before restart
+  delegate_to: "{{ vault_launch_host }}"
+  shell: |
+    for addr in 127.0.0.1 {{ vault_members | join(' ') }}; do
+      if out=$(curl -fsS --max-time 3 --cacert /etc/openbao/tls/ca.crt "https://${addr}:{{ vault_port }}/v1/sys/leader" 2>/dev/null); then
+        if python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("is_self") else 1)' <<< "$out" 2>/dev/null; then
+          echo active; exit 0
+        fi
+      fi
+    done
+  args: { executable: /bin/bash }
+  register: vault_cluster_before_launch
+  changed_when: false
+  failed_when: false
+
+- name: restart openbao service when changed
+  delegate_to: "{{ vault_launch_host }}"
+  when:
+    - hostvars[vault_launch_host].vault_restart_required|bool
+    - hostvars[vault_launch_host].vault_start.status.ActiveState == 'active'
+  systemd: name=openbao state=restarted
+
+- name: wait for openbao online
+  delegate_to: "{{ vault_launch_host }}"
+  wait_for: host=127.0.0.1 port={{ vault_port }} state=started timeout=60
+
+- name: wait for vault member to join active cluster before continuing
+  delegate_to: "{{ vault_launch_host }}"
+  when: "'active' in (vault_cluster_before_launch.stdout | default(''))"
+  command: >-
+    curl -fsS --max-time 5 --cacert /etc/openbao/tls/ca.crt
+    https://127.0.0.1:{{ vault_port }}/v1/sys/leader
+  register: vault_after_restart
+  changed_when: false
+  until: vault_after_restart.rc == 0 and (vault_after_restart.stdout | from_json).leader_address | default('') != ''
+  retries: 24
+  delay: 5

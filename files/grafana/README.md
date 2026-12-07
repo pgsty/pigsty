@@ -4,12 +4,12 @@ This directory contains Grafana dashboard definitions for Pigsty monitoring syst
 
 ## Overview
 
-Pigsty provides **67 built-in dashboards** organized by module:
+Pigsty provides **68 built-in dashboards** organized by module:
 
 | Directory       | Count | Description                                                             |
 |-----------------|-------|-------------------------------------------------------------------------|
 | [pgsql](pgsql/) | 29    | PostgreSQL cluster, instance, database, and query monitoring            |
-| [infra](infra/) | 11    | Infrastructure components (VictoriaMetrics, Grafana, Nginx, etcd, etc.) |
+| [infra](infra/) | 12    | Infrastructure components (VictoriaMetrics, Grafana, Nginx, etcd, Vault) |
 | [node](node/)   | 10    | Host-level metrics (CPU, memory, disk, network, HAProxy, VIP)           |
 | [kafka](kafka/) | 4     | Kafka cluster, instance, topic, and consumer monitoring                 |
 | [redis](redis/) | 3     | Redis cluster and instance monitoring                                   |
@@ -78,6 +78,8 @@ PGCAT (Catalog Analysis) dashboards:
 | `node-vip`      | Virtual IP (vip-manager)     |
 | `node-vector`   | Vector log collector         |
 | `node-alert`    | Node alerting dashboard      |
+| `node-juice`    | JuiceFS client metrics       |
+| `claude-code`   | Claude Code session metrics  |
 
 ### Infra Dashboards
 
@@ -92,6 +94,7 @@ PGCAT (Catalog Analysis) dashboards:
 | `grafana-instance`      | Grafana self-monitoring |
 | `nginx-instance`        | Nginx web server        |
 | `etcd-overview`         | etcd cluster status     |
+| `vault-overview`        | OpenBao cluster status  |
 | `logs-instance`         | Log analysis (legacy)   |
 | `inventory-cmdb`        | CMDB inventory view     |
 
@@ -189,7 +192,7 @@ Dashboards use the following Grafana data sources:
 |-----------------|------------|-----------------|-------------------------------|
 | `ds-prometheus` | Prometheus | VictoriaMetrics | Time-series metrics (default) |
 | `ds-meta`       | Meta       | PostgreSQL      | CMDB metadata queries         |
-| `ds-vlogs`      | Loki       | VictoriaLogs    | Log queries                   |
+| `ds-vlogs`      | Logs       | VictoriaLogs    | Log queries                   |
 
 
 ## Customization
@@ -199,6 +202,10 @@ To customize dashboards:
 1. Export existing dashboards: `./grafana.py dump .`
 2. Edit the JSON files as needed
 3. Reload dashboards: `./grafana.py load .`
+
+In raw VictoriaLogs panels, include `_time` and `_msg` when selecting fields
+with LogsQL (`| fields _time,level,unit,_msg`). Grafana uses them for the
+event timestamp and log message.
 
 Dashboard JSON files follow the standard Grafana dashboard format and can be edited using:
 - Grafana UI (export after editing)

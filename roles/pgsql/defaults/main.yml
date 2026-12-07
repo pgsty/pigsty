@@ -67,7 +67,7 @@ patroni_ssl_enabled: false        # secure patroni RestAPI communications with S
 patroni_watchdog_mode: 'off'      # patroni watchdog mode: automatic,required,off. off by default
 patroni_username: postgres        # patroni restapi username, `postgres` by default
 patroni_password: Patroni.API     # patroni restapi password, `Patroni.API` by default
-pg_etcd_password: ''              # etcd password for this pg cluster, '' to use pg_cluster
+pg_etcd_password: ''              # etcd password without whitespace, '' to use pg_cluster (pg_shard for citus)
 pg_primary_db: postgres           # primary database name, used by citus,etc... ,postgres by default
 pg_parameters: {}                 # extra parameters in postgresql.auto.conf
 pg_files: []                      # extra files to be copied to postgres data directory (e.g. license)
@@ -126,22 +126,10 @@ pg_default_privileges:            # default privileges when created by admin use
   - GRANT TRIGGER    ON TABLES     TO  dbrole_admin
   - GRANT CREATE     ON SCHEMAS    TO  dbrole_admin
 pg_default_schemas: [ monitor ]   # default schemas to be created
-pg_default_extensions:            # default extensions to be created
-  - { name: pg_stat_statements ,schema: monitor }
-  - { name: pgstattuple        ,schema: monitor }
-  - { name: pg_buffercache     ,schema: monitor }
-  - { name: pageinspect        ,schema: monitor }
-  - { name: pg_prewarm         ,schema: monitor }
-  - { name: pg_visibility      ,schema: monitor }
-  - { name: pg_freespacemap    ,schema: monitor }
-  - { name: postgres_fdw       ,schema: public  }
-  - { name: file_fdw           ,schema: public  }
-  - { name: btree_gist         ,schema: public  }
-  - { name: btree_gin          ,schema: public  }
-  - { name: pg_trgm            ,schema: public  }
-  - { name: intagg             ,schema: public  }
-  - { name: intarray           ,schema: public  }
-  - { name: pg_repack }
+# IvorySQL 6.0+ (PG 19+) provides native REPACK. The pg_repack extension ships in ivorysql-18-contrib.
+pg_default_extensions: >-         # default extensions to be created
+  {{ pg_default_extensions_common if pg_mode == 'ivory' and pg_version | int >= 19
+     else pg_default_extensions_common + [{'name': 'pg_repack'}] }}
 pg_reload: true                   # reload postgres/pgbouncer/vip after conf changes
 pg_default_hba_rules:             # postgres default host-based authentication rules, order by `order`
   - {user: '${dbsu}'    ,db: all         ,addr: local     ,auth: ident ,title: 'dbsu access via local os user ident'  ,order: 100}
@@ -220,6 +208,7 @@ pg_vip_address: 127.0.0.1/24      # vip address in `<ipv4>/<mask>` format, requi
 pg_vip_interface: auto            # vip network interface to listen, auto by default
 pg_dns_suffix: ''                 # pgsql dns suffix, '' by default
 pg_dns_target: auto               # auto, primary, vip, none, or ad hoc ip
+pg_sans: []                       # extra DNS names, IPv4 or IPv6 addresses for the PostgreSQL server certificate SAN
 
 #-----------------------------------------------------------------
 # CA (Reference)

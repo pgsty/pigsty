@@ -33,9 +33,27 @@
 #--------------------------------------------------------------#
 # Config DNS                                        [dns_config]
 #--------------------------------------------------------------#
+- name: check dnsmasq upstream servers
+  tags: dns_config
+  when: dns_enabled|bool
+  assert:
+    that:
+      - dns_upstreams is sequence and dns_upstreams is not string and dns_upstreams is not mapping
+      - (dns_upstreams | select('string') | list | length) == (dns_upstreams | length)
+      - "'' not in (dns_upstreams | map('trim') | list)"
+      - (dns_upstreams | select('search', '[\r\n]') | list | length) == 0
+    fail_msg: "dns_upstreams must be a list of nonblank, single-line strings, such as ['10.0.0.53', '/corp.internal/10.1.1.53']"
+
+# explicit upstreams are checked by dnsmasq before the running config is replaced
 - name: copy dnsmasq systemd service
   tags: dns_config
-  template: src=dns/{{ item.src }} dest={{ item.dest }} owner=root group=root mode=0644
+  template:
+    src: dns/{{ item.src }}
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: 0644
+    validate: "{{ '/usr/sbin/dnsmasq --test --conf-file=%s' if item.src == 'dnsmasq.conf' and dns_enabled|bool and dns_upstreams|length > 0 else omit }}"
   with_items:
     - { src: dnsmasq.svc  ,dest: /etc/systemd/system/dnsmasq.service }
     - { src: dnsmasq.conf ,dest: /etc/dnsmasq.conf                   }

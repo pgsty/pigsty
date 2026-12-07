@@ -1,7 +1,7 @@
 {
   "annotations":{"list":[{"builtIn":1,"enable":true,"hide":true,"iconColor":"rgba(0, 211, 255, 1)","name":"Annotations \u0026 Alerts","type":"dashboard"},{"enable":true,"expr":"changes(process_start_time_seconds{ ins=~\"$ins\"}[2m]) \u003e 0","hide":false,"iconColor":"#bf1b00","name":"Restarts","showIn":0,"step":"1m","tagKeys":"instance","titleFormat":"Restart"}]},
   "author":"Ruohang Feng (rh@vonng.com)",
-  "description":"Dashboard showing Prometheus Alertmanager metrics for observing status of the cluster and possible debbuging.",
+  "description":"Dashboard showing Prometheus Alertmanager metrics for observing status of the cluster and possible debugging.",
   "editable":true,
   "fiscalYearStartMonth":0,
   "graphTooltip":1,
@@ -55,7 +55,7 @@
       "pluginVersion":"13.0.0",
       "targets":[
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"min by (ins,ip) (up{cls=\"alertmanager\"})","format":"table","instant":true,"interval":"","legendFormat":"","refId":"A"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins) (alertmanager_alerts{cls=\"alertmanager\"})","format":"table","instant":true,"interval":"","legendFormat":"","refId":"B"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins) (alertmanager_alerts{cls=\"alertmanager\", state=\"active\"})","format":"table","instant":true,"interval":"","legendFormat":"","refId":"B"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins) (alertmanager_silences{cls=\"alertmanager\", state=\"active\"})","format":"table","instant":true,"interval":"","legendFormat":"","refId":"C"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins) (rate(alertmanager_notifications_total{cls=\"alertmanager\"}[$__rate_interval]))","format":"table","instant":true,"interval":"","legendFormat":"","refId":"D"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins) (process_resident_memory_bytes{cls=\"alertmanager\"})","format":"table","instant":true,"interval":"","legendFormat":"","refId":"E"}
@@ -111,7 +111,7 @@
       "id":203,
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":false},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.0.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"sum(alertmanager_alerts{ins=~\"$ins\"})","format":"time_series","intervalFactor":1,"legendFormat":"Active Alerts","range":true,"refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"sum(alertmanager_alerts{ins=~\"$ins\", state=\"active\"})","format":"time_series","intervalFactor":1,"legendFormat":"Active Alerts","range":true,"refId":"A"}],
       "title":"Active Alerts",
       "type":"timeseries"
     },
@@ -136,7 +136,7 @@
       "id":212,
       "options":{"colorMode":"background_solid","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":12,"valueSize":18},"textMode":"value_and_name","wideLayout":true},
       "pluginVersion":"13.0.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum(alertmanager_alerts{ins=~\"$ins\"})","format":"time_series","instant":true,"interval":"","legendFormat":"Active Alerts","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum(alertmanager_alerts{ins=~\"$ins\", state=\"active\"})","format":"time_series","instant":true,"interval":"","legendFormat":"Active Alerts","refId":"A"}],
       "title":"",
       "type":"stat"
     },
@@ -281,7 +281,7 @@
         "wrapLogMessage":false
       },
       "pluginVersion":"13.0.0",
-      "targets":[{"datasource":{"type":"victoriametrics-logs-datasource","uid":"ds-vlogs"},"editorMode":"code","expr":"job:syslog ip:$ip unit:alertmanager","queryType":"range","refId":"A"}],
+      "targets":[{"datasource":{"type":"victoriametrics-logs-datasource","uid":"ds-vlogs"},"editorMode":"code","expr":"job:syslog ip:$ip unit:alertmanager","queryType":"instant","refId":"A"}],
       "title":"",
       "type":"logs"
     },
@@ -328,8 +328,6 @@
       "id":118,
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["mean","sum"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.0.0",
-      "repeat":"instance",
-      "repeatDirection":"h",
       "targets":[
         {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"sum(increase(alertmanager_notifications_total{ins=~\"$ins\"}[$__interval])) by (integration)","format":"time_series","intervalFactor":1,"legendFormat":"{{ integration}}","refId":"B"},
         {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"sum(increase(alertmanager_notifications_failed_total{ins=~\"$ins\"}[$__interval])) by (integration)","format":"time_series","interval":"","intervalFactor":1,"legendFormat":"Failed {{ integration }}","refId":"A"}
@@ -380,8 +378,6 @@
       "id":115,
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["mean"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.0.0",
-      "repeat":"instance",
-      "repeatDirection":"h",
       "targets":[
         {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"sum(histogram_quantile(0.9,rate(alertmanager_notification_latency_seconds_bucket{ins=~\"$ins\"}[$__interval]))) by (integration)","format":"time_series","intervalFactor":1,"legendFormat":"0.9q {{ integration }}","refId":"B"},
         {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"sum(histogram_quantile(0.99,rate(alertmanager_notification_latency_seconds_bucket{ins=~\"$ins\"}[$__interval]))) by (integration)","format":"time_series","interval":"","intervalFactor":1,"legendFormat":"0.99q {{ integration }}","refId":"A"}
@@ -428,12 +424,10 @@
             },
             "overrides":[{"matcher":{"id":"byName","options":"active"},"properties":[{"id":"color","value":{"fixedColor":"#bf1b00","mode":"fixed"}}]},{"matcher":{"id":"byName","options":"suppressed"},"properties":[{"id":"color","value":{"fixedColor":"#2f575e","mode":"fixed"}}]}]
           },
-          "gridPos":{"h":6,"w":24,"x":0,"y":40},
+          "gridPos":{"h":6,"w":12,"x":0,"y":40},
           "id":6,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":false},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"sum(alertmanager_alerts{ins=~\"$ins\"}) by (state)","format":"time_series","intervalFactor":1,"legendFormat":"{{state}}","refId":"A"}],
           "title":"Active alerts in $ins",
           "type":"timeseries"
@@ -472,12 +466,10 @@
             },
             "overrides":[{"matcher":{"id":"byName","options":"resolved"},"properties":[{"id":"color","value":{"fixedColor":"#7eb26d","mode":"fixed"}},{"id":"custom.transform","value":"negative-Y"}]},{"matcher":{"id":"byName","options":"firing"},"properties":[{"id":"color","value":{"fixedColor":"#99440a","mode":"fixed"}}]}]
           },
-          "gridPos":{"h":6,"w":24,"x":12,"y":40},
+          "gridPos":{"h":6,"w":12,"x":12,"y":40},
           "id":8,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":false},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"sum(increase(alertmanager_alerts_received_total{ins=~\"$ins\"}[$__interval])) by (status)","format":"time_series","interval":"","intervalFactor":1,"legendFormat":"{{ status }}","refId":"A"}],
           "title":"Received alerts by status for $ins",
           "type":"timeseries"
@@ -523,12 +515,10 @@
               "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
             }
           },
-          "gridPos":{"h":6,"w":24,"x":0,"y":41},
+          "gridPos":{"h":6,"w":12,"x":0,"y":41},
           "id":57,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_cluster_health_score{ins=~\"$ins\"}","format":"time_series","intervalFactor":1,"legendFormat":"Cluster health score","refId":"A"}],
           "title":"Cluster health score for $ins",
           "type":"timeseries"
@@ -565,12 +555,10 @@
               "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
             }
           },
-          "gridPos":{"h":6,"w":24,"x":12,"y":41},
+          "gridPos":{"h":6,"w":12,"x":12,"y":41},
           "id":38,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_cluster_members{ins=~\"$ins\"}","format":"time_series","intervalFactor":1,"legendFormat":"Number of cluster members","refId":"A"},
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_cluster_failed_peers{ins=~\"$ins\"}","format":"time_series","intervalFactor":1,"legendFormat":"Number of failed peers","refId":"B"}
@@ -580,7 +568,7 @@
         },
         {
           "datasource":{"type":"prometheus","uid":"$datasource"},
-          "description":"On positive axis shows number of peers that joined the cluster and on negative axis number of peers that left the cluster.",
+          "description":"Counts of peers that joined or left the Alertmanager cluster during each query interval.",
           "fieldConfig":{
             "defaults":{
               "color":{"mode":"palette-classic"},
@@ -610,15 +598,13 @@
               "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
             }
           },
-          "gridPos":{"h":6,"w":24,"x":0,"y":47},
+          "gridPos":{"h":6,"w":12,"x":0,"y":47},
           "id":75,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
-            {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_cluster_peers_left_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Cluster joined peers","refId":"A"},
-            {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_cluster_peers_joined_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Cluster left peers","refId":"B"}
+            {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_cluster_peers_left_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Cluster left peers","refId":"A"},
+            {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_cluster_peers_joined_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Cluster joined peers","refId":"B"}
           ],
           "title":"Cluster peers left/joined on $ins",
           "type":"timeseries"
@@ -655,12 +641,10 @@
               "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
             }
           },
-          "gridPos":{"h":6,"w":24,"x":12,"y":47},
+          "gridPos":{"h":6,"w":12,"x":12,"y":47},
           "id":68,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_cluster_reconnections_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Successful reconnections","refId":"A"},
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_cluster_reconnections_failed_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Failed reconnections","refId":"B"}
@@ -700,12 +684,10 @@
               "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
             }
           },
-          "gridPos":{"h":6,"w":24,"x":0,"y":53},
+          "gridPos":{"h":6,"w":12,"x":0,"y":53},
           "id":48,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"sum(increase(alertmanager_cluster_messages_sent_total{ins=~\"$ins\"}[$__interval])) by (msg_type)","format":"time_series","intervalFactor":1,"legendFormat":"sent {{msg_type}}","refId":"A"},
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"sum(increase(alertmanager_cluster_messages_received_total{ins=~\"$ins\"}[$__interval])) by (msg_type)","format":"time_series","intervalFactor":1,"legendFormat":"received {{msg_type}}","refId":"B"}
@@ -745,12 +727,10 @@
               "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
             }
           },
-          "gridPos":{"h":6,"w":24,"x":12,"y":53},
+          "gridPos":{"h":6,"w":12,"x":12,"y":53},
           "id":53,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"sum(increase(alertmanager_cluster_messages_sent_size_total{ins=~\"$ins\"}[$__interval])) by (msg_type)","format":"time_series","intervalFactor":1,"legendFormat":"sent {{msg_type}}","refId":"A"},
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"sum(increase(alertmanager_cluster_messages_received_size_total{ins=~\"$ins\"}[$__interval])) by (msg_type)","format":"time_series","intervalFactor":1,"legendFormat":"received {{msg_type}}","refId":"B"}
@@ -794,8 +774,6 @@
           "id":62,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_cluster_messages_pruned_total{ins=~\"$ins\"}","format":"time_series","intervalFactor":1,"legendFormat":"Pruned messages","refId":"A"},
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_cluster_messages_queued{ins=~\"$ins\"}","format":"time_series","intervalFactor":1,"legendFormat":"Queued messages","refId":"B"}
@@ -847,8 +825,6 @@
           "id":314,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_oversized_gossip_message_sent_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"{{key}}","refId":"A"},
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_oversized_gossip_message_dropped_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"dropped {{key}}","refId":"B"},
@@ -892,8 +868,6 @@
           "id":307,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"histogram_quantile(1,rate(alertmanager_oversize_gossip_message_duration_seconds_bucket{ins=~\"$ins\"}[$__interval]))","format":"time_series","intervalFactor":1,"legendFormat":"{{key}}","refId":"A"}],
           "title":"Duration of oversized gossip messages on $ins",
           "type":"timeseries"
@@ -933,8 +907,6 @@
           "id":303,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_silences_gossip_messages_propagated_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"silences","refId":"A"},
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_nflog_gossip_messages_propagated_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"nf_log","refId":"B"}
@@ -986,8 +958,6 @@
           "id":94,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_nflog_queries_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Nflog query count","refId":"A"},
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_nflog_query_errors_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Nflog query errors","refId":"B"}
@@ -1030,8 +1000,6 @@
           "id":106,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"histogram_quantile(1,rate(alertmanager_nflog_query_duration_seconds_bucket{ins=~\"$ins\"}[$__interval]))","format":"time_series","intervalFactor":1,"legendFormat":"Nflog query duration","refId":"A"}],
           "title":"Nflog query duration for $ins",
           "type":"timeseries"
@@ -1071,8 +1039,6 @@
           "id":97,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_nflog_snapshot_size_bytes{ins=~\"$ins\"}","format":"time_series","intervalFactor":1,"legendFormat":"Nflog snapshot size","refId":"A"}],
           "title":"Nflog snapshot size for $ins",
           "type":"timeseries"
@@ -1112,8 +1078,6 @@
           "id":101,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"rate(alertmanager_nflog_snapshot_duration_seconds_sum{ins=~\"$ins\"}[$__interval]) / rate(alertmanager_nflog_snapshot_duration_seconds_count{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Nflog snapshot duration","refId":"A"}],
           "title":"Nflog snapshot duration for $ins",
           "type":"timeseries"
@@ -1153,8 +1117,6 @@
           "id":92,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_nflog_gc_duration_seconds{ins=~\"$ins\"}","format":"time_series","intervalFactor":1,"legendFormat":"Nflog GC duration","refId":"A"}],
           "title":"Nflog Go GC time for $ins",
           "type":"timeseries"
@@ -1203,8 +1165,6 @@
           "id":129,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_silences{ins=~\"$ins\"}","format":"time_series","intervalFactor":1,"legendFormat":"{{state}}","refId":"A"}],
           "title":"Silences count by state on $ins",
           "type":"timeseries"
@@ -1244,8 +1204,6 @@
           "id":134,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_silences_queries_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Silences query count","refId":"A"},
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"increase(alertmanager_silences_query_errors_total{ins=~\"$ins\"}[$__interval])","format":"time_series","intervalFactor":1,"legendFormat":"Silences query fails","refId":"B"}
@@ -1288,8 +1246,6 @@
           "id":138,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"histogram_quantile(1,rate(alertmanager_silences_query_duration_seconds_bucket{ins=~\"$ins\"}[$__interval]))","format":"time_series","intervalFactor":1,"legendFormat":"Silences query duration","refId":"A"}],
           "title":"Silences query duration on $ins",
           "type":"timeseries"
@@ -1329,8 +1285,6 @@
           "id":149,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_silences_snapshot_size_bytes{ins=~\"$ins\"}","format":"time_series","intervalFactor":1,"legendFormat":"Silences snapshot size","refId":"A"}],
           "title":"Silences snapshot size on $ins",
           "type":"timeseries"
@@ -1370,8 +1324,6 @@
           "id":143,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_silences_snapshot_duration_seconds{ins=~\"$ins\", quantile=\"0.99\"}","format":"time_series","intervalFactor":1,"legendFormat":"Silences snapshot duration","refId":"A"}],
           "title":"Silences snapshot duration on $ins",
           "type":"timeseries"
@@ -1411,8 +1363,6 @@
           "id":131,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"alertmanager_silences_gc_duration_seconds{ins=~\"$ins\"}","format":"time_series","intervalFactor":1,"legendFormat":"Silences GC duration","refId":"A"}],
           "title":"Silences GC duration on $ins",
           "type":"timeseries"
@@ -1461,8 +1411,6 @@
           "id":175,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {
               "datasource":{"type":"prometheus","uid":"$datasource"},
@@ -1519,8 +1467,6 @@
           "id":177,
           "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "repeat":"instance",
-          "repeatDirection":"h",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"process_resident_memory_bytes{ins=~\"$ins\"}","format":"time_series","interval":"","intervalFactor":1,"legendFormat":"{{ instance }}","refId":"E"},
             {"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"max(kube_pod_container_resource_limits_memory_bytes{pod=~\"$ins\"}) by (pod)","format":"time_series","intervalFactor":1,"legendFormat":"Limit {{ pod }}","refId":"A"}

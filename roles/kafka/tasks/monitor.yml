@@ -3,24 +3,39 @@
 # Configure Protocol Exporter                   [kafka_exporter]
 #--------------------------------------------------------------#
 # at most two broker-capable nodes with the lowest kafka_seq run kafka_exporter;
-# in scram mode it trusts the system-wide pigsty ca at /etc/pki/ca.crt
-- name: configure selected kafka exporter replica
+# in scram mode it trusts the system-wide pigsty ca at /etc/pki/ca.crt. Every
+# other node has it stopped and disabled (the packaged unit included) while
+# its unit still exists, and only then loses the role-owned env and unit
+- name: render kafka exporter env and unit on selected replicas
   when: inventory_hostname in kafka_exporter_hosts_internal
-  block:
-    - name: render kafka exporter env and unit
-      no_log: "{{ kafka_security == 'scram' }}"
-      template: src={{ item.src }} dest={{ item.dest }} owner=root group={{ item.group }} mode={{ item.mode }}
-      loop:
-        - { src: kafka_exporter.env.j2  ,dest: /etc/default/kafka_exporter                ,group: prometheus ,mode: "0640" }
-        - { src: kafka_exporter.service ,dest: /etc/systemd/system/kafka_exporter.service ,group: root       ,mode: "0644" }
-      register: kafka_exporter_render_internal
-    - name: launch selected kafka exporter
-      when: not ansible_check_mode
-      systemd:
-        name: kafka_exporter
-        state: "{{ 'restarted' if kafka_exporter_render_internal.changed else 'started' }}"
-        enabled: true
-        daemon_reload: true
+  no_log: "{{ kafka_security == 'scram' }}"
+  template: src={{ item.src }} dest={{ item.dest }} owner=root group=root mode={{ item.mode }}
+  loop:
+    - { src: kafka_exporter.env.j2  ,dest: /etc/default/kafka_exporter                ,mode: "0640" }
+    - { src: kafka_exporter.service ,dest: /etc/systemd/system/kafka_exporter.service ,mode: "0644" }
+  register: kafka_exporter_render_internal
+
+# a missing unit on an unselected node is as good as a stopped one
+- name: converge kafka exporter service
+  when: not ansible_check_mode
+  vars:
+    kafka_exporter_selected: "{{ inventory_hostname in kafka_exporter_hosts_internal }}"
+  systemd:
+    name: kafka_exporter
+    state: >-
+      {{ ('restarted' if kafka_exporter_render_internal is changed else 'started')
+         if kafka_exporter_selected | bool else 'stopped' }}
+    enabled: "{{ kafka_exporter_selected | bool }}"
+    daemon_reload: true
+  register: kafka_exporter_service_internal
+  failed_when: kafka_exporter_service_internal is failed and kafka_exporter_selected | bool
+
+- name: remove kafka exporter env and unit on unselected nodes
+  when: inventory_hostname not in kafka_exporter_hosts_internal
+  file: path={{ item }} state=absent
+  loop:
+    - /etc/default/kafka_exporter
+    - /etc/systemd/system/kafka_exporter.service
 
 #--------------------------------------------------------------#
 # Register Monitoring Targets      [add_metrics][kafka_register]

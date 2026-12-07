@@ -47,7 +47,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"All instances among pgsql cluster ${cls}\n\nInstance: Goto PGSQL Instance\n\nIP: Goto PGSQL Node\n\nStatus: Goto PGSQL Service\n\nLoad: max(cpu,postgres,pgbouncer)\n\nSpace: Disk space usage max(all device)\n\nProxy: session number, Goto Haproxy Admin Page",
+      "description":"One row per PostgreSQL instance in ${cls}. TPS counts commits and rollbacks per second over one minute. Xact RT is the mean duration of PgBouncer transactions over that minute. Conn% is the number of connected backends divided by the instance connection limit.",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"max":1.2,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0}]}},
         "overrides":[
@@ -59,48 +59,27 @@
               {"id":"custom.width","value":80},
               {"id":"mappings","value":[{"options":{"0":{"color":"#3e668f","index":1,"text":"primary"},"1":{"color":"#346f36cc","index":0,"text":"replica"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"transparent","index":2}},"type":"special"}]},
               {"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},
-              {"id":"links","value":[{"title":"PGSQL Service for ${cls}-${__data.fields.Status}","url":"/d/pgsql-service?var-svc=${__data.fields.Cluster}-${__data.fields.Status}\u0026${__url_time_range}"}]}
+              {"id":"links","value":[{"title":"PGSQL Service for ${cls}-${__value.text}","url":"/d/pgsql-service?var-svc=${cls}-${__value.text}\u0026${__url_time_range}"}]}
             ]
           },
           {
             "matcher":{"id":"byName","options":"Load"},
             "properties":[
               {"id":"custom.cellOptions","value":{"mode":"gradient","type":"gauge"}},
-              {"id":"color","value":{"mode":"thresholds"}},
               {"id":"unit","value":"percentunit"},
               {"id":"custom.width","value":120},
               {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.1},{"color":"#fcdb72","value":0.3},{"color":"#f79f64","value":0.5},{"color":"red","value":0.7},{"color":"#b783af","value":0.9},{"color":"text","value":1}]}},
               {"id":"decimals","value":1}
             ]
           },
-          {"matcher":{"id":"byName","options":"Cluster"},"properties":[{"id":"links","value":[{"title":"PGSQL Cluster for ${__data.fields.Cluster}","url":"/d/pgsql-cluster?var-cls=${__data.fields.Cluster}\u0026${__url_time_range}"}]}]},
-          {
-            "matcher":{"id":"byName","options":"Space"},
-            "properties":[
-              {"id":"custom.cellOptions","value":{"mode":"gradient","type":"gauge"}},
-              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":0.05},{"color":"#fcdb72","value":0.8},{"color":"#f79f64","value":0.85},{"color":"red","value":0.9},{"color":"#b783af","value":0.95},{"color":"text","value":0.99}]}},
-              {"id":"unit","value":"percentunit"},
-              {"id":"custom.width","value":120},
-              {"id":"decimals","value":1}
-            ]
-          },
-          {
-            "matcher":{"id":"byName","options":"Proxy"},
-            "properties":[
-              {"id":"custom.width","value":80},
-              {"id":"links","value":[{"targetBlank":true,"title":"HAProxy Admin Page : ${__data.fields.Instance}","url":"/haproxy/${__data.fields.Instance}/"}]},
-              {"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0},{"color":"#3275d9bf","value":0},{"color":"#55a64bbf","value":1},{"color":"#f2cc0c","value":1000},{"color":"#f79f64","value":2000},{"color":"red","value":3000}]}},
-              {"id":"custom.cellOptions","value":{"type":"color-text"}}
-            ]
-          },
-          {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
-          {"matcher":{"id":"byName","options":"QPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#3e668f","value":32},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
+          {"matcher":{"id":"byName","options":"TPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
+          {"matcher":{"id":"byName","options":"QPS"},"properties":[{"id":"custom.width","value":80},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#f79f64","value":32000}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {
             "matcher":{"id":"byName","options":"Backend"},
             "properties":[{"id":"custom.width","value":90},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":4},{"color":"#EAB839","value":20},{"color":"#EF843C","value":40},{"color":"#E24D42","value":80},{"color":"#b783af","value":100},{"color":"text","value":400}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
           },
           {
-            "matcher":{"id":"byName","options":"Query RT"},
+            "matcher":{"id":"byName","options":"Xact RT"},
             "properties":[
               {"id":"custom.width","value":80},
               {"id":"unit","value":"s"},
@@ -111,13 +90,12 @@
           },
           {
             "matcher":{"id":"byName","options":"Conn%"},
-            "properties":[{"id":"unit","value":"percentunit"},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"red","value":1}]}},{"id":"decimals","value":0},{"id":"custom.width","value":80},{"id":"custom.cellOptions","value":{"type":"color-text"}},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]}}]
+            "properties":[{"id":"unit","value":"percentunit"},{"id":"decimals","value":0},{"id":"custom.width","value":80},{"id":"custom.cellOptions","value":{"type":"color-text"}},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":0.8}]}}]
           },
-          {"matcher":{"id":"byName","options":"LB"},"properties":[{"id":"custom.width","value":80},{"id":"mappings","value":[{"options":{"1":{"index":0,"text":"Admin"}},"type":"value"}]},{"id":"links","value":[{"targetBlank":true,"title":"HAProxy Admin Page : ${__data.fields.Instance}","url":"/haproxy/${__data.fields.Instance}/"}]}]},
           {"matcher":{"id":"byName","options":"Queue"},"properties":[{"id":"custom.width","value":60},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":1}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]},
           {
             "matcher":{"id":"byName","options":"Lag"},
-            "properties":[{"id":"custom.width","value":72},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#EAB839","value":1000},{"color":"#f79f64","value":100000},{"color":"#b783af","value":100000},{"color":"red","value":1000000},{"color":"text","value":100000000}]}},{"id":"unit","value":"decbytes"},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
+            "properties":[{"id":"custom.width","value":72},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#EAB839","value":1000},{"color":"#b783af","value":100000},{"color":"red","value":1000000},{"color":"text","value":100000000}]}},{"id":"unit","value":"decbytes"},{"id":"custom.cellOptions","value":{"type":"color-text"}}]
           },
           {"matcher":{"id":"byName","options":"Up"},"properties":[{"id":"custom.width","value":90},{"id":"mappings","value":[{"options":{"0":{"color":"#cc4637d9","index":0,"text":"Dead"},"1":{"color":"#346f36cc","index":1,"text":"Alive"}},"type":"value"}]},{"id":"custom.cellOptions","value":{"type":"color-background"}}]}
         ]
@@ -156,7 +134,6 @@
               "Time 9":true,
               "Value #A":false,
               "Value #B":false,
-              "Value #H":false,
               "__name__":true,
               "__name__ 1":true,
               "__name__ 2":true,
@@ -194,7 +171,7 @@
               "job 7":true
             },
             "indexByName":{"Time 1":10,"Time 2":13,"Time 3":16,"Time 4":17,"Time 5":19,"Time 6":20,"Value #A":1,"Value #B":4,"Value #C":5,"Value #D":0,"Value #E":7,"Value #G":6,"__name__ 1":11,"__name__ 2":14,"__name__ 3":22,"cls 1":18,"cls 2":8,"cls 3":23,"ins":2,"instance 1":21,"instance 2":24,"ip 1":3,"ip 2":9,"ip 3":25,"job 1":12,"job 2":15,"job 3":26},
-            "renameByName":{"Time 4":"","Value #A":"Role","Value #B":"Load","Value #C":"TPS","Value #D":"Up","Value #E":"Backend","Value #F":"Query RT","Value #G":"Conn%","Value #H":"LB","Value #I":"QPS","Value #J":"Queue","Value #K":"Lag","cls 1":"","cls 2":"","ins":"Instance","ip":"IP","ip 1":"IP"}
+            "renameByName":{"Time 4":"","Value #A":"Role","Value #B":"Load","Value #C":"TPS","Value #D":"Up","Value #E":"Backend","Value #F":"Xact RT","Value #G":"Conn%","Value #I":"QPS","Value #J":"Queue","Value #K":"Lag","cls 1":"","cls 2":"","ins":"Instance","ip":"IP","ip 1":"IP"}
           }
         }
       ],
@@ -293,7 +270,8 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0}]},
+          "unit":"Bps"
         }
       },
       "gridPos":{"h":7,"w":12,"x":0,"y":14},
@@ -302,7 +280,8 @@
       "pluginVersion":"13.0.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"pg:ins:lsn_rate1m{ins=\"$ins\"}","interval":"","legendFormat":"LSN Rate","refId":"A"}],
       "title":"LSN Rate",
-      "type":"timeseries"
+      "type":"timeseries",
+      "description":"WAL position advance in bytes per second over one minute for the selected instance."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
@@ -439,7 +418,7 @@
           "links":[{"title":"PGSQL Query for ${ins}","url":"/d/pgsql-query?var-ins=${ins}\u0026${__url_time_range}"}],
           "mappings":[{"options":{"match":"null+nan","result":{"color":"gray","index":0,"text":"∅"}},"type":"special"}],
           "min":0,
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"yellow","value":2},{"color":"orange","value":10},{"color":"red","value":30},{"color":"purple","value":90},{"color":"text","value":100}]},
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"yellow","value":0.02},{"color":"orange","value":0.1},{"color":"red","value":0.3},{"color":"purple","value":0.9},{"color":"text","value":1.0}]},
           "unit":"percentunit"
         }
       },
@@ -449,7 +428,8 @@
       "pluginVersion":"13.0.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"pg:db:age{ins=\"$ins\"}","interval":"","legendFormat":"{{ datname }}","refId":"A"}],
       "title":"Age Usage",
-      "type":"timeseries"
+      "type":"timeseries",
+      "description":"Age of the oldest unfrozen transaction ID in each database on this instance, divided by 2,147,483,647. Color bands begin at 2%, 10%, 30%, 90% and 100%."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
@@ -525,18 +505,19 @@
             "thresholdsStyle":{"mode":"off"}
           },
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
-          "unit":"decbytes"
+          "unit":"Bps"
         },
-        "overrides":[{"matcher":{"id":"byName","options":"Clean"},"properties":[{"id":"color","value":{"fixedColor":"#346f36cc","mode":"fixed"}}]},{"matcher":{"id":"byName","options":"Backend"},"properties":[{"id":"color","value":{"fixedColor":"#f79f64","mode":"fixed"}}]},{"matcher":{"id":"byName","options":"Checkpoint"},"properties":[{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}}]}]
+        "overrides":[{"matcher":{"id":"byName","options":"Clean"},"properties":[{"id":"color","value":{"fixedColor":"#346f36cc","mode":"fixed"}}]},{"matcher":{"id":"byName","options":"Backend"},"properties":[{"id":"color","value":{"fixedColor":"#f79f64","mode":"fixed"}}]},{"matcher":{"id":"byName","options":"Other Backend (IO)"},"properties":[{"id":"color","value":{"fixedColor":"#EAB839","mode":"fixed"}}]},{"matcher":{"id":"byName","options":"Checkpoint"},"properties":[{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}}]}]
       },
       "gridPos":{"h":8,"w":12,"x":0,"y":35},
       "id":168,
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["max"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.0.0",
       "targets":[
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"rate(pg_bgwriter_buffers_clean{ins=\"$ins\"}[1m]) * 8192","interval":"","legendFormat":"Clean","refId":"A"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"(rate(pg_checkpointer_buffers_written{ins=\"$ins\"}[1m]) or rate(pg_bgwriter_buffers_checkpoint{ins=\"$ins\"}[1m])) * 8192","interval":"","legendFormat":"Checkpoint","refId":"B"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"rate(pg_bgwriter_buffers_backend{ins=\"$ins\"}[1m]) * 8192","instant":true,"interval":"","legendFormat":"Backend","refId":"C"}
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"rate(pg_bgwriter_buffers_clean{ins=\"$ins\"}[1m]) * on (ins) max by (ins) (pg_setting_block_size{ins=\"$ins\"})","interval":"","legendFormat":"Clean","range":true,"refId":"A"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"(rate(pg_checkpointer_buffers_written{ins=\"$ins\"}[1m]) or rate(pg_bgwriter_buffers_checkpoint{ins=\"$ins\"}[1m])) * on (ins) max by (ins) (pg_setting_block_size{ins=\"$ins\"})","interval":"","legendFormat":"Checkpoint","range":true,"refId":"B"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"rate(pg_bgwriter_buffers_backend{ins=\"$ins\"}[1m]) * on (ins) max by (ins) (pg_setting_block_size{ins=\"$ins\"})","instant":false,"interval":"","legendFormat":"Backend","range":true,"refId":"C"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum by (ins) (rate(pg_io_write_bytes{ins=\"$ins\", object=\"relation\", type!~\"background writer|checkpointer\"}[1m])) or ((sum by (ins) (rate(pg_io_writes{ins=\"$ins\", object=\"relation\", type!~\"background writer|checkpointer\"}[1m])) * on (ins) max by (ins) (pg_setting_block_size{ins=\"$ins\"})) and on (ins) pg_meta_info{ins=\"$ins\", ver_num=~\"17[0-9]{4}\"})","instant":false,"interval":"","legendFormat":"Other Backend (IO)","range":true,"refId":"D"}
       ],
       "title":"Buffer Flush",
       "type":"timeseries"
@@ -573,9 +554,6 @@
           "unit":"decbytes"
         },
         "overrides":[
-          {"matcher":{"id":"byName","options":"Clean"},"properties":[{"id":"color","value":{"fixedColor":"#346f36cc","mode":"fixed"}}]},
-          {"matcher":{"id":"byName","options":"Backend"},"properties":[{"id":"color","value":{"fixedColor":"#f79f64","mode":"fixed"}}]},
-          {"matcher":{"id":"byName","options":"Checkpoint"},"properties":[{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}}]},
           {"matcher":{"id":"byName","options":"Alloc"},"properties":[{"id":"color","value":{"fixedColor":"super-light-red","mode":"fixed"}}]}
         ]
       },
@@ -835,7 +813,7 @@
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":68},"id":249,"title":"Blocks","type":"row"},
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Database 4k blocks access",
+      "description":"Bytes accessed over the last minute, counting buffer hits and block reads. Uses the instance's block size, or 8 KiB if the setting is unavailable.",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"palette-classic"},
@@ -866,19 +844,19 @@
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"decbytes"
         },
-        "overrides":[{"matcher":{"id":"byName","options":"Clean"},"properties":[{"id":"color","value":{"fixedColor":"#346f36cc","mode":"fixed"}}]},{"matcher":{"id":"byName","options":"Backend"},"properties":[{"id":"color","value":{"fixedColor":"#f79f64","mode":"fixed"}}]},{"matcher":{"id":"byName","options":"Checkpoint"},"properties":[{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}}]}]
+        "overrides":[]
       },
       "gridPos":{"h":8,"w":12,"x":0,"y":69},
       "id":182,
       "options":{"legend":{"calcs":["max"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"12.3.1",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"pg:db:blks_access_1m{ins=\"$ins\"} * 4096","interval":"","legendFormat":"{{ datname }}","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"pg:db:blks_access_1m{ins=\"$ins\"} * scalar(max(pg_setting_block_size{ins=\"$ins\"}) or vector(8192))","interval":"","legendFormat":"{{ datname }}","refId":"A"}],
       "title":"Blocks Access 1m",
       "type":"timeseries"
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Database 4k blocks read",
+      "description":"Bytes read by PostgreSQL over the last minute. Uses the instance's block size, or 8 KiB if the setting is unavailable.",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"palette-classic"},
@@ -909,19 +887,19 @@
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"decbytes"
         },
-        "overrides":[{"matcher":{"id":"byName","options":"Clean"},"properties":[{"id":"color","value":{"fixedColor":"#346f36cc","mode":"fixed"}}]},{"matcher":{"id":"byName","options":"Backend"},"properties":[{"id":"color","value":{"fixedColor":"#f79f64","mode":"fixed"}}]},{"matcher":{"id":"byName","options":"Checkpoint"},"properties":[{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}}]}]
+        "overrides":[]
       },
       "gridPos":{"h":8,"w":12,"x":12,"y":69},
       "id":187,
       "options":{"legend":{"calcs":["max"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"12.3.1",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"pg:db:blks_read_1m{ins=\"$ins\"} * 4096","interval":"","legendFormat":"{{ datname }}","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"pg:db:blks_read_1m{ins=\"$ins\"} * scalar(max(pg_setting_block_size{ins=\"$ins\"}) or vector(8192))","interval":"","legendFormat":"{{ datname }}","refId":"A"}],
       "title":"Blocks Read 1m",
       "type":"timeseries"
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Database 4k blocks hit ratio in last 1 minute",
+      "description":"Fraction of block requests served from the PostgreSQL buffer cache over the last minute.",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"palette-classic"},
@@ -1007,8 +985,8 @@
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
       "fieldConfig":{
-        "defaults":{"color":{"mode":"thresholds"},"mappings":[{"options":{"-1":{"color":"gray","index":1,"text":"N/A"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"super-light-green","index":0,"text":"N/A"}},"type":"special"}],"thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":1}]}},
-        "overrides":[{"matcher":{"id":"byName","options":"Last Finish"},"properties":[{"id":"unit","value":"s"}]}]
+        "defaults":{"color":{"mode":"thresholds"},"mappings":[{"options":{"-1":{"color":"gray","index":1,"text":"N/A"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"gray","index":0,"text":"N/A"}},"type":"special"}],"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#cc4637d9","value":1}]}},
+        "overrides":[]
       },
       "gridPos":{"h":8,"w":3,"x":21,"y":77},
       "id":220,
@@ -1101,7 +1079,7 @@
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
       "fieldConfig":{
-        "defaults":{"color":{"mode":"thresholds"},"mappings":[{"options":{"match":"null+nan","result":{"color":"#f79f64","index":0,"text":"N/A"}},"type":"special"}],"thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":1}]}},
+        "defaults":{"color":{"mode":"thresholds"},"mappings":[{"options":{"match":"null+nan","result":{"color":"#f79f64","index":0,"text":"N/A"}},"type":"special"}],"thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#346f36cc","value":1}]},"unit":"s"},
         "overrides":[{"matcher":{"id":"byName","options":"Last Finish"},"properties":[{"id":"unit","value":"s"}]},{"matcher":{"id":"byName","options":"Last Failure"},"properties":[{"id":"unit","value":"s"}]}]
       },
       "gridPos":{"h":7,"w":3,"x":21,"y":86},
@@ -1109,11 +1087,12 @@
       "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"auto","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"auto","wideLayout":true},
       "pluginVersion":"12.3.1",
       "targets":[
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"time() - pg_archiver_last_finish_time{ins=\"$ins\"}","instant":true,"interval":"","legendFormat":"Last Finish","refId":"A"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"time() - pg_archiver_last_failed_time{ins=\"$ins\"}","instant":true,"interval":"","legendFormat":"Last Failure","refId":"B"}
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"time() - pg_archiver_finish_time{ins=\"$ins\"}","instant":true,"interval":"","legendFormat":"Last Finish","refId":"A"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"time() - pg_archiver_failed_time{ins=\"$ins\"}","instant":true,"interval":"","legendFormat":"Last Failure","refId":"B"}
       ],
       "title":"",
-      "type":"stat"
+      "type":"stat",
+      "description":"Elapsed seconds since the last successful WAL archive and the last failed attempt. A missing failure timestamp is normal when archiving has never failed."
     },
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":93},"id":251,"title":"Memory","type":"row"},
     {
@@ -1190,9 +1169,7 @@
         },
         "overrides":[
           {"matcher":{"id":"byName","options":"▲PageIn"},"properties":[{"id":"color","value":{"fixedColor":"#346f36cc","mode":"fixed"}}]},
-          {"matcher":{"id":"byName","options":"▲SwapIn"},"properties":[{"id":"color","value":{"fixedColor":"#cc4637d9","mode":"fixed"}}]},
-          {"matcher":{"id":"byName","options":"▼PageOut"},"properties":[{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}}]},
-          {"matcher":{"id":"byName","options":"▼SwapOut"},"properties":[{"id":"color","value":{"fixedColor":"#f79f64","mode":"fixed"}}]}
+          {"matcher":{"id":"byName","options":"▼PageOut"},"properties":[{"id":"color","value":{"fixedColor":"#3e668f","mode":"fixed"}}]}
         ]
       },
       "gridPos":{"h":6,"w":12,"x":12,"y":94},
@@ -1337,7 +1314,7 @@
           "options":{
             "excludeByName":{"Time":true,"Time 1":true,"Time 10":true,"Time 11":true,"Time 12":true,"Time 2":true,"Time 3":true,"Time 4":true,"Time 5":true,"Time 6":true,"Time 7":true,"Time 8":true,"Time 9":true,"Value #A":false,"__name__":true,"cls":true,"ins":true,"instance":true,"job":true},
             "indexByName":{"Time 1":13,"Time 10":22,"Time 11":23,"Time 12":24,"Time 2":14,"Time 3":15,"Time 4":16,"Time 5":17,"Time 6":18,"Time 7":19,"Time 8":20,"Time 9":21,"Value #A":1,"Value #B":2,"Value #C":3,"Value #D":4,"Value #E":5,"Value #F":6,"Value #H":7,"Value #I":8,"Value #J":9,"Value #K":10,"Value #L":11,"Value #M":12,"device":0},
-            "renameByName":{"Time 1":"","Value #A":"util","Value #B":"queue","Value #C":"r/s","Value #D":"w/s","Value #E":"mr/s","Value #F":"mw/s","Value #G":"iNode Used","Value #H":"rB/s","Value #I":"wB/s","Value #J":"r_await","Value #K":"w_await","Value #L":"r_batch","Value #M":"w_batch","device":"Disk","fstype":"FS","mountpoint":"Path"}
+            "renameByName":{"Time 1":"","Value #A":"util","Value #B":"queue","Value #C":"r/s","Value #D":"w/s","Value #E":"mr/s","Value #F":"mw/s","Value #H":"rB/s","Value #I":"wB/s","Value #J":"r_await","Value #K":"w_await","Value #L":"r_batch","Value #M":"w_batch","device":"Disk"}
           }
         }
       ],
@@ -1375,7 +1352,7 @@
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]},
           "unit":"short"
         },
-        "overrides":[{"matcher":{"id":"byName","options":"/dfa/"},"properties":[{"id":"custom.fillOpacity","value":50},{"id":"custom.lineWidth","value":2}]}]
+        "overrides":[]
       },
       "gridPos":{"h":6,"w":12,"x":0,"y":112},
       "id":204,
@@ -1417,7 +1394,7 @@
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]},
           "unit":"Bps"
         },
-        "overrides":[{"matcher":{"id":"byName","options":"/dfa/"},"properties":[{"id":"custom.fillOpacity","value":40},{"id":"custom.fillOpacity","value":10},{"id":"custom.lineWidth","value":2}]}]
+        "overrides":[]
       },
       "gridPos":{"h":6,"w":12,"x":12,"y":112},
       "id":202,
@@ -1468,24 +1445,34 @@
       "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
       "pluginVersion":"12.3.1",
       "targets":[
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"node:fs:size_bytes{ip=\"$ip\"}","format":"table","instant":true,"interval":"","legendFormat":"Total","refId":"A"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device) (node:fs:avail_bytes{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"Avail","refId":"B"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device) (node:fs:size_bytes{ip=\"$ip\"} - node:fs:avail_bytes{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"Used","refId":"C"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device) (node:fs:space_usage{ins=\"$ins\"})","format":"table","interval":"","legendFormat":"Usage","refId":"D"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device) (node:fs:inode_total{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"iNodes","refId":"E"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device) (node:fs:inode_free{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"iNode Free","refId":"F"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device) (node:fs:inode_used{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"iNode Used","refId":"G"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device) (node:fs:inode_usage{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"iNode Usage","refId":"H"},
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"min by (device) (node_filesystem_readonly{ip=\"$ip\", fstype!~\"(n|root|tmp)fs.*\"})","format":"table","instant":true,"interval":"","legendFormat":"Readonly","refId":"I"}
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device, mountpoint, fstype) (node:fs:size_bytes{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"Total","refId":"A"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device, mountpoint, fstype) (node:fs:avail_bytes{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"Avail","refId":"B"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device, mountpoint, fstype) (node:fs:size_bytes{ip=\"$ip\"} - node:fs:avail_bytes{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"Used","refId":"C"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device, mountpoint, fstype) (node:fs:space_usage{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"Usage","refId":"D"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device, mountpoint, fstype) (node:fs:inode_total{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"iNodes","refId":"E"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device, mountpoint, fstype) (node:fs:inode_free{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"iNode Free","refId":"F"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device, mountpoint, fstype) (node:fs:inode_used{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"iNode Used","refId":"G"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (device, mountpoint, fstype) (node:fs:inode_usage{ip=\"$ip\"})","format":"table","instant":true,"interval":"","legendFormat":"iNode Usage","refId":"H"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"min by (device, mountpoint, fstype) (node_filesystem_readonly{ip=\"$ip\", fstype!~\"(n|root|tmp)fs.*\"})","format":"table","instant":true,"interval":"","legendFormat":"Readonly","refId":"I"}
       ],
       "title":"",
       "transformations":[
-        {"id":"seriesToColumns","options":{"byField":"device"}},
+        {"id":"filterFieldsByName","options":{"exclude":{"names":["Time","__name__"]}}},
+        {"filter":{"id":"byRefId","options":"A"},"id":"organize","options":{"renameByName":{"Value":"Size"}}},
+        {"filter":{"id":"byRefId","options":"B"},"id":"organize","options":{"renameByName":{"Value":"Free"}}},
+        {"filter":{"id":"byRefId","options":"C"},"id":"organize","options":{"renameByName":{"Value":"Used"}}},
+        {"filter":{"id":"byRefId","options":"D"},"id":"organize","options":{"renameByName":{"Value":"Usage"}}},
+        {"filter":{"id":"byRefId","options":"E"},"id":"organize","options":{"renameByName":{"Value":"iNodes"}}},
+        {"filter":{"id":"byRefId","options":"F"},"id":"organize","options":{"renameByName":{"Value":"iNode Free"}}},
+        {"filter":{"id":"byRefId","options":"G"},"id":"organize","options":{"renameByName":{"Value":"iNode Used"}}},
+        {"filter":{"id":"byRefId","options":"H"},"id":"organize","options":{"renameByName":{"Value":"iNode Usage"}}},
+        {"filter":{"id":"byRefId","options":"I"},"id":"organize","options":{"renameByName":{"Value":"Readonly"}}},
+        {"id":"merge","options":{}},
         {
           "id":"organize",
           "options":{
-            "excludeByName":{"Time":true,"Time 1":true,"Time 2":true,"Time 3":true,"Time 4":true,"Time 5":true,"Time 6":true,"Time 7":true,"Time 8":true,"Time 9":true,"Value #A":false,"__name__":true,"cls":true,"ins":true,"instance":true,"job":true},
-            "indexByName":{"Time 1":12,"Time 2":13,"Time 3":14,"Time 4":15,"Time 5":16,"Time 6":17,"Time 7":18,"Time 8":19,"Time 9":20,"Value #A":6,"Value #B":7,"Value #C":8,"Value #D":4,"Value #E":9,"Value #F":10,"Value #G":11,"Value #H":5,"Value #I":3,"__name__":21,"cls":22,"device":1,"fstype":2,"ins":23,"instance":24,"job":25,"mountpoint":0},
+            "excludeByName":{},
+            "indexByName":{"Free":7,"Readonly":3,"Size":6,"Usage":4,"Used":8,"Value #A":6,"Value #B":7,"Value #C":8,"Value #D":4,"Value #E":9,"Value #F":10,"Value #G":11,"Value #H":5,"Value #I":3,"device":1,"fstype":2,"iNode Free":10,"iNode Usage":5,"iNode Used":11,"iNodes":9,"mountpoint":0},
             "renameByName":{"Value #A":"Size","Value #B":"Free","Value #C":"Used","Value #D":"Usage","Value #E":"iNodes","Value #F":"iNode Free","Value #G":"iNode Used","Value #H":"iNode Usage","Value #I":"Readonly","device":"Disk","fstype":"FS","mountpoint":"Path"}
           }
         }
@@ -1610,7 +1597,7 @@
               "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":null},{"color":"red","value":80}]},
               "unit":"short"
             },
-            "overrides":[{"matcher":{"id":"byName","options":"/dfa/"},"properties":[{"id":"custom.fillOpacity","value":50},{"id":"custom.lineWidth","value":2}]}]
+            "overrides":[]
           },
           "gridPos":{"h":6,"w":12,"x":0,"y":129},
           "id":237,
@@ -1625,7 +1612,7 @@
         },
         {
           "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-          "description":"▲ for read bandwidth, ▼ for write bandwidth",
+          "description":"Read and write bytes per second over one minute, summed across pg_stat_io contexts. PostgreSQL 18 and later report byte counters. PostgreSQL 16 and 17 report operations of one database block. Writes are plotted below zero.",
           "fieldConfig":{
             "defaults":{
               "color":{"mode":"palette-classic"},
@@ -1652,15 +1639,15 @@
               "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":null},{"color":"red","value":80}]},
               "unit":"Bps"
             },
-            "overrides":[{"matcher":{"id":"byName","options":"/dfa/"},"properties":[{"id":"custom.fillOpacity","value":40},{"id":"custom.fillOpacity","value":10},{"id":"custom.lineWidth","value":2}]}]
+            "overrides":[]
           },
           "gridPos":{"h":6,"w":12,"x":12,"y":129},
           "id":238,
           "options":{"legend":{"calcs":["mean"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"mode":"multi","sort":"none"}},
           "pluginVersion":"8.0.0",
           "targets":[
-            {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins) (rate(pg_io_reads{ins=\"$ins\"}[1m]) * pg_io_op_bytes{ins=\"$ins\"})","interval":"","legendFormat":"▲Read","range":true,"refId":"A"},
-            {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"- sum by (ins) (rate(pg_io_writes{ins=\"$ins\"}[1m]) * pg_io_op_bytes{ins=\"$ins\"})","interval":"","legendFormat":"▼Write","range":true,"refId":"B"}
+            {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"(sum by (ins) (rate(pg_io_read_bytes{ins=\"$ins\"}[1m])) or (sum by (ins) (rate(pg_io_reads{ins=\"$ins\"}[1m])) * on (ins) max by (ins) (pg_setting_block_size{ins=\"$ins\"})))","interval":"","legendFormat":"▲Read","range":true,"refId":"A"},
+            {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"-(sum by (ins) (rate(pg_io_write_bytes{ins=\"$ins\"}[1m])) or (sum by (ins) (rate(pg_io_writes{ins=\"$ins\"}[1m])) * on (ins) max by (ins) (pg_setting_block_size{ins=\"$ins\"})))","interval":"","legendFormat":"▼Write","range":true,"refId":"B"}
           ],
           "title":"Read/Write Bandwidth",
           "type":"timeseries"
@@ -1695,7 +1682,6 @@
               "unit":"short"
             },
             "overrides":[
-              {"matcher":{"id":"byName","options":"/dfa/"},"properties":[{"id":"custom.fillOpacity","value":50},{"id":"custom.lineWidth","value":2}]},
               {"matcher":{"id":"byName","options":"writes"},"properties":[{"id":"color","value":{"fixedColor":"#f79f64","mode":"fixed"}}]},
               {"matcher":{"id":"byName","options":"reads"},"properties":[{"id":"color","value":{"fixedColor":"#346f36cc","mode":"fixed"}}]},
               {"matcher":{"id":"byName","options":"writeback"},"properties":[{"id":"color","value":{"fixedColor":"#f79f64","mode":"fixed"}}]},
@@ -1780,7 +1766,7 @@
           },
           "gridPos":{"h":11,"w":24,"x":0,"y":146},
           "id":241,
-          "options":{"cellHeight":"sm","footer":{"countRows":false,"fields":"","reducer":["sum"],"show":false},"showHeader":true,"sortBy":[{"desc":true,"displayName":"Reads"}]},
+          "options":{"cellHeight":"sm","showHeader":true,"sortBy":[{"desc":true,"displayName":"Reads"}]},
           "pluginVersion":"10.1.5",
           "targets":[
             {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (type) (rate(pg_io_reads{ins=\"$ins\"}[1m]))","format":"table","instant":true,"range":false,"refId":"A"},

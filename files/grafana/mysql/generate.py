@@ -191,7 +191,8 @@ def table(title, queries, by="ins", description="", renames=None, exclude=None, 
     }
 
 
-def logs(title, query, description=""):
+def logs(title, query, labels, description=""):
+    fields = ",".join(("_time", *labels, "_msg"))
     return {
         "type": "logs",
         "title": title,
@@ -216,7 +217,7 @@ def logs(title, query, description=""):
         "targets": [{
             "datasource": VLOGS,
             "editorMode": "code",
-            "expr": query,
+            "expr": f"{query} | fields {fields}",
             "instant": False,
             "legendFormat": "{{ app }}",
             "queryType": "instant",
@@ -428,8 +429,8 @@ def cluster_dashboard():
     ], 8)
     d.row("Logs")
     d.band([
-        (logs("MySQL / Router Logs", 'job:syslog ip:in(${members:doublequote}) (unit:in("mysql","mysqld","mysqld_exporter","mysqlrouter") OR app:~"mysqld-(${instances:pipe})") | fields level,ins,ip,app,unit,_msg', "Existing node syslog streams filtered by the member IPs and native unit/app fields."), 12),
-        (logs("Backup / Restore Logs", 'job:syslog ip:in(${members:doublequote}) (unit:mysql-backup OR app:~"mysql-backup-.*") | fields level,ins,ip,app,unit,_msg', "Controlled backup and restore stage/result messages; SQL text is never centralized."), 12),
+        (logs("MySQL / Router Logs", 'job:syslog ip:in(${members:doublequote}) (unit:in("mysql","mysqld","mysqld_exporter","mysqlrouter") OR app:~"mysqld-(${instances:pipe})")', ("level", "ins", "ip", "app", "unit"), "Existing node syslog streams filtered by the member IPs and native unit/app fields."), 12),
+        (logs("Backup / Restore Logs", 'job:syslog ip:in(${members:doublequote}) (unit:mysql-backup OR app:~"mysql-backup-.*")', ("level", "ins", "ip", "app", "unit"), "Controlled backup and restore stage/result messages; SQL text is never centralized."), 12),
     ], 14)
     return d
 
@@ -522,7 +523,7 @@ def instance_dashboard():
     d.band([
         (timeseries("CPU", [('node:ins:cpu_usage{ip="$ip"}', "usage")], "percentunit", max_value=1, links=[{"title": "Node Instance", "url": "/d/node-instance?var-id=$ip&${__url_time_range}"}]), 8),
         (timeseries("Memory", [('node:ins:mem_usage{ip="$ip"}', "usage")], "percentunit", max_value=1), 8),
-        (timeseries("Load", [('node:ins:stdload1{ip="$ip"}', "load1")], "short"), 8),
+        (timeseries("Load", [('node:ins:stdload1{ip="$ip"}', "load1")], "percentunit"), 8),
     ], 7)
     d.band([
         (timeseries("Disk Throughput", [('node:dev:disk_read_bytes_rate1m{ip="$ip"}', "read / {{device}}"), ('node:dev:disk_write_bytes_rate1m{ip="$ip"}', "write / {{device}}")], "Bps"), 12),
@@ -535,8 +536,8 @@ def instance_dashboard():
         (timeseries("Collector Failure", [(f'1 - mysql_exporter_collector_success{f}', "{{collector}}")], "bool", max_value=1), 8),
     ], 8)
     d.band([
-        (logs("MySQL Logs", 'job:syslog ip:$ip (unit:in("mysql","mysqld","mysqld_exporter") OR app:$ins) | fields level,app,unit,_msg', "Server error and exporter service logs from the existing node syslog stream; the slow-query file remains local-only."), 12),
-        (logs("Router / Backup Logs", 'job:syslog ip:$ip (unit:in("mysqlrouter","mysql-backup") OR app:~"mysql-backup-.*") | fields level,app,unit,_msg', "Router and controlled backup/restore stage messages."), 12),
+        (logs("MySQL Logs", 'job:syslog ip:$ip (unit:in("mysql","mysqld","mysqld_exporter") OR app:$ins)', ("level", "app", "unit"), "Server error and exporter service logs from the existing node syslog stream; the slow-query file remains local-only."), 12),
+        (logs("Router / Backup Logs", 'job:syslog ip:$ip (unit:in("mysqlrouter","mysql-backup") OR app:~"mysql-backup-.*")', ("level", "app", "unit"), "Router and controlled backup/restore stage messages."), 12),
     ], 14)
     return d
 
@@ -578,8 +579,8 @@ def replication_dashboard():
     ], 8)
     d.row("Logs")
     d.band([
-        (logs("Group Replication Logs", 'job:syslog ip:in(${members:doublequote}) (unit:in("mysql","mysqld") OR app:~"mysqld-(${instances:pipe})") _msg:~"(?i)(group replication|member|primary|secondary|rejoin|recovery|clone|certif)" | fields level,ins,ip,app,unit,_msg'), 12),
-        (logs("Router Logs", 'job:syslog ip:in(${members:doublequote}) unit:mysqlrouter | fields level,ins,ip,app,unit,_msg'), 12),
+        (logs("Group Replication Logs", 'job:syslog ip:in(${members:doublequote}) (unit:in("mysql","mysqld") OR app:~"mysqld-(${instances:pipe})") _msg:~"(?i)(group replication|member|primary|secondary|rejoin|recovery|clone|certif)"', ("level", "ins", "ip", "app", "unit")), 12),
+        (logs("Router Logs", 'job:syslog ip:in(${members:doublequote}) unit:mysqlrouter', ("level", "ins", "ip", "app", "unit")), 12),
     ], 14)
     return d
 
@@ -620,7 +621,7 @@ def alert_dashboard():
     ], 8)
     d.row("Logs and First Response")
     d.band([
-        (logs("Critical MySQL Platform Logs", 'job:syslog ip:in(${members:doublequote}) (unit:in("mysql","mysqld","mysqld_exporter","mysqlrouter","mysql-backup") OR app:~"mysqld-(${ins:pipe})" OR app:~"mysql-backup-.*") p:<4 | fields level,app,unit,ip,_msg'), 16),
+        (logs("Critical MySQL Platform Logs", 'job:syslog ip:in(${members:doublequote}) (unit:in("mysql","mysqld","mysqld_exporter","mysqlrouter","mysql-backup") OR app:~"mysqld-(${ins:pipe})" OR app:~"mysql-backup-.*") p:<4', ("level", "app", "unit", "ip")), 16),
         (text_panel("Triage Order", """1. Confirm exporter versus mysqld availability.\n2. Check runtime GR member state, primary count and quorum.\n3. Check GR queues and flow control.\n4. Correlate node pressure and service logs before changing state.\n\nNormal automation never forces recovery, removes metadata, cleans a datadir or switches traffic."""), 8),
     ], 14)
     return d

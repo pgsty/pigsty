@@ -11,7 +11,7 @@
   block:
 
     - name: create vibe workspace directory
-      file: path="{{ vibe_data }}" state=directory owner="{{ node_user | default('root') }}" group="{{ node_user | default('root') }}" mode='0755'
+      file: path="{{ vibe_data }}" state=directory owner="{{ node_user | default('root') }}" mode='0755'
     - name: check AGENTS.md context file
       stat: path="{{ vibe_data }}/AGENTS.md"
       register: vibe_agents_context
@@ -44,8 +44,8 @@
 # NODEJS - Node.js Runtime
 #--------------------------------------------------------------#
 - import_tasks: nodejs.yml
-  when: nodejs_enabled|bool or codex_enabled|bool or claude_enabled|bool
-  tags: [nodejs, codex, claude]
+  when: nodejs_enabled|bool
+  tags: [nodejs]
 
 
 #--------------------------------------------------------------#
@@ -54,10 +54,10 @@
 - name: install codex cli
   tags: [codex, codex_install]
   when: codex_enabled|bool
-  shell: npm install -g @openai/codex
-  args:
-    executable: /bin/bash
-  environment: "{{ proxy_env | default({}) | combine({'PATH': '/usr/local/node/bin:/usr/local/bin:/usr/bin:/bin'}) }}"
+  environment: "{{ proxy_env | default({}) }}"
+  package:
+    name: codex
+    state: present
 
 
 #--------------------------------------------------------------#

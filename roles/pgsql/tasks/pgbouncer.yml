@@ -30,14 +30,42 @@
       tags: pgbouncer_hba
       template: src=pgbouncer.hba dest=/etc/pgbouncer/pgb_hba.conf owner={{ pg_dbsu }} group=postgres mode=0600
 
+    - name: prepare pgbouncer auth permissions
+      tags: [ pgbouncer_dir, pgbouncer_user ]
+      shell: |
+        set -euo pipefail
+        if [[ -L /etc/pgbouncer ]]; then
+            echo "/etc/pgbouncer must not be a symlink" >&2
+            exit 1
+        fi
+        install -d -m 0750 -o "{{ pg_dbsu }}" -g postgres /etc/pgbouncer
+        for f in /etc/pgbouncer/userlist.txt /etc/pgbouncer/userlist.txt.lock; do
+            if [[ -e "$f" || -L "$f" ]]; then
+                if [[ -L "$f" || ! -f "$f" || "$(stat -c %h -- "$f")" -ne 1 ]]; then
+                    echo "Unsafe pgbouncer file: $f" >&2
+                    exit 1
+                fi
+                chown -- "{{ pg_dbsu }}:postgres" "$f"
+                chmod 0600 -- "$f"
+            fi
+        done
+      args: { executable: /bin/bash }
+
     # retrieve default user passwords and business user passwords in AUTO mode
     - name: create pgbouncer userlist
       tags: pgbouncer_user
       become_user: "{{ pg_dbsu }}"
-      ignore_errors: true
+      no_log: true
+      register: pgbouncer_userlist
+      retries: 3
+      delay: 2
+      until: pgbouncer_userlist is skipped or pgbouncer_userlist.rc == 0
+      environment:
+        PGHOST: "{{ pg_localhost }}"
+        PGPORT: "{{ pg_port }}"
+        PGUSER: "{{ pg_dbsu }}"
       shell: |
-        export PGHOST={{ pg_localhost }}
-        export PGPORT={{ pg_port }}
+        set -e
         /bin/bash /pg/bin/pgb-user "{{ pg_dbsu }}" NULL
         /bin/bash /pg/bin/pgb-user "{{ pg_monitor_username }}"
         /bin/bash /pg/bin/pgb-user "{{ pg_admin_username }}"

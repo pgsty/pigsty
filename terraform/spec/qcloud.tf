@@ -69,9 +69,7 @@ locals {
     arm64 = "SR1.MEDIUM4"   # 2 vCPU, 4 GiB (ARM)
   }
 
-  # Image names for Debian on QCloud.
-  # TencentCloud exposes major-release OS names; the data source resolves the
-  # current public image for that major version (Pigsty baseline: Debian 12.15 / 13.6).
+  # The data source matches these OS name substrings against public images.
   image_name_map = {
     amd64 = {
       d12 = "Debian Server 12"

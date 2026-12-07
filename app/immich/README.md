@@ -116,10 +116,10 @@ Images are pulled from GHCR and Docker Hub:
 ```bash
 docker pull ghcr.io/immich-app/immich-server:v3
 docker pull ghcr.io/immich-app/immich-machine-learning:v3
-docker pull docker.io/valkey/valkey:9@sha256:c123e3715db63d06d4ad6964884037aa0d5d4d703939b9929954112889708e1d
+docker pull docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
 ```
 
-The Valkey digest follows the [Immich v3.3.0 release Compose](https://github.com/immich-app/immich/releases/download/v3.3.0/docker-compose.yml).
+The Valkey digest follows the [Immich v3.4.2 release Compose](https://github.com/immich-app/immich/releases/download/v3.4.2/docker-compose.yml).
 `make pull` and `make save` resolve the same pinned reference from Compose.
 
 If image pulls are slow or blocked, configure the Docker daemon proxy; a shell
@@ -144,7 +144,7 @@ To pin a specific Immich release, set `IMMICH_VERSION` in `pigsty.yml`, for
 example:
 
 ```yaml
-IMMICH_VERSION: v3.3.0  # optional exact pin; the template defaults to v3
+IMMICH_VERSION: v3.4.2  # optional exact pin; the template defaults to v3
 ```
 
 Before major upgrades, check the official Immich release notes for PostgreSQL,

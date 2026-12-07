@@ -328,6 +328,18 @@ def validate_pgsql_groups(conf):
     return success
 
 
+def valid_role_membership(role):
+    if isinstance(role, str):
+        return True
+    if not isinstance(role, dict) or not isinstance(role.get('name'), str) or not role['name']:
+        return False
+    if role.get('state', 'grant') not in ('grant', 'absent', 'revoke'):
+        return False
+    options = set(role) - {'name', 'state'}
+    return options <= {'admin', 'set', 'inherit'} and all(
+        role[key] is None or isinstance(role[key], bool) for key in options)
+
+
 def validate_type(v, t):
     if t == 'string' or t == 'str':
         return isinstance(v, str)
@@ -347,6 +359,8 @@ def validate_type(v, t):
         return isinstance(v, list) and all(isinstance(i, str) for i in v)
     elif t == 'dict[]':
         return isinstance(v, list) and all(isinstance(i, dict) for i in v)
+    elif t == 'role membership list':
+        return isinstance(v, list) and all(valid_role_membership(role) for role in v)
     elif t.startswith('enum:'):
         return True if v in t[5:].split(',') else False
     else:
@@ -356,7 +370,7 @@ def validate_type(v, t):
 USER_FIELDS = {
     'name': 'str', 'password': 'str', 'login': 'bool', 'superuser': 'bool', 'createdb': 'bool', 'createrole': 'bool',
     'inherit': 'bool', 'replication': 'bool', 'bypassrls': 'bool', 'pgbouncer': 'bool', 'connlimit': 'int',
-    'expire_in': 'int', 'expire_at': 'date', 'comment': 'str', 'roles': 'str[]', 'parameters': 'dict',
+    'expire_in': 'int', 'expire_at': 'date', 'comment': 'str', 'roles': 'role membership list', 'parameters': 'dict',
     'pool_mode': 'enum:transaction,session,statement', 'pool_connlimit': 'int',
 }
 

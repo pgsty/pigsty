@@ -19,7 +19,7 @@
 #   - DOCKERHUB_TOKEN: Docker Hub access token (not password)
 #
 # Images produced:
-#   - pgsty/pigsty:v4.5.0 (version tag)
+#   - pgsty/pigsty:v4.7.0 (version tag)
 #   - pgsty/pigsty:latest (when push_latest is enabled)
 #
 #==============================================================#
@@ -34,12 +34,21 @@ on:
     paths:
       - 'docker/**'
       - '.github/workflows/docker.yml'
+      - 'bin/**'
+      - 'conf/**'
+      - 'roles/**'
+      - 'templates/**'
+      - 'files/**'
+      - '*.yml'
+      - 'bootstrap'
+      - 'configure'
+      - 'ansible.cfg'
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag (e.g., v4.5.0)'
+        description: 'Version tag (e.g., v4.7.0)'
         required: true
-        default: 'v4.5.0'
+        default: 'v4.7.0'
       push_latest:
         description: 'Also tag as latest?'
         required: true
@@ -72,11 +81,11 @@ jobs:
       #--------------------------------------------------------------#
       - name: Validate version tag
         env:
-          VERSION: ${{ inputs.version || 'v4.5.0' }}
+          VERSION: ${{ inputs.version || 'v4.7.0' }}
         run: |
           if [[ ! "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
             echo "Invalid version tag: ${VERSION}" >&2
-            echo "Expected vX.Y.Z or vX.Y.Z-suffix (for example, v4.5.0 or v4.5.0-rc.1)." >&2
+            echo "Expected vX.Y.Z or vX.Y.Z-suffix (for example, v4.7.0 or v4.7.0-rc.1)." >&2
             exit 1
           fi
 
@@ -89,7 +98,7 @@ jobs:
       - name: Extract version from input
         id: version
         env:
-          VERSION: ${{ inputs.version || 'v4.5.0' }}
+          VERSION: ${{ inputs.version || 'v4.7.0' }}
           PUSH_LATEST: ${{ inputs.push_latest || 'false' }}
         run: |
           VERSION_NUM="${VERSION#v}"
@@ -104,6 +113,11 @@ jobs:
           echo "Version Number: ${VERSION_NUM}"
           echo "Push Latest: ${PUSH_LATEST}"
 
+      - name: Package checked-out Pigsty source
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: make -C docker source VERSION="${VERSION}"
+
       #--------------------------------------------------------------#
       # Docker Setup
       #--------------------------------------------------------------#
@@ -115,7 +129,7 @@ jobs:
 
       - name: Login to Docker Hub
         if: github.event_name == 'workflow_dispatch'
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}

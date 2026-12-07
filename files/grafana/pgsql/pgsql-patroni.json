@@ -1,7 +1,7 @@
 {
   "annotations":{"list":[{"builtIn":1,"datasource":{"type":"grafana","uid":"grafana"},"enable":true,"hide":true,"iconColor":"rgba(0, 211, 255, 1)","name":"Annotations \u0026 Alerts","target":{"limit":100,"matchAny":false,"tags":[],"type":"dashboard"},"type":"dashboard"}]},
   "author":"Ruohang Feng (rh@vonng.com)",
-  "description":"PostgreSQL Cluster Dashboard",
+  "description":"Patroni HA status of one PostgreSQL cluster",
   "editable":true,
   "fiscalYearStartMonth":0,
   "graphTooltip":0,
@@ -53,7 +53,7 @@
           },
           {
             "matcher":{"id":"byName","options":"Lock"},
-            "properties":[{"id":"custom.width","value":80},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},{"id":"mappings","value":[{"options":{"0":{"color":"#346f36cc","index":0,"text":"Unlocked"},"1":{"color":"#b783af","index":1,"text":"Locked"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"transparent","index":2}},"type":"special"}]}]
+            "properties":[{"id":"custom.width","value":80},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},{"id":"mappings","value":[{"options":{"0":{"color":"#346f36cc","index":0,"text":"Locked"},"1":{"color":"#b783af","index":1,"text":"Unlocked"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"transparent","index":2}},"type":"special"}]}]
           },
           {
             "matcher":{"id":"byName","options":"Restart"},
@@ -88,7 +88,7 @@
       "options":{"cellHeight":"sm","showHeader":true,"sortBy":[]},
       "pluginVersion":"13.0.2",
       "targets":[
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (ins) (patroni_primary{cls=\"$cls\"}) + \nmax by (ins) (patroni_standby_leader{cls=\"$cls\"})","format":"table","instant":true,"legendFormat":"__auto","range":false,"refId":"A"},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (ins) (patroni_primary{cls=\"$cls\"}) + \n2 * max by (ins) (patroni_standby_leader{cls=\"$cls\"})","format":"table","instant":true,"legendFormat":"__auto","range":false,"refId":"A"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (cls,ins,scope) (patroni_version{cls=\"$cls\"})","format":"table","instant":true,"legendFormat":"__auto","range":false,"refId":"B"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (ins) (patroni_postgres_server_version{cls=\"$cls\"})","format":"table","instant":true,"legendFormat":"__auto","range":false,"refId":"C"},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (ins) (patroni_is_paused{cls=\"$cls\"})","format":"table","instant":true,"legendFormat":"__auto","range":false,"refId":"D"},
@@ -117,16 +117,17 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
+      "description":"Fraction of etcd targets whose latest scrape succeeded. None Up also covers an empty target list. Failsafe Mode shows whether a member of the selected PostgreSQL cluster reports active Patroni failsafe mode.",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"links":[{"title":"ETCD Overview","url":"/d/etcd-overview?${__url_time_range}"}],"noValue":"N/A","thresholds":{"mode":"absolute","steps":[{"color":"red","value":0}]},"unit":"none"},
         "overrides":[
           {
-            "matcher":{"id":"byName","options":"ETCD Status"},
+            "matcher":{"id":"byName","options":"ETCD Targets"},
             "properties":[
               {
                 "id":"mappings",
                 "value":[
-                  {"options":{"0":{"color":"#b783af","index":0,"text":"All Dead"},"1":{"color":"#346f36cc","index":1,"text":"Healthy"}},"type":"value"},
+                  {"options":{"0":{"color":"#b783af","index":0,"text":"None Up"},"1":{"color":"#346f36cc","index":1,"text":"All Up"}},"type":"value"},
                   {"options":{"match":"null+nan","result":{"color":"#b783af","index":2,"text":"Unknown"}},"type":"special"},
                   {"options":{"from":0.49999,"result":{"color":"#cc4637d9","index":3,"text":"1 / 2"},"to":0.50001},"type":"range"},
                   {"options":{"from":0.66666,"result":{"color":"#f79f64","index":4,"text":"2 / 3"},"to":0.66667},"type":"range"},
@@ -147,7 +148,7 @@
       "options":{"colorMode":"background","graphMode":"none","justifyMode":"auto","orientation":"auto","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"auto","wideLayout":true},
       "pluginVersion":"13.0.2",
       "targets":[
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum(up{job=\"etcd\", cls=\"etcd\"}) by (cls) /\n count(up{job=\"etcd\", cls=\"etcd\"}) by (cls)\nor on() vector(0)","format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"ETCD Status","range":false,"refId":"A","step":600},
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum(up{job=\"etcd\", cls=\"etcd\"}) by (cls) /\n count(up{job=\"etcd\", cls=\"etcd\"}) by (cls)\nor on() vector(0)","format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"ETCD Targets","range":false,"refId":"A","step":600},
         {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max(patroni_failsafe_mode_is_active{cls=\"$cls\"})","format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"Failsafe Mode","range":false,"refId":"B","step":600}
       ],
       "title":"",
@@ -236,13 +237,13 @@
       "id":201,
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["max"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.0.2",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"patroni_primary{cls=\"$cls\"}\n+ patroni_standby_leader{cls=\"$cls\"}","instant":false,"legendFormat":"{{ ins }}","range":true,"refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"patroni_primary{cls=\"$cls\"}\n+ 2 * patroni_standby_leader{cls=\"$cls\"}","instant":false,"legendFormat":"{{ ins }}","range":true,"refId":"A"}],
       "title":"Leadership",
       "type":"timeseries"
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"`patroni_cluster_unlocked` of this cluster ${cls}. 1 means this cluster is locked from this member's perspective",
+      "description":"Each Patroni member reports 0 when a member holds the leader lock and 1 when no member holds it.",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"palette-classic"},
@@ -270,7 +271,7 @@
             "thresholdsStyle":{"mode":"area"}
           },
           "decimals":0,
-          "mappings":[{"options":{"0":{"index":0,"text":"Unlocked"},"1":{"index":1,"text":"Locked"}},"type":"value"}],
+          "mappings":[{"options":{"0":{"index":0,"text":"Locked"},"1":{"index":1,"text":"Unlocked"}},"type":"value"}],
           "max":1.2,
           "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"purple","value":0.9}]}
         }
@@ -280,7 +281,7 @@
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["max"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.0.2",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"patroni_cluster_unlocked{cls=\"$cls\"}","instant":false,"legendFormat":"{{ ins }}","range":true,"refId":"A"}],
-      "title":"Cluster Locked",
+      "title":"Leader Lock Status",
       "type":"timeseries"
     },
     {
@@ -499,7 +500,7 @@
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
       "description":"Service map tells whether a server can be used as a specific service/role/svc.\ne.g Offline marks this server can be used as offline server",
       "fieldConfig":{
-        "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"color-background"},"footer":{"reducers":[]},"inspect":false,"minWidth":60},"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0},{"color":"#e3e3e3e0","value":0},{"color":"#e02f44bf","value":1}]}},
+        "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"color-background"},"footer":{"reducers":[]},"inspect":false,"minWidth":60},"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0},{"color":"#e02f44bf","value":1}]}},
         "overrides":[
           {"matcher":{"id":"byName","options":"Server"},"properties":[{"id":"unit","value":"string"},{"id":"links","value":[{"title":"PGSQL Instance for ${__data.fields.Server}","url":"/d/pgsql-instance?var-ins=${__data.fields.Server}\u0026${__url_time_range}"}]},{"id":"custom.minWidth","value":100},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
           {"matcher":{"id":"byRegexp","options":"/primary/"},"properties":[{"id":"mappings","value":[{"options":{"0":{"color":"#cc4637d9","index":1,"text":"⚠️"}},"type":"value"},{"options":{"match":"null+nan","result":{"color":"gray","index":0,"text":"🚫"}},"type":"special"},{"options":{"from":1,"result":{"color":"#3e668f","index":2,"text":"✅"},"to":9999999},"type":"range"}]}]},
@@ -519,7 +520,7 @@
       "transformations":[
         {"id":"labelsToFields","options":{"valueLabel":"proxy"}},
         {"id":"merge","options":{}},
-        {"id":"organize","options":{"excludeByName":{"Time":true,"cls":true,"ins":true,"instance":true,"ip":true,"job":true},"indexByName":{"Time":1,"cls":6,"job":7,"pg-moderation-tt-default":2,"pg-moderation-tt-offline":3,"pg-moderation-tt-primary":4,"pg-moderation-tt-replica":5,"server":0},"renameByName":{"proxy":"","server":"Server"}}},
+        {"id":"organize","options":{"excludeByName":{"Time":true,"cls":true,"ins":true,"instance":true,"ip":true,"job":true},"indexByName":{"Time":1,"cls":6,"job":7,"server":0},"renameByName":{"proxy":"","server":"Server"}}},
         {"id":"renameByRegex","options":{"regex":"(.*)-(.*)","renamePattern":"$2"}}
       ],
       "type":"table"
@@ -571,16 +572,17 @@
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":50},"id":212,"title":"ETCD","type":"row"},
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
+      "description":"Fraction of etcd targets whose latest scrape succeeded. None Up also covers an empty target list.",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"links":[{"title":"ETCD Overview","url":"/d/etcd-overview?${__url_time_range}"}],"noValue":"N/A","thresholds":{"mode":"absolute","steps":[{"color":"red","value":0}]},"unit":"none"},
         "overrides":[
           {
-            "matcher":{"id":"byName","options":"ETCD Health"},
+            "matcher":{"id":"byName","options":"ETCD Targets"},
             "properties":[
               {
                 "id":"mappings",
                 "value":[
-                  {"options":{"0":{"color":"#b783af","index":0,"text":"All Dead"},"1":{"color":"#346f36cc","index":1,"text":"Healthy"}},"type":"value"},
+                  {"options":{"0":{"color":"#b783af","index":0,"text":"None Up"},"1":{"color":"#346f36cc","index":1,"text":"All Up"}},"type":"value"},
                   {"options":{"match":"null+nan","result":{"color":"#b783af","index":2,"text":"Unknown"}},"type":"special"},
                   {"options":{"from":0.49999,"result":{"color":"#cc4637d9","index":3,"text":"1 / 2"},"to":0.50001},"type":"range"},
                   {"options":{"from":0.66666,"result":{"color":"#f79f64","index":4,"text":"2 / 3"},"to":0.66667},"type":"range"},
@@ -591,8 +593,7 @@
               {"id":"unit","value":"percentunit"},
               {"id":"decimals","value":0}
             ]
-          },
-          {"matcher":{"id":"byName","options":"Failsafe Active"},"properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#cc4637d9","value":1}]}},{"id":"mappings","value":[{"options":{"0":{"index":0,"text":"Healthy"}},"type":"value"}]}]}
+          }
         ]
       },
       "gridPos":{"h":7,"w":4,"x":0,"y":51},
@@ -600,7 +601,7 @@
       "maxDataPoints":100,
       "options":{"colorMode":"background","graphMode":"none","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"textMode":"auto","wideLayout":true},
       "pluginVersion":"13.0.2",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum(up{job=\"etcd\", cls=\"etcd\"}) by (cls) /\n count(up{job=\"etcd\", cls=\"etcd\"}) by (cls)\nor on() vector(0)","format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"ETCD Health","range":false,"refId":"A","step":600}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum(up{job=\"etcd\", cls=\"etcd\"}) by (cls) /\n count(up{job=\"etcd\", cls=\"etcd\"}) by (cls)\nor on() vector(0)","format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"ETCD Targets","range":false,"refId":"A","step":600}],
       "title":"",
       "type":"stat"
     },
@@ -608,7 +609,7 @@
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
       "description":"etcd is the DCS used by patroni",
       "fieldConfig":{
-        "defaults":{"color":{"mode":"thresholds"},"custom":{"axisPlacement":"auto","fillOpacity":70,"hideFrom":{"legend":false,"tooltip":false,"viz":false},"insertNulls":false,"lineWidth":0,"spanNulls":false},"decimals":0,"min":-1,"thresholds":{"mode":"absolute","steps":[{"color":"#cc4637d9","value":0},{"color":"#346f36cc","value":1}]}},
+        "defaults":{"color":{"mode":"thresholds"},"custom":{"fillOpacity":70,"hideFrom":{"legend":false,"tooltip":false,"viz":false},"insertNulls":false,"lineWidth":0,"spanNulls":false},"decimals":0,"min":-1,"thresholds":{"mode":"absolute","steps":[{"color":"#cc4637d9","value":0},{"color":"#346f36cc","value":1}]}},
         "overrides":[{"matcher":{"id":"byName","options":"ETCD Cluster Healthy"},"properties":[{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#cc4637d9","value":0},{"color":"#3e668f","value":1}]}}]}]
       },
       "gridPos":{"h":7,"w":13,"x":4,"y":51},
@@ -628,7 +629,7 @@
       "description":"How long since patroni the HA agent successfully connect to DCS:etcd.\n\nvalue larger than 20s needs extra attention",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"decimals":1,"links":[{"title":"PGSQL Instance : ${__field.labels.ins}","url":"/d/pgsql-instance?var-ins=${__field.labels.ins}\u0026${__url_time_range}"}],"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]}},
-        "overrides":[{"matcher":{"id":"byName","options":"Value"},"properties":[{"id":"unit","value":"s"},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#346f36cc","value":1},{"color":"#f79f64","value":20},{"color":"red","value":30},{"color":"#b783af","value":60},{"color":"text","value":300}]}}]}]
+        "overrides":[{"matcher":{"id":"byName","options":"Value"},"properties":[{"id":"unit","value":"s"},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#f79f64","value":20},{"color":"red","value":30},{"color":"#b783af","value":60},{"color":"text","value":300}]}}]}]
       },
       "gridPos":{"h":7,"w":7,"x":17,"y":51},
       "id":188,
@@ -724,17 +725,17 @@
         "allowCustomValue":true,
         "current":{},
         "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-        "definition":"label_values(pg:cls:leader{cls=\"$cls\"}, ins)",
-        "description":"Unique instance identifier (e.g pg-meta-1)",
+        "definition":"query_result((group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0) and on() (count(group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0)) == 1)) or on() label_replace(vector(0), \"ins\", \"__no_unique_primary__\", \"\", \"^$\"))",
+        "description":"Unique primary instance of the selected cluster at range end",
         "hide":2,
         "includeAll":false,
         "label":"Primary",
         "multi":false,
         "name":"primary",
         "options":[],
-        "query":{"query":"label_values(pg:cls:leader{cls=\"$cls\"}, ins)","refId":"StandardVariableQuery"},
+        "query":{"query":"query_result((group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0) and on() (count(group by (ins) (pg_in_recovery{cls=\"$cls\"} == 0)) == 1)) or on() label_replace(vector(0), \"ins\", \"__no_unique_primary__\", \"\", \"^$\"))","refId":"StandardVariableQuery"},
         "refresh":2,
-        "regex":"",
+        "regex":"/ins=\"([^\"]+)\"/",
         "regexApplyTo":"value",
         "skipUrlSync":false,
         "sort":1,
@@ -748,7 +749,7 @@
         "description":"Unique instance identifier (e.g pg-meta-1)",
         "hide":2,
         "includeAll":true,
-        "label":"Primary",
+        "label":"Members",
         "multi":true,
         "name":"members",
         "options":[],

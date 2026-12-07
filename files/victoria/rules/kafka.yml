@@ -19,12 +19,12 @@ groups:
         expr: >-
           sum by (job, cls, topic)
           (max without (ins, ip, instance)
-          (clamp_min(rate(kafka_topic_partition_current_offset[1m]), 0)))
+          (clamp_min(deriv(kafka_topic_partition_current_offset[1m]), 0)))
       - record: kafka:topic:msg_rate5m
         expr: >-
           sum by (job, cls, topic)
           (max without (ins, ip, instance)
-          (clamp_min(rate(kafka_topic_partition_current_offset[5m]), 0)))
+          (clamp_min(deriv(kafka_topic_partition_current_offset[5m]), 0)))
       - record: kafka:cls:msg_rate1m
         expr: sum without (topic) (kafka:topic:msg_rate1m)
       - record: kafka:cls:msg_rate5m
@@ -36,7 +36,7 @@ groups:
         expr: >-
           sum by (job, cls, consumergroup, topic)
           (max without (ins, ip, instance)
-          (clamp_min(rate(kafka_consumergroup_current_offset[5m]), 0)))
+          (clamp_min(deriv(kafka_consumergroup_current_offset[5m]), 0)))
       - record: kafka:csg_topic:lag
         expr: >-
           sum by (job, cls, consumergroup, topic)
@@ -71,8 +71,7 @@ groups:
         expr: >-
           1 - clamp(
           min by (job, cls, ins, ip, instance, role, node_id) (
-          kafka_server_request_handler_idle_ratio{job="kafka"}
-          or kafka_network_processor_idle_ratio{job="kafka"}
+          {__name__=~"kafka_server_request_handler_idle_ratio|kafka_network_processor_idle_ratio",job="kafka"}
           ), 0, 1)
 
       - record: kafka:cls:load

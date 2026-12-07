@@ -2,7 +2,7 @@
 # instance={{ kafka_instance }} cluster={{ kafka_cluster }}
 
 ############################# KRaft #############################
-process.roles={{ kafka_process_roles }}
+process.roles={{ 'broker,controller' if kafka_role == 'combined' else kafka_role }}
 node.id={{ kafka_seq }}
 controller.quorum.bootstrap.servers={{ kafka_controller_bootstrap_internal }}
 controller.listener.names=CONTROLLER
@@ -22,8 +22,8 @@ listeners=CONTROLLER://{{ inventory_hostname }}:{{ kafka_controller_port }}
 listener.security.protocol.map=BROKER:{{ 'SASL_SSL' if kafka_security == 'scram' else 'PLAINTEXT' }},CONTROLLER:{{ 'SSL' if kafka_security == 'scram' else 'PLAINTEXT' }}
 
 ############################# Storage ###########################
-log.dirs={{ kafka_data_dir_internal }}
-metadata.log.dir={{ kafka_metadata_dir_internal }}
+log.dirs={{ kafka_data }}/data
+metadata.log.dir={{ kafka_data }}/metadata
 
 {% if kafka_security == 'scram' %}
 ############################# Security ##########################
@@ -39,12 +39,17 @@ sasl.mechanism.inter.broker.protocol=SCRAM-SHA-512
 listener.name.broker.scram-sha-512.sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="{{ kafka_broker_principal_internal }}" password="{{ kafka_broker_password_internal }}";
 authorizer.class.name=org.apache.kafka.metadata.authorizer.StandardAuthorizer
 allow.everyone.if.no.acl.found=false
-super.users=User:{{ kafka_admin_principal_internal }};User:{{ kafka_broker_principal_internal }};User:{{ kafka_broker_standby_principal_internal }};User:CN=pigsty-controller
+super.users=User:{{ kafka_broker_principal_internal }};User:{{ kafka_broker_standby_principal_internal }};User:CN={{ kafka_node_cn_internal }}
+{% endif %}
+
+############################# Defaults ##########################
+default.replication.factor={{ kafka_manifest_internal.replication_factor }}
+{% if not (kafka_has_broker | bool) and 'num.partitions' in kafka_parameters %}
+num.partitions={{ kafka_parameters['num.partitions'] }}
 {% endif %}
 
 {% if kafka_has_broker | bool %}
 ############################# Broker ############################
-default.replication.factor={{ kafka_manifest_internal.replication_factor }}
 offsets.topic.replication.factor={{ kafka_manifest_internal.replication_factor }}
 transaction.state.log.replication.factor={{ kafka_manifest_internal.replication_factor }}
 transaction.state.log.min.isr={{ kafka_manifest_internal.min_insync_replicas }}

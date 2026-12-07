@@ -19,9 +19,9 @@ Main data dir is `/data`—don't touch existing subdirs.
 ## Services
 
 - PostgreSQL :5432 — `psql postgres://{{ pg_admin_username | default('dbuser_dba') }}:{{ pg_admin_password | default('DBUser.DBA') }}@127.0.0.1/postgres`
-- Grafana :3000 — `admin` / `{{ grafana_admin_password | default('pigsty') }}`, http://{{ inventory_hostname }}:3000
-- VictoriaMetrics :8428 — http://{{ inventory_hostname }}:8428/vmui
-- VictoriaLogs :9428 — http://{{ inventory_hostname }}:9428/select/vmui
+- Grafana :3000 — `admin` / `{{ grafana_admin_password | default('pigsty') }}`, http://{{ admin_ip | default(inventory_hostname) }}:3000
+- VictoriaMetrics :{{ vmetrics_port | default(8428) }} — http://{{ admin_ip | default(inventory_hostname) }}:{{ vmetrics_port | default(8428) }}/vmui
+- VictoriaLogs :{{ vlogs_port | default(9428) }} — http://{{ admin_ip | default(inventory_hostname) }}:{{ vlogs_port | default(9428) }}/select/vmui
 - Nginx :80/443 — static root `/www/` → http://{{ inventory_hostname }}/
 
 
@@ -48,7 +48,7 @@ Config docs: https://pigsty.io/docs/config/
 
 ## PostgreSQL
 
-PG {{ pg_version | default(18) }} with [575 extensions](https://pigsty.io/ext). Cluster: `{{ pg_cluster | default('pg-meta') }}`
+PG {{ pg_version | default(18) }} with [632 extensions](https://pgext.cloud). Cluster: `{{ pg_cluster | default('pg-meta') }}`
 
 ```bash
 psql 'postgres://{{ pg_admin_username | default('dbuser_dba') }}:{{ pg_admin_password | default('DBUser.DBA') }}@127.0.0.1/postgres'  # admin
@@ -92,15 +92,15 @@ Backups via pgBackRest, config at `/etc/pgbackrest/`. Use `pg-backup` and `pg-pi
 ## Observability
 
 ```bash
-curl 'http://127.0.0.1:8428/api/v1/query?query=pg_up'              # query metrics
-curl 'http://127.0.0.1:9428/select/logsql/query?query=*'           # query logs
-curl -X POST 'http://127.0.0.1:8428/opentelemetry/v1/metrics' -d   # push metrics
-curl -X POST 'http://127.0.0.1:9428/insert/opentelemetry/v1/logs' -d  # push logs
+curl 'http://{{ admin_ip | default(inventory_hostname) }}:{{ vmetrics_port | default(8428) }}/api/v1/query?query=pg_up'              # query metrics
+curl 'http://{{ admin_ip | default(inventory_hostname) }}:{{ vlogs_port | default(9428) }}/select/logsql/query?query=*'           # query logs
+curl -X POST 'http://{{ admin_ip | default(inventory_hostname) }}:{{ vmetrics_port | default(8428) }}/opentelemetry/v1/metrics' -d   # push metrics
+curl -X POST 'http://{{ admin_ip | default(inventory_hostname) }}:{{ vlogs_port | default(9428) }}/insert/opentelemetry/v1/logs' -d  # push logs
 ```
 
-Grafana dashboards: PGSQL, NODE, INFRA at http://{{ inventory_hostname }}:3000
+Grafana dashboards: PGSQL, NODE, INFRA at http://{{ admin_ip | default(inventory_hostname) }}:3000
 
-Claude Code emits OTEL logs and metrics to the local Victoria stack as `job=claude`.
+Claude Code emits OTEL logs and metrics to the Victoria stack at `{{ admin_ip | default('127.0.0.1') }}` as `job=claude`.
 
 ## Web Publishing
 
@@ -117,15 +117,5 @@ It can handle domain names, https certs, make good use of it: https://pigsty.io/
 ## Reference
 
 - [PGSQL Admin](https://pigsty.io/docs/pgsql/admin/) | [User](https://pigsty.io/docs/pgsql/user/) | [Database](https://pigsty.io/docs/pgsql/db/) | [Backup](https://pigsty.io/docs/pgsql/backup/)
-- [Config](https://pigsty.io/docs/config/) | [Playbook](https://pigsty.io/docs/pgsql/playbook/) | [Extensions](https://pigsty.io/ext)
+- [Config](https://pigsty.io/docs/config/) | [Playbook](https://pigsty.io/docs/pgsql/playbook/) | [Extensions](https://pgext.cloud)
 - [CLI Tools](https://pigsty.io/docs/pgsql/admin/#pigsty-cli-tools): `bin/pgsql-*`, `bin/node-*`, `bin/redis-*`
-
-## Git and Large Files
-
-Repository rules set by the user on 2026-10-10:
-
-- Keep source code, configuration, and essential lightweight docs and metadata in Git. Exclude build outputs, binaries, packages, container/VM images, downloaded archives, database dumps, and bulk raw data by default. Check large text data files too.
-- Before downloading or generating these files, use a location outside the repository or add `.gitignore` rules and verify that the actual paths are ignored. This keeps staging and agent recovery/diff snapshots from adding them to Git's object store.
-- Before staging or committing, check new file sizes and types and review the staged file list. Include only source files needed for the task; never force-add ignored files. Prefer source manifests, checksums, and reproducible download/build instructions.
-- If unsure whether binary assets, datasets, or generated files belong in Git, ask the user before staging or committing. Exceptions require explicit user approval.
-- These rules do not authorize deleting existing files, stashes, or recovery snapshots, or rewriting Git history. Ignore rules do not remove existing Git objects; history cleanup requires a separately agreed scope.

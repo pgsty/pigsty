@@ -93,7 +93,7 @@ unsure where they belong; we will route them to the appropriate repository.
 
 Pigsty packages and orchestrates many upstream projects: PostgreSQL,
 Patroni, pgBouncer, HAProxy, etcd, Silo, Grafana, VictoriaMetrics,
-Prometheus components, Ansible, and 575 PostgreSQL extensions.
+Prometheus components, Ansible, and PostgreSQL extensions.
 Vulnerabilities in upstream code should be reported to the upstream project
 first. If an upstream vulnerability affects Pigsty deployments, please let
 us know as well, so we can track it, rebuild packages, or ship mitigations.
@@ -108,8 +108,7 @@ us know as well, so we can track it, rebuild packages, or ship mitigations.
 
 ### PostgreSQL Extensions
 
-Pigsty distributes 575 PostgreSQL extensions, many of them built and
-packaged by us. The dividing line:
+Pigsty builds and packages many of the extensions in its [extension catalog](https://pgext.cloud/?scope=packaged).
 
 - A flaw in an extension's **own code** should be reported to the extension's
   upstream project.

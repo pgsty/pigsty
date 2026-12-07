@@ -48,8 +48,7 @@ locals {
     arm64 = "cax21"   # 4 vCPU ARM, 8GB RAM, 80GB SSD
   }
 
-  # Hetzner image names are rolling per major release
-  # (Pigsty baseline: Debian 12.15 / 13.6).
+  # Hetzner refreshes these images within each Debian major release.
   image_map = {
     d12 = "debian-12"
     d13 = "debian-13"

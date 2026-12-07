@@ -45,8 +45,12 @@
 #    ./node.yml     -l 10.10.10.13     # provision the replacement machine
 #    ./kafka.yml    -l kf-main         # format, catch up, rejoin & promote
 #
+#  Rolling restart every node behind the quorum/minISR gates (package upgrade)
+#    ./kafka.yml -l kf-main -e kafka_restart=true
+#
 #  Reconcile topics/users, or refresh monitoring registration
 #    ./kafka.yml -l kf-main                          # reconcile everything (idempotent)
+#    ./kafka.yml -l kf-main --skip-tags kafka_launch # same, touching no service (degraded cluster)
 #    ./kafka.yml -l kf-main -t register              # re-register victoria targets only
 #
 #  Remove a cluster: use the separate teardown playbook
@@ -66,32 +70,26 @@
 #--------------------------------------------------------------#
 # Tasks
 #--------------------------------------------------------------#
-# kafka-id        : derive & assert kafka cluster identity and topology
+# The phases below order one pass: each reads facts the earlier ones resolve,
+# so only kafka_install and register are standalone entrypoints.
+#
+# kafka-id        : derive & assert kafka cluster identity and topology (always)
 #
 # kafka_install   : create os user & install kafka packages
 #   - kafka_user        : create kafka os user & group
 #   - kafka_pkg         : install kafka-stack & java-runtime packages
 #
-# kafka_config    : render config, manage bootstrap manifest, format storage
-#   - kafka_dir         : create kafka data & config directories
-#   - kafka_meta        : inspect on-disk KRaft metadata identity
-#   - kafka_manifest    : resolve / create the bootstrap manifest
-#   - kafka_security    : issue certs, secrets, and scram credentials
-#   - kafka_fingerprint : derive the static-config fingerprint (restart trigger)
-#   - kafka_format      : format uninitialized storage (dynamic-quorum mode)
-#   - kafka_lifecycle   : classify this run as converge or strict rolling
+# kafka_config    : resolve the bootstrap manifest, issue secrets & certs,
+#                   render config, format storage, pick converge or rolling
 #
 # kafka_launch    : bring services to the declared state
-#   - converge          : parallel bootstrap of a fresh/unhealthy cluster
-#   - join              : format/observer/add-controller quorum join, one at a time
-#   - admit             : start & gate each new broker one at a time
-#   - roll              : quorum/minISR-gated rolling restart of changed nodes
-#   - kafka_commission  : commission manifest & record proven static state
+#                   converge a fresh/unhealthy cluster in parallel, then one
+#                   gated step per node: enter (broker admission or quorum
+#                   join) and quorum/minISR-gated rolling restart
 #
 # kafka_provision : provision declared users, acls, quotas & topics
 #
-# kafka_monitor   : setup monitoring and register targets to infra
-#   - kafka_exporter    : config & launch kafka_exporter on selected nodes
+# kafka_monitor   : setup kafka_exporter and register targets to infra
 #   - kafka_register    : register kafka/kafka_exporter to victoria [add_metrics]
 #--------------------------------------------------------------#
 ...

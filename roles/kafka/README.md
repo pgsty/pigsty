@@ -58,16 +58,16 @@ roles/kafka/
 ├── files/
 │   ├── kafka_health.py       # Role-owned health predicate (pigsty-kafka-health)
 │   └── kafka_provision.py    # Declarative provision helper (pigsty-kafka-provision)
+├── meta/
+│   └── main.yml              # Role metadata
 ├── tasks/
 │   ├── main.yml              # Entry point: orchestrates all subtasks
 │   ├── identity.yml          # [kafka-id] Derive & assert identity and topology
 │   ├── install.yml           # [kafka_install] Create OS user & install packages
-│   ├── config.yml            # [kafka_config] Config, manifest, security, format, lifecycle
-│   ├── security.yml          # [kafka_security] Secrets, certs, keystores, admin channels
-│   ├── launch.yml            # [kafka_launch] Converge / admit / roll / commission
-│   ├── admit.yml             # One gated broker admission (looped by launch.yml)
-│   ├── join.yml              # One gated controller quorum join (looped by launch.yml)
-│   ├── roll.yml              # One gated rolling restart (looped by launch.yml)
+│   ├── config.yml            # [kafka_config] Manifest, security, config, format, lifecycle
+│   ├── security.yml          # Secrets, certs, pem bundle, admin channels (part of kafka_config)
+│   ├── launch.yml            # [kafka_launch] Converge / enter / roll / commission
+│   ├── node.yml              # One gated step for one node: enter or restart (looped by launch.yml)
 │   ├── provision.yml         # [kafka_provision] Users, ACLs, quotas & topics
 │   └── monitor.yml           # [kafka_monitor] Exporters & victoria registration
 └── templates/
@@ -88,7 +88,9 @@ replication policy) and `/etc/kafka/secrets.yml` (role-owned scram secrets).
 The admin node holds no kafka state: issued node certificates live in the
 shared pki tree (`files/pki/kafka/<cluster>-<seq>.{key,crt}`, CSRs under
 `files/pki/csr/`) and are simply re-signed from the pigsty CA when absent.
-A stale manifest paired with empty data disks still fails closed.
+A commissioned manifest paired with empty data disks still fails closed; an
+uncommissioned one left by a first bootstrap that failed before any format is
+discarded and regenerated on the next run.
 
 
 ## Tags
@@ -104,32 +106,20 @@ kafka (full role)
 │   ├── kafka_user             # Create kafka OS user & group
 │   └── kafka_pkg              # Install kafka-stack & java-runtime packages
 │
-├── kafka_config               # Configuration & storage
-│   ├── kafka_dir              # Create data & config directories
-│   ├── kafka_meta             # Inspect on-disk KRaft metadata identity
-│   ├── kafka_manifest         # Resolve / create bootstrap manifest
-│   ├── kafka_security         # Secrets, Pigsty-CA certs, keystores, admin channels
-│   ├── kafka_fingerprint      # Static-config fingerprint (restart trigger)
-│   ├── kafka_format           # Format uninitialized storage (dynamic quorum)
-│   └── kafka_lifecycle        # Classify run as converge or strict rolling
+├── kafka_config               # Manifest, secrets & certs, config, format, lifecycle
 │
-├── kafka_launch               # Service lifecycle
-│   ├── converge               # Parallel bootstrap of fresh/unhealthy cluster
-│   ├── join                   # Gated one-at-a-time controller quorum join
-│   ├── admit                  # Gated one-at-a-time broker admission
-│   ├── roll                   # Quorum/minISR-gated rolling restart
-│   └── kafka_commission       # Commission manifest & record proven state
+├── kafka_launch               # Converge, enter new nodes, rolling restart, commission
 │
 ├── kafka_provision            # Provision users, ACLs, quotas & topics
 │
-└── kafka_monitor              # Monitoring [monitor]
-    ├── kafka_exporter         # Protocol exporter on selected nodes
+└── kafka_monitor              # Protocol exporter & monitoring [monitor]
     └── kafka_register         # Register targets [register, add_metrics]
 ```
 
-Phase tags are sequencing markers within the single-pass role; only
-`kafka_install` and `register` are meaningful standalone entrypoints, and
-everything else converges through a full run.
+These are all the tags there are. The six phases order one pass and each reads
+facts the earlier ones resolve, so only `kafka_install` and `register` are
+standalone entrypoints; everything else converges through a full run. The
+bracketed names inside the task files are section labels, not tags.
 
 ### Usage Examples
 
@@ -143,7 +133,11 @@ everything else converges through a full run.
 # Re-register victoria monitoring targets
 ./kafka.yml -l kf-main -t register
 
-# Protected credential / certificate rotation (scram clusters)
+# Gated rolling restart of every node, e.g. after a kafka / jdk package upgrade
+./kafka.yml -l kf-main -e kafka_restart=true
+
+# Protected credential / certificate rotation (scram clusters): one gated roll
+# each; the retired slot credential is revoked once every member runs the new one
 ./kafka.yml -l kf-main -e kafka_rotate_credentials=true  -e kafka_rotate_confirm=kf-main
 ./kafka.yml -l kf-main -e kafka_rotate_certificates=true -e kafka_rotate_confirm=kf-main
 
@@ -194,11 +188,12 @@ everything else converges through a full run.
 Changing `kafka_jmx_exporter_enabled` requires a full `./kafka.yml` convergence
 because the Kafka JVMs must be rolling restarted; `-t register` alone only
 updates VictoriaMetrics target files. When JMX is disabled on an instance, its
-JVM, KRaft, broker, and per-instance liveness metrics and alerts are unavailable.
-Disabling JMX cluster-wide also removes that cluster from Kafka Overview and
-Kafka Instance discovery, and `KafkaDown` can no longer detect it. The separate
-`kafka_exporter` replicas remain active, so topic, partition, and consumer-group
-metrics continue to work.
+JVM, KRaft, broker, and per-instance liveness metrics and alerts are unavailable;
+reliable `KafkaControllerCountMismatch` evaluation requires JMX coverage on every
+controller-capable member. Disabling JMX cluster-wide also removes that cluster
+from Kafka Overview and Kafka Instance discovery, and `KafkaDown` can no longer
+detect it. The separate `kafka_exporter` replicas remain active, so topic,
+partition, and consumer-group metrics continue to work.
 
 Topology, listeners, storage paths, replication safety, authorizer, TLS, and SASL
 keys are role-owned and cannot be overridden through `kafka_parameters`.
@@ -214,10 +209,67 @@ Full parameter reference: [KAFKA Configuration](https://pigsty.io/docs/kafka/con
 - Initial replication policy derives from broker count:
   `RF = min(3, brokers)`, `minISR = max(1, RF - 1)`, then freezes in the manifest.
 - A healthy cluster with static changes performs a strict one-at-a-time rolling
-  restart with pre/post quorum, offline-partition, under-minISR, and ISR catch-up
-  gates; expansion admits newly formatted pure brokers one at a time.
+  restart with pre/post quorum, offline-partition, under-replicated, minISR, and
+  ISR catch-up gates; expansion admits newly formatted pure brokers one at a time.
+- The minISR preflight blocks any restart that would make a replicated
+  partition lose acks=all writability: because Kafka clamps `min.insync.replicas`
+  to the partition's replica count (`effectiveMinIsr`), any topic with `RF > 1`
+  and `min.insync.replicas >= RF` stops the roll immediately with that fix named.
+  A single-replica topic has no redundancy to protect, so its partitions on the
+  restarting node just go offline with a warning. Declared `kafka_topics` must
+  have a `replication_factor` no lower than their effective
+  `min.insync.replicas` (topic `config`, else the frozen cluster value).
+- A running node restarts exactly when a static input (server config, log4j,
+  JMX rules, env, unit, and in `scram` mode its pem bundle and the CA) is newer
+  than its Kafka process. No extra state is kept: a change rendered by a run
+  that failed before the restart is picked up by the next run.
+- While a cluster is degraded (e.g. a stopped Kafka process or under-replicated
+  partitions, with all selected machines Ansible-reachable and at least one
+  broker serving admin requests), the launch health gates refuse to proceed.
+  `./kafka.yml -l <cls> --skip-tags kafka_launch` still converges users, ACLs,
+  quotas, topics and monitoring while skipping Kafka launch and rolling restarts
+  (the monitoring stage may still update `kafka_exporter`); config rendered
+  meanwhile is rolled out by the next full run.
 - A sole controller/broker cannot restart without downtime: such a restart
-  proceeds with a logged warning and a brief unavoidable outage.
+  proceeds with a logged warning and a brief unavoidable outage. A two-controller
+  quorum likewise loses its majority while either one restarts: the roll keeps
+  the broker minISR preflight, warns, and proceeds.
+- In `scram` mode the role owns three principals: two super-user slots
+  (`pigsty-broker-a|b`), whose active one carries inter-broker traffic and the
+  role's admin channel `/etc/kafka/admin.properties`, and `pigsty-monitor` for
+  kafka_exporter. Credential rotation re-keys the standby slot and the monitor
+  password; the slot the members ran before stays valid through the roll and is
+  re-keyed to a password nobody keeps at its end, so a leaked credential is dead
+  after one rotation. A run interrupted mid-rotation is finished by rerunning
+  without the flag, and a new rotation is refused until then.
+- The role re-keys scram credentials and never deletes one, and neither should
+  you by hand: up to Kafka 4.4 (KAFKA-20774, fixed in 4.5), a node that
+  rebuilds its metadata from an empty base after a deletion (restarted before
+  its next metadata snapshot, about an hour, or joining with an empty disk)
+  may load no scram credential at all, and rejects every client and peer.
+  It depends on user names; `pigsty-broker-a` triggers it.
+  - To recover, give each deleted user a password again so that no deletion
+    is left to replay, then restart the broken brokers.
+  - A broken broker makes admin clients fail even when they bootstrap from a
+    healthy one: stop the broken brokers first.
+  - If all of them are broken, go through a temporary mTLS listener on one
+    node, where its own certificate is the super user:
+    1. add `RESCUE://<ip>:19094` to `listeners` and `advertised.listeners`,
+       `RESCUE:SSL` to `listener.security.protocol.map`, and
+       `listener.name.rescue.ssl.client.auth=required`;
+    2. restart that node;
+    3. run `kafka-configs.sh --bootstrap-server <ip>:19094 --command-config
+       /etc/kafka/controller.properties --entity-type users --entity-name <user>
+       --alter --add-config 'SCRAM-SHA-512=[iterations=8192,password=<random>]'`;
+    4. restore `server.properties` and restart every broker.
+  - A broken node that already wrote its next snapshot has lost every user
+    on its own disk: after re-adding, replace it (`kafka-rm.yml -l <ip>`,
+    then `kafka.yml`) instead of restarting it.
+- Node certificates carry the cluster's own CN, `pigsty-kafka-<cluster>`, frozen
+  in the manifest; it is the controller mTLS super user, so a node of another
+  cluster signed by the same Pigsty CA is refused there. Clusters bootstrapped
+  before this keep the shared legacy `pigsty-controller` CN (the lifecycle line
+  says so) until they are rebuilt.
 - The manifest is a **birth certificate**: after first commission, live quorum
   membership is authoritative. A wiped or newly declared controller-capable node
   is formatted fresh (`--no-initial-controllers`), catches up as an observer, and
@@ -226,7 +278,8 @@ Full parameter reference: [KAFKA Configuration](https://pigsty.io/docs/kafka/con
   `./kafka-rm.yml -l <ip>` (retires the dead voter entry and broker registration
   through a surviving member, even when the node is unreachable), reprovision
   with `./node.yml -l <ip>`, then `./kafka.yml -l <cls>` — the rejoining broker
-  re-inherits its partition assignment and resyncs automatically.
+  inherits its partition assignments and resyncs records from surviving replicas
+  (records with no surviving replica require a backup).
 - `default.replication.factor` and existing topic RF never change automatically after
   expansion; use a reviewed `kafka-reassign-partitions.sh` plan.
 - Clients must resolve and reach every broker's `inventory_hostname` directly:
