@@ -24,6 +24,7 @@
     - user.state is defined and user.state == 'absent'
     - user.name not in ['postgres', pg_replication_username|default('replicator'), pg_admin_username|default('dbuser_dba'), pg_monitor_username|default('dbuser_monitor')]
   become_user: "{{ pg_dbsu|default('postgres') }}"
+  environment: "{{ {'PGOPTIONS': '-c citus.enable_ddl_propagation=off'} if pg_mode|default('pgsql') == 'citus' else {} }}"
   shell: |
     /pg/bin/pg-drop-role "{{ user.name }}" "{{ pg_dbsu|default('postgres') }}" \
       -h {{ pg_localhost|default('/var/run/postgresql') }} \
@@ -46,21 +47,24 @@
     - name: create postgres user {{ user.name }}
       tags: pg_user_create
       become_user: "{{ pg_dbsu|default('postgres') }}"
-      environment: { PGTARGETSESSIONATTRS: read-write }
+      environment: "{{ {'PGTARGETSESSIONATTRS': 'read-write', 'PGOPTIONS': '-c citus.enable_ddl_propagation=off'} if pg_mode|default('pgsql') == 'citus' else {'PGTARGETSESSIONATTRS': 'read-write'} }}"
       command: >-
         {{ pg_bin_dir|default('/usr/pgsql/bin') }}/psql -h {{ pg_localhost|default('/var/run/postgresql') }}
         -p {{ pg_port|default(5432) }} -d postgres -v ON_ERROR_STOP=1 -1 -AXtwqf /pg/tmp/pg-user-{{ user.name }}.sql
 
 - name: write plain biz user password to pgpass for citus cluster
-  tags: pg_user
+  tags: [ pg_user, pg_user_create ]
   become_user: "{{ pg_dbsu|default('postgres') }}"
   when:
-    - pg_role == 'primary'
     - pg_mode|default('pgsql') == 'citus'
-    - user.state is not defined or user.state != 'absent'
-    - user.password is defined and user.password != ''
-    - not user.password.startswith('md5') and not user.password.startswith('scram')
-  shell: /bin/bash /pg/bin/pg-pass-add "{{ user.name }}" "{{ user.password }}"
-  args: { executable: /bin/bash }
+    - user.state is not defined or user.state == 'create'
+    - user.password is defined and user.password is string and user.password != ''
+    - not (user.password is match('^md5[0-9a-f]{32}$')) and not user.password.startswith('scram-sha-256$')
+  command:
+    argv:
+      - /bin/bash
+      - /pg/bin/pg-pass-add
+      - "{{ user.name }}"
+      - "{{ user.password }}"
   no_log: true
 ...

@@ -118,20 +118,10 @@
     #----------------------------------------------------------#
     # Create Postgres User                            [postgres]
     #----------------------------------------------------------#
-    # create user according to user definition
-    - include_tasks: roles/pgsql/tasks/user.yml
-      tags: postgres
-      when: pg_role == 'primary'
+    # create user on primary and write .pgpass on all citus members
+    - include_tasks: { file: roles/pgsql/tasks/user.yml, apply: { tags: [ postgres ] } }
+      tags: [ postgres, pg_user ]
       vars: { user: "{{ user_def }}" }
-
-    # write biz user plain password to .pgpass file for citus cluster
-    - name: write plain biz user password to pgpass for citus cluster
-      tags: postgres
-      no_log: true
-      become_user: "{{ pg_dbsu|default('postgres') }}"
-      when: pg_mode|default('pgsql') == 'citus' and user_def.password is defined and user_def.password != '' and not user_def.password.startswith('md5') and not user_def.password.startswith('scram')
-      shell: /bin/bash /pg/bin/pg-pass-add "{{ user_def.name }}" "{{ user_def.password }}"
-      args: { executable: /bin/bash }
 
     #----------------------------------------------------------#
     # Refresh Pgbouncer User Configuration           [pgbouncer]
