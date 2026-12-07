@@ -11,9 +11,7 @@
 ## Overview
 
 The `juice` role deploys and manages **multiple JuiceFS instances** on a node.
-
-Requires **ansible-core 2.16+**. See the [four-node test report](TESTING.zh.md)
-for the tested scenarios, results and limits.
+It supports Ansible 2.9+ controllers and EL 8+ targets on Enterprise Linux.
 
 It provides:
 
@@ -43,6 +41,8 @@ Each instance is managed as an independent systemd unit:
 roles/juice/
 ├── defaults/
 │   └── main.yml              # Default variables and schema notes
+├── filter_plugins/
+│   └── juice.py              # shlex argument splitter for format options
 ├── meta/
 │   └── main.yml              # Role metadata
 ├── tasks/
@@ -88,7 +88,7 @@ juice
 |---------|----------|------------------|--------------------------------------------|
 | `path`  | Yes      | -                | Mountpoint path                            |
 | `meta`  | Yes      | -                | JuiceFS metadata URL                       |
-| `data`  | No       | `''`             | `juicefs format` extra options             |
+| `data`  | No       | `''`             | Extra `juicefs format` arguments. Quote values containing spaces. |
 | `unit`  | No       | `juicefs-<name>` | systemd unit name                          |
 | `mount` | No       | `''`             | Extra mount options                        |
 | `port`  | No       | `9567`           | Metrics port (must be unique on same host) |

@@ -3,32 +3,39 @@
 # JUICE Instance Cleanup Tasks
 #--------------------------------------------------------------#
 # Variables (passed from main.yml):
-#   juice_unit - systemd service name
+#   juice_name       - filesystem name (instance key)
+#   juice_unit       - systemd service name
+#   juice_clean_path - optional mountpoint path (if retained in config)
 #--------------------------------------------------------------#
 
-# ExecStop in the service unit handles juicefs umount; do not force lazy-umount
+- name: check {{ juice_unit }} unit file
+  stat:
+    path: /etc/systemd/system/{{ juice_unit }}.service
+  register: _unit_file
+
+- name: check {{ juice_unit }} active state
+  when: not ansible_check_mode
+  command: systemctl is-active {{ juice_unit }}
+  register: _unit_active
+  changed_when: false
+  failed_when: false
+
+# ExecStop in the service unit runs juicefs umount; never force lazy-umount
 - name: stop {{ juice_unit }} service
+  when: _unit_file.stat.exists or (_unit_active.rc | default(1) == 0)
   systemd:
     name: "{{ juice_unit }}"
     state: stopped
     enabled: no
-  register: _stop
-  failed_when:
-    - _stop is failed
-    - "'Could not find the requested service' not in (_stop.msg | default(''))"
-    - "'could not be found' not in (_stop.msg | default(''))"
 
-# systemctl stop can return 0 even when ExecStop fails (e.g. a busy mount).
-# Check the result only when this run actually stopped a running service;
-# an already failed/missing instance must still be removable.
-- name: check {{ juice_unit }} stopped cleanly before removing config
-  when:
-    - not ansible_check_mode
-    - (_stop.status.ActiveState | default('inactive')) not in ['inactive', 'failed']
-  command: systemctl show {{ juice_unit }} --property=Result --value
-  register: _stopped
+# systemctl stop can exit 0 even when ExecStop fails (e.g. a busy mount);
+# verify clean stop for active services and ensure this mountpoint is unmounted
+- name: verify {{ juice_unit }} stopped and unmounted
+  when: not ansible_check_mode
+  shell: >-
+    { [ "{{ _unit_active.rc | default(1) }}" != "0" ] || [ "$(systemctl show {{ juice_unit }} --property=Result)" = "Result=success" ]; }
+    {% if juice_clean_path != '' %}&& [ "$(findmnt -krn -d backward -f -M {{ juice_clean_path | quote }} -o FSTYPE,SOURCE 2>/dev/null)" != {{ ('fuse.juicefs JuiceFS:' + (juice_name | string)) | quote }} ]{% endif %}
   changed_when: false
-  failed_when: _stopped.rc != 0 or _stopped.stdout | trim != 'success'
 
 - name: remove {{ juice_unit }} config files
   file:
@@ -37,9 +44,10 @@
   loop:
     - /etc/systemd/system/{{ juice_unit }}.service
     - /etc/default/{{ juice_unit }}
+  register: _rm_cfg
 
 - name: reload systemd daemon
-  when: not ansible_check_mode
+  when: not ansible_check_mode and (_rm_cfg is changed)
   systemd:
     daemon_reload: yes
 ...
