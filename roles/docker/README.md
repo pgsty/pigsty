@@ -40,8 +40,10 @@ roles/docker/
 │   └── main.yml              # Role dependencies
 ├── tasks/
 │   └── main.yml              # Main task list
-└── templates/
-    └── daemon.json.j2        # Docker daemon config
+├── templates/
+│   └── daemon.json.j2        # Docker daemon config
+└── vars/
+    └── main.yml              # Derived role variables
 ```
 
 
@@ -182,7 +184,7 @@ The role generates `/etc/docker/daemon.json`:
 
 When `proxy_env` is defined, the role also renders Docker's `proxies` block.
 
-When `docker_firewall_backend` resolves to `nftables` (the `auto` default on EL 10+, where cloud kernels omit `xt_addrtype`), the role renders `"firewall-backend": "nftables"` and persists `net.ipv4.ip_forward=1` in `/etc/sysctl.d/99-docker.conf`. Explicit `iptables` or `nftables` requires Docker Engine 29+; `none` (or `''`) omits the key and defers to the engine default.
+When `docker_firewall_backend` resolves to `nftables` (the `auto` default on EL 10+, where minimal cloud kernels omit `xt_addrtype`), the role renders `"firewall-backend": "nftables"`, persists `net.ipv4.ip_forward=1` in `/etc/sysctl.d/99-z-pigsty-docker.conf`, and resets any unmodified Docker-leftover `iptables`/`ip6tables` `FORWARD DROP` policy upon launch. Explicit `iptables` or `nftables` requires Docker Engine 29+; `none` (or `''`) omits the key and defers to the engine default. Hosts with custom `DOCKER-USER` rules should set `none` until rules are migrated to nftables, and dual-stack IPv6 bridges under `nftables` also require `net.ipv6.conf.all.forwarding=1` and `net.ipv6.conf.default.forwarding=1`.
 
 
 ## See Also

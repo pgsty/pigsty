@@ -38,23 +38,19 @@
 #--------------------------------------------------------------#
 - name: config docker
   tags: docker_config
-  vars:
-    docker_fw_backend: "{{ 'nftables' if (docker_firewall_backend == 'auto' and os_package|default('') == 'rpm' and os_version|default(0)|int >= 10) else (docker_firewall_backend if docker_firewall_backend in ['iptables', 'nftables'] else '') }}"
   block:
     - name: validate docker_firewall_backend
       assert:
-        that:
-          - docker_firewall_backend in ['auto', 'iptables', 'nftables', 'none', '']
-          - docker_fw_backend != 'nftables' or (node_sysctl_params | default({}, true)).get('net.ipv4.ip_forward', 1) | int != 0
-        fail_msg: "invalid docker_firewall_backend={{ docker_firewall_backend }} (expected auto, iptables, nftables, none; nftables requires net.ipv4.ip_forward != 0)"
+        that: docker_firewall_backend in ['auto', 'iptables', 'nftables', 'none', '']
+        fail_msg: "invalid docker_firewall_backend={{ docker_firewall_backend }}, expected auto, iptables, nftables, none"
         quiet: true
 
     - name: configure ipv4 forwarding for docker nftables
       sysctl:
         name: net.ipv4.ip_forward
         value: '1'
-        sysctl_file: /etc/sysctl.d/99-docker.conf
-        sysctl_set: "{{ docker_fw_backend == 'nftables' }}"
+        sysctl_file: /etc/sysctl.d/99-z-pigsty-docker.conf
+        sysctl_set: true
         state: "{{ 'present' if docker_fw_backend == 'nftables' else 'absent' }}"
         reload: false
 
@@ -71,6 +67,24 @@
 - name: launch docker systemd service
   tags: docker_launch
   systemd: name=docker state=restarted enabled=yes daemon_reload=yes
+
+- name: reset stale docker iptables forward drop policy
+  tags: docker_launch
+  when: docker_fw_backend == 'nftables'
+  shell: |
+    changed=0
+    for cmd in iptables ip6tables; do
+      command -v "$cmd" &>/dev/null || continue
+      [[ "$("$cmd" -t filter -S FORWARD 2>/dev/null)" == $'-P FORWARD DROP\n-A FORWARD -j DOCKER-USER' ]] || continue
+      usr="$("$cmd" -t filter -S DOCKER-USER 2>/dev/null)"
+      [[ "$usr" == "-N DOCKER-USER" || "$usr" == $'-N DOCKER-USER\n-A DOCKER-USER -j RETURN' ]] || continue
+      "$cmd" -t filter -P FORWARD ACCEPT && changed=1
+    done
+    exit $((changed ? 88 : 0))
+  args: { executable: /bin/bash }
+  register: docker_fwd_policy
+  changed_when: docker_fwd_policy.rc == 88
+  failed_when: docker_fwd_policy.rc not in [0, 88]
 
 
 #--------------------------------------------------------------#
