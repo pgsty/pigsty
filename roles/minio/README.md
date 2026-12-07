@@ -28,6 +28,11 @@ endpoint provides cluster, system, API, and aggregate usage metrics. Pigsty
 drops samples with a non-empty `bucket` label and does not register the
 dedicated per-bucket API or replication endpoints.
 
+The embedded Console queries `{job="minio",cls="<minio_cluster>"}`. External
+scrapers must attach the inventory's `minio_cluster` as `cls` to each Silo
+target. When overriding `MINIO_PROMETHEUS_EXTRA_LABELS` in `minio_extra_vars`,
+include the `cls` matcher if multiple clusters share the metrics backend.
+
 
 ## Playbooks
 
