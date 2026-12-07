@@ -24,10 +24,9 @@
 {% set pg_max_parallel_workers_per_gather = 0 %}
 {% set pg_max_parallel_mt_workers = ([(node_cpu|int * 0.33)|round(0,'ceil')|int, 2])|max|int %}
 {% set pg_allow_list = ( [admin_ip] + pg_cluster_members|default([]) + groups["infra"]|default([]) )|sort|unique %}
-{% set pg_listen_address = pg_listen | replace('${ip}', inventory_hostname)  | replace('${lo}', '127.0.0.1') %}
-{% if pg_vip_enabled|bool and not (pg_vip_address|string).startswith('127.0.0') and '/' in (pg_vip_address|string) %}
-{% set pg_listen_address = pg_listen_address | replace('${vip}', (pg_vip_address|string).split('/')[0]) %}
-{% endif %}
+{% set _vip = (pg_vip_address|default('', true)|string).split('/')[0]|trim %}
+{% set pg_vip_ip = _vip if (pg_vip_enabled|default(false)|bool and _vip != '' and not _vip.startswith('127.0.0')) else '' %}
+{% set pg_listen_address = ((pg_listen|default('0.0.0.0', true)|string | replace('${ip}', inventory_hostname|string) | replace('${lo}', '127.0.0.1') | replace('${vip}', pg_vip_ip)).split(',') | map('trim') | reject('equalto', '') | unique | join(',')) or '127.0.0.1' %}
 {% set pg_effective_io_method = pg_io_method if pg_io_method|default('auto') != 'auto' else ('io_uring' if (os_package|default('rpm') == 'deb' or os_version|default(9)|int >= 10) else 'worker') %}
 {% set pg_ssl_groups_map = {'auto': '', 'default': '', '': '', 'pqtls': 'X25519MLKEM768/?X25519:prime256v1:secp384r1', 'nist': 'prime256v1:secp384r1'} %}
 {% set pg_ssl_groups_out = pg_effective_ssl_groups if pg_effective_ssl_groups is defined else (pg_ssl_groups_map.get(pg_ssl_groups|default('auto')|string|trim, pg_ssl_groups|default('')|string|trim) if pg_version|default(18)|int >= 18 else '') %}
@@ -528,12 +527,16 @@ postgresql:
   bin_dir: {{ pg_bin_dir }}
   data_dir: {{ pg_data }}
   config_dir: {{ pg_data }}
-  pgpass: {{ pg_dbsu_home }}/.pgpass
-  listen: {{ pg_listen_address }}:{{ pg_port }}
+  pgpass: /pg/conf/pgpass
+  listen: '{{ pg_listen_address }}:{{ pg_port }}'
   connect_address: {{ inventory_hostname }}:{{ pg_port }}
   use_unix_socket: true # default: /var/run/postgresql, /tmp
   parameters:
     unix_socket_directories: '/var/run/postgresql, /tmp'
+{% set pg_fork_listen = {'ivory': 'ivorysql.listen_addresses', 'mysql': 'mysql.listen_addresses', 'mssql': 'babelfishpg_tds.listen_addresses'} %}
+{% if pg_mode|default('pgsql') in pg_fork_listen and pg_fork_listen[pg_mode] not in (pg_parameters|default({}, true)) %}
+    {{ pg_fork_listen[pg_mode] }}: '{{ pg_listen_address }}'
+{% endif %}
 
   #------------------------------------------------------------#
   # who to connect to postgres
