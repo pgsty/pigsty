@@ -4,7 +4,7 @@
 # File      :   validate
 # Desc      :   validate pigsty config file
 # Ctime     :   2023-04-21
-# Mtime     :   2026-08-06
+# Mtime     :   2026-12-07
 # Path      :   bin/validate
 # Deps      :   yaml
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
@@ -23,12 +23,20 @@ def usage():
 #######################
 # utils
 #######################
+def is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def is_valid_pg_id(s):
+    return isinstance(s, str) and bool(re.match(r'^[a-zA-Z0-9-]+$', s)) and s != 'root'
+
+
 def is_valid_ipv4(s):
-    return True if re.compile(r'^(\d{1,3}\.){3}\d{1,3}$').match(s) else False
+    return isinstance(s, str) and bool(re.compile(r'^(\d{1,3}\.){3}\d{1,3}$').match(s))
 
 
 def is_valid_ipv4_cidr(s):
-    return True if re.compile(r'^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$').match(s) else False
+    return isinstance(s, str) and bool(re.compile(r'^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$').match(s))
 
 
 def is_valid_ssl_groups(s):
@@ -125,6 +133,8 @@ def validate_children(conf):
     """
     # one host can only belong to one group within same module
     success = True
+    for m in MODULES:
+        MODULES[m] = {}
 
     for gname, gconf in conf['all']['children'].items():
         if not gconf:
@@ -158,7 +168,8 @@ def validate_children(conf):
 
         if gname == 'infra':
             MODULES["infra"][gname] = ghosts
-        if 'pg_cluster' in gconf['vars']:
+        eff_mode = gconf['vars'].get('pg_mode', conf['all']['vars'].get('pg_mode'))
+        if 'pg_cluster' in gconf['vars'] or (eff_mode == 'citus' and 'pg_shard' in gconf['vars']):
             MODULES["pgsql"][gname] = ghosts
         if 'etcd_cluster' in gconf['vars']:
             MODULES["etcd"][gname] = ghosts
@@ -198,7 +209,7 @@ def validate_infra_group(conf):
             if 'infra_seq' not in hvars:
                 print("[ERRO] `all.children.infra.hosts.%s.infra_seq` not found" % (hname))
                 success = False
-            elif not isinstance(hvars['infra_seq'], int):
+            elif not is_int(hvars['infra_seq']):
                 print("[ERRO] `all.children.infra.hosts.%s.infra_seq` is not an integer" % (hname))
                 success = False
             elif hvars['infra_seq'] < 0:
@@ -222,7 +233,7 @@ def validate_etcd_group(conf):
             if 'etcd_seq' not in hvars:
                 print("[ERRO] `all.children.etcd.hosts.%s.etcd_seq` not found" % (hname))
                 success = False
-            elif not isinstance(hvars['etcd_seq'], int):
+            elif not is_int(hvars['etcd_seq']):
                 print("[ERRO] `all.children.etcd.hosts.%s.etcd_seq` is not an integer" % (hname))
                 success = False
             elif hvars['etcd_seq'] < 0:
@@ -264,7 +275,7 @@ def validate_minio_group(conf):
             if 'minio_seq' not in hvars:
                 print("[ERRO] `all.children.%s.hosts.%s.minio_seq` not found" % (gname, hname))
                 success = False
-            elif not isinstance(hvars['minio_seq'], int):
+            elif not is_int(hvars['minio_seq']):
                 print("[ERRO] `all.children.%s.hosts.%s.minio_seq` is not an integer" % (gname, hname))
                 success = False
             elif hvars['minio_seq'] < 0:
@@ -281,22 +292,45 @@ def validate_pgsql_group(conf, cls):
     success = True
     gconf = conf["all"]["children"][cls]
     gvars = gconf.get('vars', {})
-    pg_cluster = gvars["pg_cluster"]
-    if pg_cluster != cls:
-        print("[WARN] pg_cluster name %s is different from group name %s" % (pg_cluster, cls))
+    global_vars = conf['all'].get('vars', {})
+    eff_mode = gvars.get('pg_mode', global_vars.get('pg_mode'))
+    has_group_cluster = 'pg_cluster' in gvars
 
-    # check pg_cluster name matching [a-zA-Z0-9-]+
-    if not re.match(r'^[a-zA-Z0-9-]+$', pg_cluster):
-        print("[ERROR] pg_cluster name %s is not valid for ^[a-zA-Z0-9-]+$" % pg_cluster)
-        success = False
+    if has_group_cluster:
+        pg_cluster = gvars["pg_cluster"]
+        if pg_cluster != cls:
+            print("[WARN] pg_cluster name %s is different from group name %s" % (pg_cluster, cls))
+        if not is_valid_pg_id(pg_cluster):
+            print("[ERRO] pg_cluster name %s is not valid for ^[a-zA-Z0-9-]+$ (and cannot be 'root')" % pg_cluster)
+            success = False
+
+    if eff_mode == 'citus':
+        pg_shard = gvars.get("pg_shard", global_vars.get("pg_shard"))
+        if not has_group_cluster and pg_shard != cls:
+            print("[WARN] pg_shard name %s is different from group name %s" % (pg_shard, cls))
+        if not is_valid_pg_id(pg_shard):
+            print("[ERRO] `all.children.%s` citus pg_shard '%s' is not valid for ^[a-zA-Z0-9-]+$ (and cannot be 'root')" % (
+                cls, pg_shard))
+            success = False
 
     # validate hosts
     for hname, hvars in gconf['hosts'].items():
+        if not has_group_cluster or 'pg_cluster' in hvars:
+            h_cls = hvars.get('pg_cluster')
+            if not is_valid_pg_id(h_cls):
+                print("[ERRO] `all.children.%s.hosts.%s.pg_cluster` '%s' is not valid for ^[a-zA-Z0-9-]+$ (and cannot be 'root')" % (
+                    cls, hname, h_cls))
+                success = False
+        if eff_mode == 'citus':
+            eff_group = hvars.get('pg_group', gvars.get('pg_group', global_vars.get('pg_group')))
+            if not is_int(eff_group) or eff_group < 0:
+                print("[ERRO] `all.children.%s.hosts.%s.pg_group` should be an integer >= 0" % (cls, hname))
+                success = False
 
         if 'pg_seq' not in hvars:
             print("[ERRO] `all.children.%s.hosts.%s.pg_seq` not found" % (cls, hname))
             success = False
-        elif not isinstance(hvars['pg_seq'], int):
+        elif not is_int(hvars['pg_seq']):
             print("[ERRO] `all.children.%s.hosts.%s.pg_seq` is not an integer" % (cls, hname))
             success = False
         elif hvars['pg_seq'] < 0:
@@ -369,11 +403,11 @@ def validate_pgsql_group(conf, cls):
                     success = False
 
     # validate pgsql cluster objects
-    success = validate_pgsql_user(gvars) and success
-    success = validate_pgsql_db(gvars) and success
-    success = validate_pgsql_svc(gvars) and success
-    success = validate_pgsql_hba(gvars) and success
-    success = validate_pgsql_vip(gvars) and success
+    success = validate_pgsql_user(gvars, cls) and success
+    success = validate_pgsql_db(gvars, cls) and success
+    success = validate_pgsql_svc(gvars, cls) and success
+    success = validate_pgsql_hba(gvars, cls) and success
+    success = validate_pgsql_vip(gvars, cls, gconf['hosts'], global_vars) and success
 
     if success:
         print("[ OK ] all.children.%s" % cls)
@@ -384,10 +418,7 @@ def validate_pgsql_group(conf, cls):
 
 def validate_pgsql_groups(conf):
     success = True
-    pg_groups = []  # get groups marked with pg_cluster on cluster vars
-    for gname, gconf in conf['all']['children'].items():
-        if 'pg_cluster' in gconf.get('vars', {}): pg_groups.append(gname)
-    for cls in pg_groups:
+    for cls in MODULES["pgsql"]:
         success = validate_pgsql_group(conf, cls) and success
     return success
 
@@ -408,7 +439,7 @@ def validate_type(v, t):
     if t == 'string' or t == 'str':
         return isinstance(v, str)
     elif t == 'integer' or t == 'int':
-        return isinstance(v, int)
+        return is_int(v)
     elif t == 'float':
         return isinstance(v, float)
     elif t == 'bool':
@@ -425,6 +456,8 @@ def validate_type(v, t):
         return isinstance(v, list) and all(isinstance(i, dict) for i in v)
     elif t == 'role membership list':
         return isinstance(v, list) and all(valid_role_membership(role) for role in v)
+    elif t == 'service dest':
+        return v in ('default', 'postgres', 'pgbouncer') or (is_int(v) and 1 <= v <= 65535)
     elif t.startswith('enum:'):
         return True if v in t[5:].split(',') else False
     else:
@@ -435,27 +468,60 @@ USER_FIELDS = {
     'name': 'str', 'password': 'str', 'login': 'bool', 'superuser': 'bool', 'createdb': 'bool', 'createrole': 'bool',
     'inherit': 'bool', 'replication': 'bool', 'bypassrls': 'bool', 'pgbouncer': 'bool', 'connlimit': 'int',
     'expire_in': 'int', 'expire_at': 'date', 'comment': 'str', 'roles': 'role membership list', 'parameters': 'dict',
-    'pool_mode': 'enum:transaction,session,statement', 'pool_connlimit': 'int',
+    'pool_mode': 'enum:transaction,session,statement', 'pool_connlimit': 'int', 'state': 'enum:create,absent',
 }
 
 
-def validate_pgsql_vip(gvars):
+def validate_pgsql_vip(gvars, cls, ghosts=None, global_vars=None):
     success = True
-    cls = gvars["pg_cluster"]
-    if "pg_vip_enabled" in gvars and bool(gvars["pg_vip_enabled"]):
-        if "pg_vip_address" not in gvars:
-            print("[ERRO] `all.children.%s.vars.pg_vip_address` not given" % cls)
-            success = False
-    elif "pg_vip_address" in gvars and not is_valid_ipv4_cidr(gvars["pg_vip_address"]):
+    ghosts = ghosts or {}
+    global_vars = global_vars or {}
+
+    if "pg_vip_enabled" in gvars and not isinstance(gvars["pg_vip_enabled"], bool):
+        print("[ERRO] `all.children.%s.vars.pg_vip_enabled` should be a bool" % cls)
+        success = False
+    elif "pg_vip_enabled" not in gvars and "pg_vip_enabled" in global_vars and not isinstance(global_vars["pg_vip_enabled"], bool):
+        print("[ERRO] `all.vars.pg_vip_enabled` should be a bool")
+        success = False
+
+    if "pg_vip_address" in gvars and not is_valid_ipv4_cidr(gvars["pg_vip_address"]):
         print("[ERRO] `all.children.%s.vars.pg_vip_address` '%s' should be a valid IPv4 CIDR" % (
             cls, gvars["pg_vip_address"]))
         success = False
+
+    group_vip_raw = gvars.get("pg_vip_enabled", global_vars.get("pg_vip_enabled", False))
+    group_vip = group_vip_raw if isinstance(group_vip_raw, bool) else False
+    any_host_addr = any("pg_vip_address" in hv for hv in ghosts.values())
+
+    if group_vip and "pg_vip_address" not in gvars and "pg_vip_address" not in global_vars and not any_host_addr:
+        print("[ERRO] `all.children.%s.vars.pg_vip_address` not given" % cls)
+        return False
+
+    for hname, hvars in ghosts.items():
+        if "pg_vip_enabled" in hvars and not isinstance(hvars["pg_vip_enabled"], bool):
+            print("[ERRO] `all.children.%s.hosts.%s.pg_vip_enabled` should be a bool" % (cls, hname))
+            success = False
+            h_vip = False
+        else:
+            h_vip = hvars.get("pg_vip_enabled", group_vip)
+
+        if "pg_vip_address" in hvars:
+            if not is_valid_ipv4_cidr(hvars["pg_vip_address"]):
+                print("[ERRO] `all.children.%s.hosts.%s.pg_vip_address` '%s' should be a valid IPv4 CIDR" % (
+                    cls, hname, hvars["pg_vip_address"]))
+                success = False
+        elif h_vip and "pg_vip_address" not in gvars:
+            if "pg_vip_address" not in global_vars:
+                print("[ERRO] `all.children.%s.hosts.%s.pg_vip_address` not given" % (cls, hname))
+                success = False
+            elif not is_valid_ipv4_cidr(global_vars["pg_vip_address"]):
+                print("[ERRO] `all.vars.pg_vip_address` '%s' should be a valid IPv4 CIDR" % global_vars["pg_vip_address"])
+                success = False
     return success
 
 
-def validate_pgsql_user(gvars):
+def validate_pgsql_user(gvars, cls):
     success = True
-    cls = gvars["pg_cluster"]
     if "pg_users" in gvars:
         if isinstance(gvars["pg_users"], list):
             for i, user in enumerate(gvars["pg_users"]):
@@ -466,14 +532,14 @@ def validate_pgsql_user(gvars):
                 if 'name' not in user:
                     print("[ERRO] `pgsql.%s.vars.pg_users[%s]` should have a 'name'" % (cls, i))
                     success = False
-                if 'password' not in user:
+                if 'password' not in user and user.get('login', True) is not False and user.get('state', 'create') != 'absent':
                     print("[WARN] `pgsql.%s.vars.pg_users[%s]` does not have a 'password'" % (cls, i))
 
                 for k, v in user.items():
                     if k not in USER_FIELDS:
                         print("[WARN] `pgsql.%s.vars.pg_users[%s]` has an unknown key '%s'" % (cls, i, k))
                     elif not validate_type(v, USER_FIELDS[k]):
-                        print("[ERROR] `pgsql.%s.vars.pg_users[%s].%s` should be a %s" % (cls, i, k, USER_FIELDS[k]))
+                        print("[ERRO] `pgsql.%s.vars.pg_users[%s].%s` should be a %s" % (cls, i, k, USER_FIELDS[k]))
                         success = False
 
         else:
@@ -493,9 +559,8 @@ DB_FIELDS = {
 }
 
 
-def validate_pgsql_db(gvars):
+def validate_pgsql_db(gvars, cls):
     success = True
-    cls = gvars["pg_cluster"]
     if "pg_databases" in gvars:
         if isinstance(gvars["pg_databases"], list):
             for i, db in enumerate(gvars["pg_databases"]):
@@ -521,14 +586,13 @@ def validate_pgsql_db(gvars):
 
 SVC_FIELDS = {
     'name': 'str', 'port': 'int', 'ip': 'str', 'selector': 'str', 'backup': 'str',
-    'dest': 'enum:default,postgres,pgbouncer', 'check': 'str', 'maxconn': 'int', 'options': 'str',
+    'dest': 'service dest', 'check': 'str', 'maxconn': 'int', 'options': 'str',
     'balance': 'enum:roundrobin,leastconn',
 }
 
 
-def validate_pgsql_svc(gvars):
+def validate_pgsql_svc(gvars, cls):
     success = True
-    cls = gvars["pg_cluster"]
     if "pg_services" in gvars:
         distinct_ports = set()
         if isinstance(gvars["pg_services"], list):
@@ -543,12 +607,12 @@ def validate_pgsql_svc(gvars):
                 if 'port' not in svc:
                     print("[ERRO] `all.children.%s.vars.pg_services[%s]` should have a 'port'" % (cls, i))
                     success = False
-                elif not isinstance(svc['port'], int):
+                elif not is_int(svc['port']):
                     print("[ERRO] `all.children.%s.vars.pg_services[%s].port` should be an integer" % (cls, i))
                     success = False
-                elif svc['port'] < 0 or svc['port'] > 65535:
+                elif svc['port'] < 1 or svc['port'] > 65535:
                     print(
-                        "[ERRO] `all.children.%s.vars.pg_services[%s].port` should be an integer between 0 and 65535" % (
+                        "[ERRO] `all.children.%s.vars.pg_services[%s].port` should be an integer between 1 and 65535" % (
                             cls, i))
                     success = False
                 else:
@@ -556,17 +620,18 @@ def validate_pgsql_svc(gvars):
                         print("[ERRO] `all.children.%s.vars.pg_services[%s].port` %s is duplicated" % (
                             cls, i, svc['port']))
                         success = False
-                    elif svc['port'] in (5432, 6432, 5433, 5434, 5436, 5438, 9100, 9101, 9630, 9631, 9080):
-                        print("[WARN] `all.children.%s.vars.pg_services[%s].port` %s may be reserved" % (
-                            cls, i, svc['port']))
                     else:
                         distinct_ports.add(svc['port'])
+                        if svc['port'] in (5432, 6432, 5433, 5434, 5436, 5438, 9100, 9101, 9630, 9631, 9080):
+                            print("[WARN] `all.children.%s.vars.pg_services[%s].port` %s may be reserved" % (
+                                cls, i, svc['port']))
 
                 for k, v in svc.items():
                     if k not in SVC_FIELDS:
                         print("[WARN] `pgsql.%s.vars.pg_services[%s]` has an unknown key '%s'" % (cls, i, k))
                     elif not validate_type(v, SVC_FIELDS[k]):
                         print("[ERRO] `pgsql.%s.vars.pg_services[%s].%s` should be a %s" % (cls, i, k, SVC_FIELDS[k]))
+                        success = False
 
         else:
             print("[ERRO] `all.children.%s.vars.pg_services` should be a list" % cls)
@@ -619,9 +684,8 @@ def validate_hba(hba, cls, var_name, i):
     return success
 
 
-def validate_pgsql_hba(gvars):
+def validate_pgsql_hba(gvars, cls):
     success = True
-    cls = gvars["pg_cluster"]
 
     for var_name in ("pg_hba_rules", "pgb_hba_rules", "pg_default_hba_rules", "pgb_default_hba_rules"):
         if var_name in gvars:
