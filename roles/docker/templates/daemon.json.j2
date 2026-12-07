@@ -2,6 +2,10 @@
   "data-root": "{{ docker_data }}",
   "exec-opts": ["native.cgroupdriver={{ docker_cgroups_driver|default('systemd') }}"],
   "storage-driver": "{{ docker_storage_driver|default('overlay2') }}",
+{% set _fw = 'nftables' if (docker_firewall_backend|default('auto') == 'auto' and os_package|default('') == 'rpm' and os_version|default(0)|int >= 10) else docker_firewall_backend|default('') %}
+{% if _fw in ['iptables', 'nftables'] %}
+  "firewall-backend": "{{ _fw }}",
+{% endif %}
   "log-driver": "json-file",
   "log-opts": {
     "max-size": "100m"

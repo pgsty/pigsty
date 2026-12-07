@@ -38,7 +38,26 @@
 #--------------------------------------------------------------#
 - name: config docker
   tags: docker_config
+  vars:
+    docker_fw_backend: "{{ 'nftables' if (docker_firewall_backend == 'auto' and os_package|default('') == 'rpm' and os_version|default(0)|int >= 10) else (docker_firewall_backend if docker_firewall_backend in ['iptables', 'nftables'] else '') }}"
   block:
+    - name: validate docker_firewall_backend
+      assert:
+        that:
+          - docker_firewall_backend in ['auto', 'iptables', 'nftables', 'none', '']
+          - docker_fw_backend != 'nftables' or (node_sysctl_params | default({}, true)).get('net.ipv4.ip_forward', 1) | int != 0
+        fail_msg: "invalid docker_firewall_backend={{ docker_firewall_backend }} (expected auto, iptables, nftables, none; nftables requires net.ipv4.ip_forward != 0)"
+        quiet: true
+
+    - name: configure ipv4 forwarding for docker nftables
+      sysctl:
+        name: net.ipv4.ip_forward
+        value: '1'
+        sysctl_file: /etc/sysctl.d/99-docker.conf
+        sysctl_set: "{{ docker_fw_backend == 'nftables' }}"
+        state: "{{ 'present' if docker_fw_backend == 'nftables' else 'absent' }}"
+        reload: false
+
     - name: create /etc/docker config dir
       file: path=/etc/docker state=directory mode=0755
 

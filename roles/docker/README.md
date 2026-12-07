@@ -80,10 +80,11 @@ docker (full role)
 
 ### Storage & Runtime
 
-| Variable                | Default    | Description                         |
-|-------------------------|------------|-------------------------------------|
-| `docker_storage_driver` | `overlay2` | Storage driver (overlay2/zfs/btrfs) |
-| `docker_cgroups_driver` | `systemd`  | Cgroup driver (systemd/cgroupfs)    |
+| Variable                  | Default    | Description                                         |
+|---------------------------|------------|-----------------------------------------------------|
+| `docker_storage_driver`   | `overlay2` | Storage driver (overlay2/zfs/btrfs)                 |
+| `docker_cgroups_driver`   | `systemd`  | Cgroup driver (systemd/cgroupfs)                    |
+| `docker_firewall_backend` | `auto`     | Firewall backend (`auto`/`iptables`/`nftables`/`none`) |
 
 ### Registry
 
@@ -180,6 +181,8 @@ The role generates `/etc/docker/daemon.json`:
 ```
 
 When `proxy_env` is defined, the role also renders Docker's `proxies` block.
+
+When `docker_firewall_backend` resolves to `nftables` (the `auto` default on EL 10+, where cloud kernels omit `xt_addrtype`), the role renders `"firewall-backend": "nftables"` and persists `net.ipv4.ip_forward=1` in `/etc/sysctl.d/99-docker.conf`. Explicit `iptables` or `nftables` requires Docker Engine 29+; `none` (or `''`) omits the key and defers to the engine default.
 
 
 ## See Also

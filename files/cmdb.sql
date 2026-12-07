@@ -1461,6 +1461,7 @@ INSERT INTO pigsty.default_var VALUES
 (405, 'docker_exporter_port', '9323', 'DOCKER', 'DOCKER', 'port', 'G', 'docker metrics exporter port, 9323 by default', NULL),
 (406, 'docker_image', '[]', 'DOCKER', 'DOCKER', 'string[]', 'C', 'docker images to be pulled, empty list by default', NULL),
 (407, 'docker_image_cache', '"/tmp/docker/*.tgz"', 'DOCKER', 'DOCKER', 'path', 'C', 'docker image cache tarball glob, /tmp/docker/*.tgz by default', NULL),
+(408, 'docker_firewall_backend', '"auto"', 'DOCKER', 'DOCKER', 'enum', 'C', 'docker firewall backend: auto,iptables,nftables,none', NULL),
 
 -- ETCD PARAMETERS
 (501, 'etcd_seq', NULL, 'ETCD', 'ETCD', 'int', 'I', 'etcd instance identifier, REQUIRED', NULL),
