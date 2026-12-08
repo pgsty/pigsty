@@ -38,10 +38,15 @@
 - name: setup node dns resolver
   tags: node_resolv
   when: node_dns_method is defined and node_dns_method != 'none'
+  vars:
+    primary_dns_servers: "{{ node_dns_servers | map('replace', '${admin_ip}', admin_ip) | list }}"
   block:
 
     # add new nameservers to existing nameservers
     # read the nameserver field as a token so IPv6 addresses stay intact
+    # take the uplink servers of systemd-resolved instead of its stub 127.0.0.53/54: dnsmasq reads this
+    # file, and resolved learns admin_ip from it, so the stub would forward queries back to dnsmasq
+    # (awk reads the files in order and stops at a missing one, which is fine without systemd-resolved)
     - name: get existing etc resolv
       when: node_dns_method == 'add'
       changed_when: false
@@ -50,27 +55,35 @@
       command:
         argv:
           - awk
-          - '$1 == "nameserver" && $2 != "" && $2 !~ /^[#;]/ { print $2; if (++n == 3) exit }'
+          - '$1 == "nameserver" && $2 != "" && $2 !~ /^[#;]/ && $2 !~ /^127\.0\.0\.5[34]$/ && !seen[$2]++ { print $2 }'
           - /etc/resolv.conf
+          - /run/systemd/resolve/resolv.conf
       register: old_nameservers
 
     - name: generate etc resolv conf
       copy:
         dest: /etc/resolv.conf
-        mode: 0644
+        mode: "0644"
         owner: root
+        group: root
         content: |
           {% for item in node_dns_options %}
           {{ item }}
           {% endfor %}
-          {% for item in node_dns_servers %}
-          nameserver {{ item | replace('${admin_ip}', admin_ip ) }}
+          {% for item in primary_dns_servers %}
+          nameserver {{ item }}
           {% endfor %}
           {% if node_dns_method == 'add' %}
-          {% for item in old_nameservers.stdout_lines | default([]) %}
-          {% if item not in node_dns_servers and item != admin_ip %}
-          nameserver {{ item | replace('${admin_ip}', admin_ip ) }}
-          {% endif %}
+          {% for item in (old_nameservers.stdout_lines | default([]) | reject('in', primary_dns_servers + [admin_ip]) | list)[:3] %}
+          nameserver {{ item }}
           {% endfor %}
           {% endif %}
+
+    # libnss-resolve (Debian 13) puts `resolve [!UNAVAIL=return]` ahead of `dns`, so systemd-resolved
+    # answers every lookup, bypasses /etc/resolv.conf and refuses single-label names such as pg-meta
+    - name: bypass nss resolve module
+      replace:
+        path: /etc/nsswitch.conf
+        regexp: '^(hosts:.*?)\s+resolve(\s+\[[^]]*\])?(?=\s|$)'
+        replace: '\1'
 ...
