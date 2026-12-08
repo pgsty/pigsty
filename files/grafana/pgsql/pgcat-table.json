@@ -21,9 +21,9 @@
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"max":2.5,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0}]}},
         "overrides":[
-          {"matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"links","value":[{"title":"PGCAT Instance : ${ins}","url":"/d/pgcat-instance?var-dsn=${dsn:text:percentencode}\u0026${__url_time_range}"}]}]},
-          {"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"links","value":[{"title":"PGCAT Schema : ${ins}.${datname}.${nspname}","url":"/d/pgcat-schema?var-dsn=${ins:percentencode}.${datname:percentencode}\u0026var-schema=${nspname:percentencode}\u0026${__url_time_range}"}]}]},
-          {"matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[{"title":"PGCAT Database : ${ins}.${datname}","url":"/d/pgcat-database?var-dsn=${ins:percentencode}.${datname:percentencode}\u0026${__url_time_range}"}]}]},
+          {"matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"links","value":[{"title":"PGCAT Instance : ${ins}","url":"/d/pgcat-instance?${dsn:queryparam}\u0026${__url_time_range}"}]}]},
+          {"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"links","value":[{"title":"PGCAT Schema : ${ins}.${datname}.${nspname}","url":"/d/pgcat-schema?${dsn:queryparam}\u0026var-schema=${nspname:percentencode}\u0026${__url_time_range}"}]}]},
+          {"matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[{"title":"PGCAT Database : ${ins}.${datname}","url":"/d/pgcat-database?${dsn:queryparam}\u0026${__url_time_range}"}]}]},
           {"matcher":{"id":"byFrameRefID","options":"D"},"properties":[{"id":"links","value":[{"title":"PGSQL Table : ${nspname}.${tblname}","url":"/d/pgsql-table?var-ins=${ins:percentencode}\u0026var-datname=${datname:percentencode}\u0026var-relname=${nspname:percentencode}.${tblname:percentencode}\u0026${__url_time_range}"}]}]}
         ]
       },
@@ -1004,7 +1004,8 @@
         "defaults":{"custom":{"align":"center","cellOptions":{"type":"auto"},"filterable":false,"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0}]}},
         "overrides":[
           {"matcher":{"id":"byName","options":"Index ID"},"properties":[{"id":"custom.width","value":90}]},
-          {"matcher":{"id":"byName","options":"Index"},"properties":[{"id":"links","value":[{"title":"${__data.fields.Define}","url":"/d/pgcat-table?var-dsn=${dsn:text:percentencode}\u0026var-relname=${__data.fields.IndexKey:percentencode}"}]},{"id":"custom.minWidth","value":200},{"id":"custom.align","value":"left"}]},
+          {"matcher":{"id":"byName","options":"IndexKey"},"properties":[{"id":"custom.hideFrom.viz","value":true}]},
+          {"matcher":{"id":"byName","options":"Index"},"properties":[{"id":"links","value":[{"title":"${__data.fields.Define}","url":"/d/pgcat-table?${dsn:queryparam}\u0026var-relname=${__data.fields.IndexKey:percentencode}"}]},{"id":"custom.minWidth","value":200},{"id":"custom.align","value":"left"}]},
           {"matcher":{"id":"byName","options":"Define"},"properties":[{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.align","value":"left"},{"id":"custom.minWidth","value":350},{"id":"custom.inspect","value":true}]},
           {"matcher":{"id":"byRegexp","options":"/Scan|Tup Read|Tup Fetch/"},"properties":[{"id":"custom.width","value":110},{"id":"unit","value":"locale"},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#747474b3","value":0},{"color":"#3e668f","value":1}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}]}
         ]
@@ -1021,7 +1022,7 @@
           "group":[],
           "metricColumn":"none",
           "rawQuery":true,
-          "rawSql":"SELECT format('%I.%I', schemaname, indexrelname) AS \"Index\",\n       CASE WHEN (SELECT count(*) FROM pg_namespace n JOIN pg_class c ON n.oid = c.relnamespace WHERE n.nspname || '.' || c.relname = schemaname || '.' || indexrelname) \u003e 1 THEN 'oid:' || indexrelid::text ELSE schemaname || '.' || indexrelname END AS \"IndexKey\",\n       schemaname || '.' || relname AS \"Table\", \n       *,\n       pg_get_indexdef(indexrelid) AS def\nFROM pg_stat_user_indexes\nWHERE relid = '${oid}'::oid AND\nschemaname !~ '^pg_' AND schemaname !~ '^_' AND schemaname !~ '^timescaledb' AND schemaname !~ '^citus' AND schemaname !~ '^columnar' \nAND schemaname NOT IN ('pg_catalog','information_schema');",
+          "rawSql":"SELECT format('%I.%I', schemaname, indexrelname) AS \"Index\",\n       CASE WHEN position('\"' in schemaname || indexrelname) \u003e 0 OR (SELECT count(*) FROM pg_namespace n JOIN pg_class c ON n.oid = c.relnamespace WHERE n.nspname || '.' || c.relname = schemaname || '.' || indexrelname) \u003e 1 THEN 'oid:' || indexrelid::text ELSE schemaname || '.' || indexrelname END AS \"IndexKey\",\n       schemaname || '.' || relname AS \"Table\", \n       *,\n       pg_get_indexdef(indexrelid) AS def\nFROM pg_stat_user_indexes\nWHERE relid = '${oid}'::oid AND\nschemaname !~ '^pg_' AND schemaname !~ '^_' AND schemaname !~ '^timescaledb' AND schemaname !~ '^citus' AND schemaname !~ '^columnar' \nAND schemaname NOT IN ('pg_catalog','information_schema');",
           "refId":"A",
           "select":[[{"params":["value"],"type":"column"}]],
           "sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50},
@@ -1034,7 +1035,7 @@
         {
           "id":"organize",
           "options":{
-            "excludeByName":{"IndexKey":true,"Table":true,"indexrelname":true,"relid":true,"relname":true,"schemaname":true},
+            "excludeByName":{"Table":true,"indexrelname":true,"relid":true,"relname":true,"schemaname":true},
             "indexByName":{"Index":1,"Table":0,"def":2,"idx_scan":8,"idx_tup_fetch":10,"idx_tup_read":9,"indexrelid":6,"indexrelname":5,"relid":7,"relname":3,"schemaname":4},
             "renameByName":{"Index":"Index","Name":"Name","Table":"Table","def":"Define","idx_scan":"Scan","idx_tup_fetch":"Tup Fetch","idx_tup_read":"Tup Read","indexrelid":"Index ID","indexrelname":"","relid":"Table ID","relname":"","schemaname":""}
           }
@@ -1082,7 +1083,7 @@
           "group":[],
           "metricColumn":"none",
           "rawQuery":true,
-          "rawSql":"SELECT a.attnum, b.* FROM\n(SELECT * FROM pg_attribute a WHERE attrelid = '${oid}'::oid AND attnum \u003e 0) a LEFT JOIN\n(SELECT * FROM pg_stats WHERE schemaname = ${nspname:sqlstring} AND tablename = ${tblname:sqlstring}) b\nON a.attname = b.attname ORDER BY 1;",
+          "rawSql":"SELECT a.attnum, b.* FROM\n(SELECT * FROM pg_attribute a WHERE attrelid = '${oid}'::oid AND attnum \u003e 0) a LEFT JOIN\n(SELECT s.* FROM pg_stats s JOIN pg_class c ON c.oid = '${oid}'::oid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE s.schemaname = n.nspname AND s.tablename = c.relname) b\nON a.attname = b.attname ORDER BY 1;",
           "refId":"A",
           "select":[[{"params":["value"],"type":"column"}]],
           "sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50},
@@ -1170,8 +1171,8 @@
               {"id":"decimals","value":1}
             ]
           },
-          {"matcher":{"id":"byName","options":"Query"},"properties":[{"id":"custom.width","value":200},{"id":"unit","value":"string"},{"id":"links","value":[{"title":"${__data.fields.SQL}","url":"/d/pgcat-query?var-dsn=${dsn:text}\u0026var-query=${__data.fields.Query}"}]},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
-          {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"custom.width","value":110},{"id":"links","value":[{"title":"PGCAT Database for ${__data.fields.Database}","url":"/d/pgcat-database?var-dsn=${ins}.${__data.fields.Database}"}]}]},
+          {"matcher":{"id":"byName","options":"Query"},"properties":[{"id":"custom.width","value":200},{"id":"unit","value":"string"},{"id":"links","value":[{"title":"${__data.fields.SQL}","url":"/d/pgcat-query?${dsn:queryparam}\u0026var-query=${__data.fields.Query:percentencode}"}]},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
+          {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"custom.width","value":110},{"id":"links","value":[{"title":"PGCAT Database for ${__data.fields.Database}","url":"/d/pgcat-database?${dsn:queryparam}"}]}]},
           {"matcher":{"id":"byName","options":"User"},"properties":[{"id":"custom.width","value":120},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.align","value":"left"},{"id":"custom.filterable","value":true}]},
           {"matcher":{"id":"byName","options":"SQL"},"properties":[{"id":"unit","value":"string"},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.minWidth","value":256},{"id":"custom.inspect","value":true},{"id":"custom.align","value":"left"}]},
           {"matcher":{"id":"byName","options":"Calls"},"properties":[{"id":"custom.width","value":120},{"id":"unit","value":"locale"},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
@@ -1200,7 +1201,7 @@
           "group":[],
           "metricColumn":"none",
           "rawQuery":true,
-          "rawSql":"SELECT queryid::TEXT AS qid, d.datname, r.rolname, s.*\nFROM pg_stat_statements s\n         LEFT JOIN pg_database d ON s.dbid = d.oid\n         LEFT JOIN pg_roles r ON s.userid = r.oid\nWHERE d.datname = ${datname:sqlstring} AND ${tblname:sqlstring} \u003c\u003e '' AND strpos(s.query, ${tblname:sqlstring}) \u003e 0\nORDER BY mean_exec_time DESC\nLIMIT 100;",
+          "rawSql":"SELECT queryid::TEXT AS qid, d.datname, r.rolname, s.*\nFROM pg_stat_statements s\n         LEFT JOIN pg_database d ON s.dbid = d.oid\n         LEFT JOIN pg_roles r ON s.userid = r.oid\n         JOIN pg_class c ON c.oid = '${oid}'::oid\nWHERE d.datname = current_database() AND strpos(s.query, replace(c.relname::text, '\"', '\"\"')) \u003e 0\nORDER BY mean_exec_time DESC\nLIMIT 100;",
           "refId":"A",
           "select":[[{"params":["value"],"type":"column"}]],
           "sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50},
@@ -1216,7 +1217,7 @@
             "excludeByName":{
               "blk_read_time":false,
               "blk_write_time":false,
-              "datname":true,
+              "datname":false,
               "dbid":true,
               "local_blks_dirtied":false,
               "local_blks_hit":false,
@@ -1349,12 +1350,12 @@
   "templating":{
     "list":[
       {"allowCustomValue":true,"current":{},"description":"Database Instance","hide":0,"includeAll":false,"label":"Data Source","multi":false,"name":"dsn","options":[],"query":"postgres","refresh":1,"regex":"/.*\\..*/","skipUrlSync":false,"type":"datasource"},
-      {"allowCustomValue":true,"current":{},"datasource":{"type":"postgres","uid":"${dsn}"},"definition":"SELECT ${dsn:text:sqlstring};","description":"Instance","hide":2,"includeAll":false,"label":"Instance","multi":false,"name":"ins","options":[],"query":"SELECT ${dsn:text:sqlstring};","refresh":2,"regex":"/^([^.]+)\\..+$/","regexApplyTo":"value","skipUrlSync":false,"sort":1,"type":"query"},
+      {"allowCustomValue":true,"current":{},"datasource":{"type":"marcusolsson-static-datasource","uid":"ds-static"},"definition":"","description":"Instance","hide":2,"includeAll":false,"label":"Instance","multi":false,"name":"ins","options":[],"query":{"frame":{"fields":[{"config":{},"name":"value","type":"string","values":["${dsn:text}"]}],"meta":{},"name":""},"refId":"StaticVariableQuery"},"refresh":1,"regex":"/^([^.]+)\\./","regexApplyTo":"value","skipUrlSync":true,"sort":1,"type":"query"},
       {
         "allowCustomValue":true,
         "current":{},
         "datasource":{"type":"postgres","uid":"${dsn}"},
-        "definition":"SELECT ${dsn:text:sqlstring};",
+        "definition":"SELECT current_database();",
         "description":"Database name of this table",
         "hide":2,
         "includeAll":false,
@@ -1362,11 +1363,11 @@
         "multi":false,
         "name":"datname",
         "options":[],
-        "query":"SELECT ${dsn:text:sqlstring};",
+        "query":"SELECT current_database();",
         "refresh":1,
-        "regex":"/^[^.]+\\.(.+)$/",
+        "regex":"",
         "regexApplyTo":"value",
-        "skipUrlSync":false,
+        "skipUrlSync":true,
         "sort":0,
         "type":"query"
       },
@@ -1394,7 +1395,7 @@
         "allowCustomValue":true,
         "current":{},
         "datasource":{"type":"postgres","uid":"${dsn}"},
-        "definition":"WITH m AS (\n  SELECT rel.oid FROM pg_namespace nsp JOIN pg_class rel ON nsp.oid = rel.relnamespace\n  WHERE CASE WHEN ${relname:sqlstring} ~ '^oid:[0-9]+$' THEN ('oid:' || rel.oid::text) = ${relname:sqlstring} ELSE (nsp.nspname || '.' || rel.relname) = ${relname:sqlstring} END\n)\nSELECT CASE WHEN count(*) = 1 THEN max(oid)::text ELSE '0' END AS oid FROM m;",
+        "definition":"WITH k AS (\n  SELECT replace(${relname:sqlstring}, '\\\"', '\"') AS relkey\n), m AS (\n  SELECT rel.oid FROM pg_namespace nsp JOIN pg_class rel ON nsp.oid = rel.relnamespace CROSS JOIN k\n  WHERE CASE WHEN k.relkey ~ '^oid:[0-9]+$' THEN ('oid:' || rel.oid::text) = k.relkey ELSE (nsp.nspname || '.' || rel.relname) = k.relkey END\n)\nSELECT CASE WHEN count(*) = 1 THEN max(oid)::text ELSE '0' END AS oid FROM m;",
         "description":"Table OID",
         "hide":2,
         "includeAll":false,
@@ -1402,16 +1403,16 @@
         "multi":false,
         "name":"oid",
         "options":[],
-        "query":"WITH m AS (\n  SELECT rel.oid FROM pg_namespace nsp JOIN pg_class rel ON nsp.oid = rel.relnamespace\n  WHERE CASE WHEN ${relname:sqlstring} ~ '^oid:[0-9]+$' THEN ('oid:' || rel.oid::text) = ${relname:sqlstring} ELSE (nsp.nspname || '.' || rel.relname) = ${relname:sqlstring} END\n)\nSELECT CASE WHEN count(*) = 1 THEN max(oid)::text ELSE '0' END AS oid FROM m;",
+        "query":"WITH k AS (\n  SELECT replace(${relname:sqlstring}, '\\\"', '\"') AS relkey\n), m AS (\n  SELECT rel.oid FROM pg_namespace nsp JOIN pg_class rel ON nsp.oid = rel.relnamespace CROSS JOIN k\n  WHERE CASE WHEN k.relkey ~ '^oid:[0-9]+$' THEN ('oid:' || rel.oid::text) = k.relkey ELSE (nsp.nspname || '.' || rel.relname) = k.relkey END\n)\nSELECT CASE WHEN count(*) = 1 THEN max(oid)::text ELSE '0' END AS oid FROM m;",
         "refresh":1,
         "regex":"",
         "regexApplyTo":"value",
-        "skipUrlSync":false,
+        "skipUrlSync":true,
         "sort":0,
         "type":"query"
       },
-      {"allowCustomValue":true,"current":{},"datasource":{"type":"postgres","uid":"${dsn}"},"definition":"SELECT COALESCE((SELECT nsp.nspname FROM pg_class rel JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace WHERE rel.oid = '${oid}'::oid), '');","description":"schema/namespace name","hide":2,"includeAll":false,"label":"Schema","multi":false,"name":"nspname","options":[],"query":"SELECT COALESCE((SELECT nsp.nspname FROM pg_class rel JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace WHERE rel.oid = '${oid}'::oid), '');","refresh":1,"regex":"","regexApplyTo":"value","skipUrlSync":false,"sort":0,"type":"query"},
-      {"allowCustomValue":true,"current":{},"datasource":{"type":"postgres","uid":"${dsn}"},"definition":"SELECT COALESCE((SELECT rel.relname FROM pg_class rel WHERE rel.oid = '${oid}'::oid), '');","description":"relname without schema","hide":2,"includeAll":false,"label":"Raw Relation","multi":false,"name":"tblname","options":[],"query":"SELECT COALESCE((SELECT rel.relname FROM pg_class rel WHERE rel.oid = '${oid}'::oid), '');","refresh":1,"regex":"","regexApplyTo":"value","skipUrlSync":false,"sort":0,"type":"query"}
+      {"allowCustomValue":true,"current":{},"datasource":{"type":"postgres","uid":"${dsn}"},"definition":"SELECT COALESCE((SELECT nsp.nspname FROM pg_class rel JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace WHERE rel.oid = '${oid}'::oid), '');","description":"schema/namespace name","hide":2,"includeAll":false,"label":"Schema","multi":false,"name":"nspname","options":[],"query":"SELECT COALESCE((SELECT nsp.nspname FROM pg_class rel JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace WHERE rel.oid = '${oid}'::oid), '');","refresh":1,"regex":"","regexApplyTo":"value","skipUrlSync":true,"sort":0,"type":"query"},
+      {"allowCustomValue":true,"current":{},"datasource":{"type":"postgres","uid":"${dsn}"},"definition":"SELECT COALESCE((SELECT rel.relname FROM pg_class rel WHERE rel.oid = '${oid}'::oid), '');","description":"relname without schema","hide":2,"includeAll":false,"label":"Raw Relation","multi":false,"name":"tblname","options":[],"query":"SELECT COALESCE((SELECT rel.relname FROM pg_class rel WHERE rel.oid = '${oid}'::oid), '');","refresh":1,"regex":"","regexApplyTo":"value","skipUrlSync":true,"sort":0,"type":"query"}
     ]
   },
   "time":{"from":"now-1h","to":"now"},

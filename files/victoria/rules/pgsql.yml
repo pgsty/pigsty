@@ -810,7 +810,7 @@ groups:
         expr: >-
           sum without (type, object, context) (rate(pg_io_write_bytes{object="relation", type!~"background writer|checkpointer"}[1m]))
           or
-          ((sum without (type, object, context) (rate(pg_io_writes{object="relation", type!~"background writer|checkpointer"}[1m])) * pg_setting_block_size) and on (job, instance) pg_meta_info{ver_num=~"17[0-9]{4}"})
+          ((sum without (type, object, context) (rate(pg_io_writes{object="relation", type!~"background writer|checkpointer"}[1m])) * on (job, instance) group_left() max by (job, instance) (pg_setting_block_size > 0)) and on (job, instance) pg_meta_info{ver_num=~"17[0-9]{4}"})
 
       # buffer cleaned
       - record: pg:ins:buf_clean_rate1m
@@ -818,9 +818,16 @@ groups:
       - record: pg:cls:buf_clean_rate1m
         expr: sum by (job, cls) (pg:ins:buf_clean_rate1m)
 
-      # buffer flushed (checkpoint + backend) ins,cls,env
+      # buffer flushed (checkpoint + backend + clean) ins,cls,env
       - record: pg:ins:buf_write_rate1m
-        expr: pg:ins:buf_flush_backend_rate1m + pg:ins:buf_flush_checkpoint_rate1m + pg:ins:buf_clean_rate1m
+        expr: >-
+          (
+            pg:ins:buf_flush_backend_rate1m
+            or (sum without (type, object, context) (rate(pg_io_writes{object="relation", type!~"background writer|checkpointer"}[1m])) and on (job, instance) pg_meta_info{ver_num=~"1[67][0-9]{4}"})
+            or (pg:ins:io_backend_rel_write_bytes_rate1m / on (job, instance) group_left() max by (job, instance) (pg_setting_block_size > 0))
+          )
+          + pg:ins:buf_flush_checkpoint_rate1m
+          + pg:ins:buf_clean_rate1m
       - record: pg:cls:buf_write_rate1m
         expr: sum by (job, cls) (pg:ins:buf_write_rate1m)
 
