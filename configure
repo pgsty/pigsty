@@ -3,7 +3,7 @@
 # File      :   configure
 # Desc      :   generate pigsty.yml config according to env
 # Ctime     :   2021-05-17
-# Mtime     :   2026-12-06
+# Mtime     :   2026-12-07
 # Path      :   configure
 # Docs      :   https://pigsty.io/docs/concept/iac/configure
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
@@ -114,19 +114,55 @@ function check_region(){
 # postgres major version
 #----------------------------------------------#
 function check_version(){
-    [[ -z "${PGVER}" ]] && return 0
     local mode
     mode=$(resolve_conf_mode "${MODE:-meta}")
+    if [[ -z "${PGVER}" ]]; then
+        if [[ "${OS_PACKAGE}" == "rpm" && "${OS_VERSION}" == "8" ]]; then
+            case "${mode}" in
+                pg19|fork/halo)
+                    log_error "template ${mode} requires PostgreSQL 19, which is not available on EL 8 (use EL 9/10)" >&2
+                    exit 2
+                    ;;
+                fork/pgtde)
+                    log_error "template ${mode} defaults to PostgreSQL 19, which is not available on EL 8 (pass -v 18 on EL 8)" >&2
+                    exit 2
+                    ;;
+            esac
+        fi
+        return 0
+    fi
     local supported="${VALID_VERSIONS}"
     case "${mode}" in
-        fat) supported="15 16 17 18" ;;
+        fat|supabase|app/supa) supported="15 16 17 18" ;;
+        ha/citus) supported="15 16 17 18 19" ;;
+        fork/mongo) supported="16 17 18 19" ;;
+        fork/oriole) supported="16 17 18" ;;
+        fork/pgedge) supported="15 16 17 18" ;;
         fork/mssql) supported="17 18" ;;
+        fork/polar) supported="17" ;;
+        fork/agens) supported="18" ;;
         fork/ivory|fork/pgtde) supported="18 19" ;;
-        fork/halo) supported="19" ;;
+        fork/halo|pg19) supported="19" ;;
     esac
     local major
     for major in ${supported}; do
         if [[ "${PGVER}" == "${major}" ]]; then
+            if [[ "${OS_PACKAGE}" == "rpm" && "${OS_VERSION}" =~ ^[0-9]+$ ]]; then
+                if (( OS_VERSION >= 8 )) && [[ "${PGVER}" == "14" ]]; then
+                    local max_pg=19
+                    (( OS_VERSION == 8 )) && max_pg=18
+                    log_error "PostgreSQL 14 is not available on EL ${OS_VERSION} (pgdg14 is retired; use 15..${max_pg})" >&2
+                    exit 2
+                fi
+                if (( OS_VERSION == 8 )) && [[ "${PGVER}" == "19" && "${mode}" != "fork/ivory" ]]; then
+                    if [[ "${supported}" == "19" ]]; then
+                        log_error "PostgreSQL 19 is not available on EL 8 for template ${mode} (use EL 9/10)" >&2
+                    else
+                        log_error "PostgreSQL 19 is not available on EL 8 (use EL 9/10 or -v 18)" >&2
+                    fi
+                    exit 2
+                fi
+            fi
             log_info "pg_ver = ${PGVER}"
             return 0
         fi
@@ -697,8 +733,8 @@ function check_config(){
     # Check if PG version is >= 17 or if C.UTF-8 locale is available, if so, use C.UTF-8 locale by default
     local should_set_locale=false
     
-    # Condition 1: PGVER is not set or PGVER >= 17 (pg built-in locale provider)
-    if [[ -z "${PGVER}" && "${mode}" != "fork/polar" || "${PGVER}" -ge 17 ]]; then
+    # Condition 1: PGVER is not set (all templates default to PG 17+) or PGVER >= 17 (pg built-in locale provider)
+    if [[ -z "${PGVER}" || "${PGVER}" -ge 17 ]]; then
         should_set_locale=true
     fi
     # Condition 2: Current environment supports UTF-8 locale
@@ -836,12 +872,12 @@ function main(){
 
     log_hint "configure pigsty ${PIGSTY_VERSION} begin\n"
     # check
-    check_version         # pg_ver        = 18
-    check_region          # region        = default
     check_kernel          # kernel        = Linux
     check_machine         # machine       = x86_64/aarch64
-    check_package_manager # package = rpm|deb, manager = dnf|yum|zypper|apt|apt-get
+    check_package_manager # package       = rpm|deb, manager = dnf|yum|zypper|apt|apt-get
     check_vendor_version  # release       = ...,
+    check_version         # pg_ver        = 18
+    check_region          # region        = default
     check_sudo            # current_user  = NOPASSWD sudo
     check_ssh             # current_user  = NOPASSWD ssh[:port]
     check_proxy_env       # use_proxy     = true|false

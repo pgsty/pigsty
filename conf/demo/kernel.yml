@@ -3,7 +3,7 @@
 # File      :   kernel.yml
 # Desc      :   Pigsty 10-node kernel matrix demo
 # Ctime     :   2025-03-25
-# Mtime     :   2026-12-06
+# Mtime     :   2026-12-07
 # Docs      :   https://pigsty.io/docs/conf
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
@@ -21,14 +21,16 @@ all:
         10.10.10.10: { pg_seq: 1, pg_role: primary }
       vars:
         pg_cluster: pg-citus
-        pg_version: 18
+        pg_version: 19                  # use 18 for this cluster on EL8
         pg_packages: [ pgsql-main, pgsql-common, citus ]
         pg_users:
           - { name: dbuser_meta ,password: DBUser.Meta   ,pgbouncer: true ,roles: [dbrole_admin]    ,comment: pigsty admin user }
           - { name: dbuser_view ,password: DBUser.Viewer ,pgbouncer: true ,roles: [dbrole_readonly] ,comment: read-only viewer  }
         pg_databases:
           - { name: meta ,baseline: cmdb.sql ,comment: pigsty meta database ,schemas: [pigsty] ,extensions: [citus, postgis, vector] }
-        pg_extensions: [ citus, postgis, timescaledb, pgvector ]
+        pg_hba_rules:
+          - { user: all ,db: all ,addr: 127.0.0.1/32 ,order: 1 ,auth: trust ,title: 'citus ipv4 loopback trust access (demo only)' }
+        pg_extensions: [ citus, postgis, pgvector ]
         pg_libs: 'citus, pg_stat_statements, auto_explain'
 
     # 2. IvorySQL 6.0 (Oracle compatible) kernel
@@ -67,8 +69,9 @@ all:
             comment: babelfish cluster, a MSSQL compatible pg cluster
         pg_libs: 'babelfishpg_tds, pg_stat_statements, auto_explain'
         pg_hba_rules:
-          - { user: dbuser_mssql ,db: mssql ,addr: intra ,auth: md5 ,title: 'allow mssql dbsu intranet access'      ,order: 525 }
-          - { user: all          ,db: all   ,addr: intra ,auth: md5 ,title: 'everyone intranet access with md5 pwd' ,order: 800 }
+          - { user: all          ,db: all   ,addr: localhost ,auth: md5 ,title: 'everyone localhost access with md5 pwd' ,order: 520 }
+          - { user: dbuser_mssql ,db: mssql ,addr: intra     ,auth: md5 ,title: 'allow mssql dbsu intranet access'       ,order: 525 }
+          - { user: all          ,db: all   ,addr: intra     ,auth: md5 ,title: 'everyone intranet access with md5 pwd'  ,order: 530 }
         pg_default_services:
           - { name: primary ,port: 5433 ,dest: 1433     ,check: /primary   ,selector: "[]" }
           - { name: replica ,port: 5434 ,dest: 1433     ,check: /read-only ,selector: "[]" ,backup: "[? pg_role == `primary` || pg_role == `offline` ]" }

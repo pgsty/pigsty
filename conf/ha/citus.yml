@@ -3,7 +3,7 @@
 # File      :   citus.yml
 # Desc      :   13-node Citus (6-group Distributive) Config Template
 # Ctime     :   2020-05-22
-# Mtime     :   2025-01-20
+# Mtime     :   2026-12-07
 # Docs      :   https://pigsty.io/docs/conf/citus
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
@@ -11,16 +11,15 @@
 
 # This is the config template for Citus Distributive Cluster
 # tutorial: https://pigsty.io/docs/pgsql/kernel/citus
-# we will use the local repo for cluster bootstrapping
 #
 # Topology:
-#   - pg-citus0: coordinator (10.10.10.10)         VIP: 10.10.10.19
-#   - pg-citus1: worker group 1 (10.10.10.21, 22)  VIP: 10.10.10.29
-#   - pg-citus2: worker group 2 (10.10.10.31, 32)  VIP: 10.10.10.39
-#   - pg-citus3: worker group 3 (10.10.10.41, 42)  VIP: 10.10.10.49
-#   - pg-citus4: worker group 4 (10.10.10.51, 52)  VIP: 10.10.10.59
-#   - pg-citus5: worker group 5 (10.10.10.61, 62)  VIP: 10.10.10.69
-#   - pg-citus6: worker group 6 (10.10.10.71, 72)  VIP: 10.10.10.79
+#   - pg-meta  : infra & cmdb   (10.10.10.10)
+#   - pg-citus1: coordinator 0  (10.10.10.21, 22)  VIP: 10.10.10.29
+#   - pg-citus2: worker group 1 (10.10.10.31, 32)  VIP: 10.10.10.39
+#   - pg-citus3: worker group 2 (10.10.10.41, 42)  VIP: 10.10.10.49
+#   - pg-citus4: worker group 3 (10.10.10.51, 52)  VIP: 10.10.10.59
+#   - pg-citus5: worker group 4 (10.10.10.61, 62)  VIP: 10.10.10.69
+#   - pg-citus6: worker group 5 (10.10.10.71, 72)  VIP: 10.10.10.79
 #
 # Usage:
 #   curl https://repo.pigsty.io/get | bash
@@ -37,6 +36,7 @@ all:
         pg_cluster: pg-meta
         pg_users:
           - { name: dbuser_meta ,password: DBUser.Meta   ,pgbouncer: true ,roles: [dbrole_admin   ] ,comment: pigsty admin user }
+          - { name: dbuser_view ,password: DBUser.Viewer ,pgbouncer: true ,roles: [dbrole_readonly] ,comment: read-only viewer  }
         pg_databases:
           - name: meta
             baseline: cmdb.sql
@@ -52,27 +52,27 @@ all:
     pg-citus:
       hosts:
 
-        # coordinator (group 0) on infra node
+        # coordinator (group 0)
         10.10.10.21: { pg_group: 0, pg_cluster: pg-citus1 ,pg_vip_address: 10.10.10.29/24 ,pg_seq: 1, pg_role: primary }
         10.10.10.22: { pg_group: 0, pg_cluster: pg-citus1 ,pg_vip_address: 10.10.10.29/24 ,pg_seq: 2, pg_role: replica }
 
-        # worker group 2
+        # worker group 1
         10.10.10.31: { pg_group: 1, pg_cluster: pg-citus2 ,pg_vip_address: 10.10.10.39/24 ,pg_seq: 1, pg_role: primary }
         10.10.10.32: { pg_group: 1, pg_cluster: pg-citus2 ,pg_vip_address: 10.10.10.39/24 ,pg_seq: 2, pg_role: replica }
 
-        # worker group 3
+        # worker group 2
         10.10.10.41: { pg_group: 2, pg_cluster: pg-citus3 ,pg_vip_address: 10.10.10.49/24 ,pg_seq: 1, pg_role: primary }
         10.10.10.42: { pg_group: 2, pg_cluster: pg-citus3 ,pg_vip_address: 10.10.10.49/24 ,pg_seq: 2, pg_role: replica }
 
-        # worker group 4
+        # worker group 3
         10.10.10.51: { pg_group: 3, pg_cluster: pg-citus4 ,pg_vip_address: 10.10.10.59/24 ,pg_seq: 1, pg_role: primary }
         10.10.10.52: { pg_group: 3, pg_cluster: pg-citus4 ,pg_vip_address: 10.10.10.59/24 ,pg_seq: 2, pg_role: replica }
 
-        # worker group 5
+        # worker group 4
         10.10.10.61: { pg_group: 4, pg_cluster: pg-citus5 ,pg_vip_address: 10.10.10.69/24 ,pg_seq: 1, pg_role: primary }
         10.10.10.62: { pg_group: 4, pg_cluster: pg-citus5 ,pg_vip_address: 10.10.10.69/24 ,pg_seq: 2, pg_role: replica }
 
-        # worker group 6
+        # worker group 5
         10.10.10.71: { pg_group: 5, pg_cluster: pg-citus6 ,pg_vip_address: 10.10.10.79/24 ,pg_seq: 1, pg_role: primary }
         10.10.10.72: { pg_group: 5, pg_cluster: pg-citus6 ,pg_vip_address: 10.10.10.79/24 ,pg_seq: 2, pg_role: replica }
 
@@ -108,15 +108,16 @@ all:
     # NODE : https://pigsty.io/docs/node/param
     #----------------------------------------------#
     nodename_overwrite: true
-    node_repo_modules: node,infra,pgsql
+    node_repo_modules: local
     node_tune: oltp
 
     #----------------------------------------------#
     # PGSQL : https://pigsty.io/docs/pgsql/param
     #----------------------------------------------#
-    pg_version: 18  # PostgreSQL 14-18
+    pg_version: 18  # PostgreSQL 15-19 (up to 18 on EL8)
     pg_conf: oltp.yml
     pg_packages: [ pgsql-main, pgsql-common ]
+    repo_extra_packages: [ pgsql-main, citus, postgis, pgvector, topn, pg_cron, hll ]
 
     #----------------------------------------------#
     # PASSWORD : https://pigsty.io/docs/setup/security/
