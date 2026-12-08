@@ -11,7 +11,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c slim             # use the minimal 1-node template
 
 # use different kernels
-./configure -c fork/pgsql       # Vanilla PostgreSQL kernel with basic features (14~18)
+./configure -c fork/pgsql       # Vanilla PostgreSQL kernel with basic features (15~18)
 ./configure -c fork/mssql       # Babelfish with SQL Server wire compatibility (PG 18 by default)
 ./configure -c fork/polar       # PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 ./configure -c fork/ivory       # IvorySQL 6.0 with Oracle SQL and PL/SQL compatibility (PG 19)
@@ -19,8 +19,8 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c fork/pgtde       # Percona PostgreSQL Server with TDE (PG 19 by default)
 ./configure -c fork/oriole      # OrioleDB Kernel for OLTP Enhancement (16/17/18)
 ./configure -c fork/agens       # AgensGraph kernel for Graph DB workloads (18)
-./configure -c fork/mongo       # 1-node PostgreSQL Mongo mode (DocumentDB + FerretDB APP)
-./configure -c fork/pgedge      # pgEdge kernel for distributed PostgreSQL workloads (18)
+./configure -c fork/mongo       # 1-node PostgreSQL Mongo mode (DocumentDB + FerretDB APP, 16~19)
+./configure -c fork/pgedge      # pgEdge kernel for distributed PostgreSQL workloads (15~18)
 ./configure -c supabase         # PostgreSQL configured for Supabase self-hosting (15~18)
 
 # use multi-node HA templates
@@ -29,7 +29,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c ha/full          # use the 4-node HA template
 ./configure -c ha/safe          # use the 3-node security enhanced template
 ./configure -c ha/octo          # use the 8-node HA template
-./configure -c ha/citus         # use the 13-node HA citus template
+./configure -c ha/citus         # use the 13-node HA citus template (15~19)
 ./configure -c ha/simu          # use the 20-node HA prod template
 
 # special configuration
@@ -55,12 +55,12 @@ These are 1-node config template, which can be used to install pigsty on a singl
 * [fat.yml](fat.yml) : extreme feature-rich config with all extensions installed!
 * [infra.yml](infra.yml) : only install the infra components without postgres
 * [vibe.yml](vibe.yml) : 1-node vibe coding devbox with pgsql and various tools
-* [fork/mongo.yml](fork/mongo.yml) : 1-node PostgreSQL Mongo mode with DocumentDB + FerretDB APP
+* [fork/mongo.yml](fork/mongo.yml) : 1-node PostgreSQL Mongo mode with DocumentDB + FerretDB APP (16~19, up to 18 on EL8)
 * [docker.yml](docker.yml) : 1-node docker coding environment
 
 **Templates for exotic DBMS and kernels:**
 
-* [fork/pgsql.yml](fork/pgsql.yml) : Vanilla PostgreSQL kernel with basic features (14~18)
+* [fork/pgsql.yml](fork/pgsql.yml) : Vanilla PostgreSQL kernel with basic features (15~18)
 * [fork/mssql.yml](fork/mssql.yml) : Babelfish with SQL Server wire compatibility (PG 18 by default, also supports PG 17)
 * [fork/polar.yml](fork/polar.yml) : PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 * [fork/ivory.yml](fork/ivory.yml) : IvorySQL 6.0 (PG 19) with Oracle SQL and PL/SQL compatibility. Use `-v 18` for IvorySQL 5.6.
@@ -85,7 +85,7 @@ You can configure pigsty to run on multiple nodes to form a high availability (H
 * [ha/full.yml](ha/full.yml) : 4-node standard deployment
 * [ha/safe.yml](ha/safe.yml) : 3-node security enhanced setup
 * [ha/octo.yml](ha/octo.yml) : 8-node HA deployment with shared Silo VIP
-* [ha/citus.yml](ha/citus.yml) : 13-node distributive citus cluster
+* [ha/citus.yml](ha/citus.yml) : 13-node distributive citus cluster (15~19, up to 18 on EL8)
 * [ha/simu.yml](ha/simu.yml) : 20-node Production simulation
 
 
