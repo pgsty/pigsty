@@ -78,30 +78,10 @@
   gather_facts: no
   tags: cache_info
   tasks:
-
-    - name: ensure cache directory exists
+    - name: publish cache tarball checksums
+      import_role: { name: cache, tasks_from: info }
       run_once: true
       delegate_to: localhost
-      file:
-        path: "{{ cache_pkg_dir | default('dist/${version}') | replace('${version}', version | default('v4.7.0')) }}"
-        state: directory
-        mode: '0755'
-
-    - name: calculate cache tarball checksums
-      run_once: true
-      delegate_to: localhost
-      shell: |
-        cd "{{ cache_pkg_dir|default('dist/${version}') | replace('${version}', version|default('v4.7.0')) }}"
-        md5sum *.tgz > checksums
-        cat checksums
-        ls -lh *.tgz
-      register: cache_result
-
-    - name: display cache information
-      run_once: true
-      delegate_to: localhost
-      debug:
-        msg: "{{ cache_result.stdout_lines | default([]) }}"
 
 
 #==============================================================#
@@ -133,7 +113,7 @@
 #   cache_create : clean dirty packages, recreate repo metadata
 #   cache_tgz    : create cache_tmp_dir/pkg.tgz tarball on target
 #   cache_fetch  : fetch tarball from target to control node
-#   cache_info   : calculate md5sum and display file sizes
+#   cache_info   : calculate SHA-256 checksums and display file sizes
 #
 #==============================================================#
 # Workflow

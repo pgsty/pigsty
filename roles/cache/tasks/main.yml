@@ -58,6 +58,8 @@
 # - *i386.deb (DEB): 32-bit packages not needed on x86_64
 # - patroni*3.0.4*: Old version that conflicts with newer patroni
 # - proj-data* (EL9+): Large optional geospatial data (~500MB)
+# - pinentry alternatives (DEB): Keep pinentry-curses for gpg-agent and
+#   drop other pinentry providers along with their exclusive dependencies
 #
 # Keep documentation packages: other RPMs may require them (e.g. annobin-docs).
 # Sow creates RPM/DEB metadata; --pigsty removes 32-bit and Patroni 3.0.4 packages
@@ -65,10 +67,33 @@
 - name: create and trim local repo
   tags: cache_create
   become: true
+  when: repo_name in cache_repo_list
   shell: |
-    {% if os_package|default('rpm') == 'rpm' and os_version|int >= 9 %}rm -rf proj-data*;{% endif %}
-    sow create --pigsty --timeout 10m -- "{{ repo_home }}/{{ repo_name }}"
+    set -euo pipefail
+    {% if os_package | default('rpm') == 'rpm' %}
+    rm -f patroni-etcd-3.0.4-*.rpm
+    {% if os_version | int >= 9 %}rm -rf proj-data*;{% endif %}
+    {% endif %}
+    sow create --pigsty --timeout 10m -- .
   args: { executable: /bin/bash, chdir: "{{ repo_home }}/{{ repo_name }}" }
+
+- name: trim exclusive pinentry dependencies
+  tags: cache_create
+  become: true
+  when: os_package | default('rpm') == 'deb' and cache_repo_list == [repo_name]
+  command:
+    cmd: /usr/bin/python3 -I -
+    chdir: "{{ repo_home }}/{{ repo_name }}"
+    stdin: "{{ lookup('template', 'deb-trim.py') }}"
+  register: cache_trim
+  changed_when: cache_trim.stdout | default('') | length > 0
+
+- name: refresh trimmed repository metadata
+  tags: cache_create
+  become: true
+  when: cache_trim is changed
+  command: sow create --pigsty --timeout 10m -- .
+  args: { chdir: "{{ repo_home }}/{{ repo_name }}" }
 
 
 #--------------------------------------------------------------#
@@ -83,11 +108,14 @@
   become: true
   shell: |
     set -euo pipefail
-    tar cvf - -C "{{ repo_home }}" {% for item in cache_repo_list %}{{ item }} {% endfor %} | gzip -9 > "{{ cache_tmp_dir }}/pkg.tgz"
-    gzip -t "{{ cache_tmp_dir }}/pkg.tgz"
-    chmod a+r "{{ cache_tmp_dir }}/pkg.tgz"
-  args:
-    executable: /bin/bash
+    mkdir -p -- {{ cache_tmp_dir | quote }}
+    tmp=$(mktemp {{ (cache_tmp_dir ~ '/.pkg.tgz.XXXXXXXX') | quote }})
+    trap 'rm -f -- "$tmp"' EXIT
+    tar cf - -C {{ repo_home | quote }} -- {{ cache_repo_list | map('quote') | join(' ') }} | gzip -9 > "$tmp"
+    gzip -t "$tmp"
+    chmod 0644 "$tmp"
+    mv -fT -- "$tmp" {{ (cache_tmp_dir ~ '/pkg.tgz') | quote }}
+  args: { executable: /bin/bash }
 
 
 #--------------------------------------------------------------#

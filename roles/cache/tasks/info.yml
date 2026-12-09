@@ -1,0 +1,40 @@
+---
+- name: ensure cache directory exists
+  file:
+    path: "{{ cache_pkg_dir | replace('${version}', version) }}"
+    state: directory
+    mode: '0755'
+
+- name: calculate cache tarball checksums
+  shell: |
+    set -eu
+    export LC_ALL=C
+    if command -v sha256sum >/dev/null 2>&1; then
+      sum_cmd="sha256sum"
+    else
+      sum_cmd="shasum -a 256"
+    fi
+    work=$(mktemp -d .checksums.XXXXXXXX)
+    trap 'rm -rf -- "$work"' EXIT
+    $sum_cmd *.tgz > "$work/SHA256SUMS"
+    chmod 0644 "$work/SHA256SUMS"
+    if [ -L SHA256SUMS ] || ! cmp -s "$work/SHA256SUMS" SHA256SUMS 2>/dev/null; then
+      mv -f "$work/SHA256SUMS" SHA256SUMS
+      echo 'updated SHA256SUMS'
+    fi
+    if [ -L checksums ] || ! cmp -s SHA256SUMS checksums 2>/dev/null; then
+      cp SHA256SUMS "$work/checksums"
+      chmod 0644 "$work/checksums"
+      mv -f "$work/checksums" checksums
+      echo 'updated checksums'
+    fi
+    ls -lh *.tgz
+  args:
+    chdir: "{{ cache_pkg_dir | replace('${version}', version) }}"
+  register: cache_result
+  changed_when: "'updated SHA256SUMS' in cache_result.stdout_lines or 'updated checksums' in cache_result.stdout_lines"
+
+- name: display cache information
+  debug:
+    msg: "{{ cache_result.stdout_lines | default([]) }}"
+...

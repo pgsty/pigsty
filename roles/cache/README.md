@@ -65,7 +65,10 @@ roles/cache/
 ├── meta/
 │   └── main.yml              # Role metadata & dependencies
 ├── tasks/
-│   └── main.yml              # Cache creation logic
+│   ├── main.yml              # Cache creation logic
+│   └── info.yml              # SHA-256 checksum manifest generation
+├── templates/
+│   └── deb-trim.py           # DEB pinentry exclusive-dependency trimmer
 └── README.md                 # This documentation
 ```
 
@@ -131,6 +134,12 @@ The cache tarball is created at:
 dist/<version>/pigsty-pkg-<version>.<os>.<arch>.tgz
 ```
 
+After fetching the archives, `cache_info` writes SHA-256 digests for every
+`*.tgz` in the output directory, including the staged source archive.
+`SHA256SUMS` and `checksums` are identical regular files. To verify an archive
+set, run `sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS` there.
+Consumers of the previous MD5 `checksums` format must switch to SHA-256.
+
 ### Examples by Platform
 
 | Platform     | Output Filename                                 |
@@ -190,15 +199,29 @@ guessing from the build checkout or requiring network access.
 
 When building the cache, some unwanted packages are automatically removed to reduce tarball size and avoid conflicts:
 
-| Pattern           | Platform | Reason                                       |
-|-------------------|----------|----------------------------------------------|
-| `*.i686.rpm`      | All RPM  | 32-bit packages from multilib repos          |
-| `*i386.deb`       | DEB      | 32-bit packages not needed on x86_64         |
-| `patroni*3.0.4*`  | All      | Old version conflicts with newer patroni     |
-| `proj-data*`      | EL9+     | Large optional geospatial data (500MB+)      |
+| Pattern             | Platform | Reason                                                       |
+|---------------------|----------|--------------------------------------------------------------|
+| `*.i686.rpm`        | All RPM  | 32-bit packages from multilib repos                          |
+| `*i386.deb`         | DEB      | 32-bit packages not needed on x86_64                         |
+| `patroni*3.0.4*`    | All      | Old version conflicts with newer patroni                     |
+| `proj-data*`        | EL9+     | Large optional geospatial data (500MB+)                      |
+| `pinentry` extras   | DEB      | Alternative `pinentry` frontends and their exclusive GUI deps |
 
-`cache_create` removes `proj-data*` explicitly; SOW's Pigsty mode
-removes the 32-bit and Patroni 3.0.4 packages while publishing new metadata.
+All cleanup runs in place during `cache_create` (running `-t cache_tgz` alone
+packages the repository as-is without re-trimming):
+
+- On RPM platforms, `patroni-etcd-3.0.4-*.rpm` and (EL9+) `proj-data*` are
+  removed before `sow create --pigsty` builds metadata (SOW's Pigsty mode
+  handles 32-bit packages and `patroni` 3.0.4).
+- For a single DEB repository, the trimmer reads the fresh `Packages` index
+  and keeps `pinentry-curses` for `gpg-agent`. It removes alternative providers
+  and their exclusive dependencies, while keeping shared dependencies,
+  inventory requests, and packages such as `dbus-user-session` that require
+  an exact version of a retained package. Use the same package requests for
+  building and caching a custom repository. If a URL download cannot be
+  identified by filename, the trimmer keeps all packages.
+- Multi-repository archives keep all DEB providers to preserve cross-repository
+  dependencies. SOW refreshes metadata a second time only after a deletion.
 
 Documentation packages are retained because other RPMs may require them.
 For example, EL10's `annobin-plugin-gcc` requires the matching `annobin-docs`
