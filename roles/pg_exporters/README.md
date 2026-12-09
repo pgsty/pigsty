@@ -159,6 +159,18 @@ GRANT pg_monitor TO dbuser_monitor;
 CREATE EXTENSION IF NOT EXISTS "pg_stat_statements" WITH SCHEMA "monitor";
 ```
 
+For PostgreSQL 10–13, the subscription collector also reads the subscription OID.
+Before upgrading the exporter configuration, run this grant in its main connection
+database (normally `postgres`), using the configured monitoring role:
+
+```sql
+GRANT SELECT (oid) ON pg_catalog.pg_subscription TO dbuser_monitor;
+```
+
+PostgreSQL 14+ provides this column privilege by default. Table and index bloat
+metrics require the corresponding Pigsty views to be readable on the monitoring
+role's search path.
+
 ### HBA Configuration
 
 Ensure the remote PostgreSQL allows connections from infra nodes:
