@@ -1,0 +1,81 @@
+---
+#--------------------------------------------------------------#
+# 5. Nginx Launch                                 [nginx_launch]
+#--------------------------------------------------------------#
+- name: launch nginx service
+  tags: [ nginx_launch, nginx_reload, nginx_acme, nginx_certbot ]
+  when: nginx_enabled|bool
+  block:
+
+    - name: check for nginx on an unprovisioned host during dry run
+      when: ansible_check_mode
+      stat: path=/usr/sbin/nginx
+      register: nginx_binary_file
+
+    - name: start nginx service
+      when: not ansible_check_mode or nginx_binary_file.stat.exists
+      systemd: name=nginx state=started enabled=yes daemon_reload=yes
+      register: nginx_start
+
+    - name: reload the configuration on a running nginx
+      when:
+        - not ansible_check_mode
+        - nginx_start.status.ActiveState == 'active'
+        - "'[DEPLOYED]' not in nginx_config_certs.stdout"
+      command: flock -w 300 /var/lib/lego/.lock /bin/bash /etc/nginx/reload-nginx
+      changed_when: false
+
+    - name: wait for nginx service
+      wait_for: host=127.0.0.1 port={{ nginx_port }} state=started timeout=10
+
+
+#--------------------------------------------------------------#
+# 6. Nginx ACME                                     [nginx_acme]
+#--------------------------------------------------------------#
+- name: configure automatic certificate renewal
+  tags: [ nginx_launch, nginx_acme, nginx_certbot ]
+  block:
+    - name: check for an existing renewal unit when it may be absent
+      when: ansible_check_mode or not nginx_enabled | bool
+      stat: path=/etc/systemd/system/lego.timer
+      register: nginx_lego_timer_file
+
+    - name: set renewal timer state
+      when: (nginx_enabled | bool and not ansible_check_mode) or nginx_lego_timer_file.stat.exists
+      systemd:
+        name: lego.timer
+        state: "{{ 'started' if nginx_enabled | bool else 'stopped' }}"
+        enabled: "{{ nginx_enabled | bool }}"
+        daemon_reload: true
+
+    - name: retire the legacy deployment hook after enabling renewal
+      when: nginx_enabled | bool
+      file: path=/etc/letsencrypt/renewal-hooks/deploy/10-reload-nginx state=absent
+
+- name: sign nginx certs with lego
+  tags: [ nginx_acme, nginx_certbot ]
+  when: nginx_enabled | bool and acme_sign | bool
+  become: true
+  command: /etc/nginx/sign-cert
+  register: nginx_sign_cert
+  changed_when: "'[CHANGED]' in nginx_sign_cert.stdout"
+
+
+#--------------------------------------------------------------#
+# 7. Nginx Exporter                             [nginx_exporter]
+#--------------------------------------------------------------#
+- name: setup nginx exporter
+  ignore_errors: true
+  tags: nginx_exporter
+  when: nginx_enabled | bool and nginx_exporter_enabled | bool
+  block:
+    - name: copy nginx_exporter systemd service
+      template: src=nginx/nginx_exporter.svc dest=/etc/systemd/system/nginx_exporter.service owner=root group=root mode='0644'
+    - name: config nginx_exporter
+      template: src=nginx/nginx_exporter.env dest=/etc/default/nginx_exporter owner=root group=root mode='0644'
+    - name: launch nginx_exporter service
+      systemd: name=nginx_exporter state=restarted enabled=yes daemon_reload=yes
+    - name: wait for nginx exporter
+      wait_for: host=127.0.0.1 port={{ nginx_exporter_port | default(9113) }} state=started timeout=10
+
+...

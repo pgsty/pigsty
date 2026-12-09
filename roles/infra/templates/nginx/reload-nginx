@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Test the configuration and wait for the master to start a new worker.
+set -euo pipefail
+export LC_ALL=C
+
+worker_pids() {
+    { ps --ppid "$1" -o pid=,args= || true; } | awk '$2 == "nginx:" && $3 == "worker" && $4 == "process" && NF == 4 {print $1}'
+}
+
+# A successful systemd ExecReload may only mean that HUP was delivered.
+# A master which rejects the new configuration keeps the old worker generation.
+if [[ ${1:-} != --tested ]]; then /usr/sbin/nginx -t; fi
+master=$(systemctl show nginx --property=MainPID --value)
+[[ "$master" =~ ^[1-9][0-9]*$ ]]
+previous=$(worker_pids "$master")
+systemctl reload nginx
+for ((attempt=0; attempt<100; attempt++)); do
+    current=$(worker_pids "$master")
+    for pid in $current; do
+        if ! grep -Fxq "$pid" <<< "$previous"; then exit 0; fi
+    done
+    sleep 0.1
+done
+echo "[ERROR] nginx master did not start a new worker after reload" >&2
+exit 1

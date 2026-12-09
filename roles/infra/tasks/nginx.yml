@@ -15,7 +15,7 @@
     - { path: "{{ nginx_home }}"        }
     - { path: "{{ nginx_home }}/acme"   }
     - { path: "{{ nginx_home }}/pigsty" }
-    - { path: /etc/letsencrypt/renewal-hooks/deploy ,owner: root ,group: root ,mode: '0755' }
+    - { path: /var/lib/lego ,owner: root ,group: root ,mode: '0700' }
 
 - name: create nginx portal cache dirs
   tags: [ nginx_dir, nginx_config ]
@@ -32,13 +32,97 @@
 #--------------------------------------------------------------#
 # 2. Nginx Config                                 [nginx_config]
 #--------------------------------------------------------------#
+- name: configure nginx certificate management
+  tags: [ nginx_config, nginx_cert, nginx_cert_copy, nginx_acme, nginx_certbot, nginx_launch, nginx_reload ]
+  block:
+    - name: collect portal certificate groups
+      set_fact:
+        nginx_acme_portal: "{{ lookup('template', 'nginx/acme-portal.j2') | from_yaml }}"
+
+    - name: parse extra ACME arguments
+      when: acme_options is not none and acme_options != ''
+      delegate_to: localhost
+      become: false
+      command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -c
+          - |
+            import json, shlex, sys
+            def fail(msg):
+                print(json.dumps({"error": msg}))
+                sys.exit(0)
+            options = json.load(sys.stdin)
+            if not isinstance(options, str):
+                fail("acme_options must be a string")
+            try:
+                tokens = iter(shlex.split(options))
+            except ValueError as exc:
+                fail(f"invalid acme_options: {exc}")
+            argv, hmac = [], None
+            for arg in tokens:
+                flag, sep, value = arg.partition("=")
+                if flag in ("--key-type", "-k"):
+                    fail("set acme_curve instead of --key-type or -k")
+                if flag == "--eab.hmac":
+                    value = value if sep else next(tokens, "")
+                    if not value:
+                        fail("--eab.hmac requires a value")
+                    hmac = value
+                else:
+                    argv.append(arg)
+            print(json.dumps({"argv": argv, "hmac": hmac}))
+        stdin: "{{ acme_options | to_json }}"
+      register: nginx_acme_arguments
+      check_mode: false
+      changed_when: false
+      no_log: true
+
+    - name: validate extra ACME arguments
+      when:
+        - nginx_acme_arguments is not skipped
+        - (nginx_acme_arguments.stdout | from_json).get('error') is not none
+      fail:
+        msg: "{{ (nginx_acme_arguments.stdout | from_json).error }}"
+
+    - name: configure nginx certificate scripts and renewal units
+      template:
+        src: "nginx/{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      diff: false  # sign-cert can contain an EAB credential
+      loop:
+        - { src: reload-nginx, dest: /etc/nginx/reload-nginx, mode: '0700' }
+        - { src: sign-cert.j2, dest: /etc/nginx/sign-cert, mode: '0700' }
+        - { src: link-cert.j2, dest: /etc/nginx/link-cert, mode: '0700' }
+        - { src: lego.service, dest: /etc/systemd/system/lego.service, mode: '0644' }
+        - { src: lego.timer, dest: /etc/systemd/system/lego.timer, mode: '0644' }
+
+- name: install lego for certificate requests
+  tags: [ nginx_acme, nginx_certbot ]
+  when: acme_sign | bool and (nginx_acme_portal.groups | length > 0)
+  block:
+    - name: check installed lego version
+      command: /usr/bin/lego --version
+      register: nginx_lego_version
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: install or upgrade an incompatible lego client
+      when: nginx_lego_version.rc != 0 or nginx_lego_version.stdout is not search('(?m)^lego version v?([5-9]|[1-9][0-9]+)[.]')
+      environment: "{{ proxy_env | default({}) }}"
+      package: name=lego state=latest
+
 - name: config nginx server
   tags: nginx_config
   block:
 
     - name: clean nginx config dir
       tags: nginx_clean
-      when: nginx_clean | default(false) | bool and nginx_enabled | bool
+      when: nginx_clean | default(false) | bool
       file: path=/etc/nginx/conf.d state=absent
 
     - name: create nginx config dir
@@ -71,13 +155,11 @@
         group: nginx
         mode: "{{ item.mode }}"
       with_items:
-        - { src: nginx.conf.j2, dest: /etc/nginx/nginx.conf, mode: '0644' }
-        - { src: link-cert.j2 , dest: /etc/nginx/link-cert , mode: '0750' }
-        - { src: sign-cert.j2 , dest: /etc/nginx/sign-cert , mode: '0750' }
-        - { src: htpasswd.j2  , dest: /etc/nginx/.htpasswd , mode: '0640' }
-        - { src: certbot-deploy-hook , dest: /etc/letsencrypt/renewal-hooks/deploy/10-reload-nginx , mode: '0755' }
+        - { src: nginx.conf.j2      , dest: /etc/nginx/nginx.conf                  , mode: '0644' }
+        - { src: htpasswd.j2        , dest: /etc/nginx/.htpasswd                   , mode: '0640' }
 
     - name: render nginx server conf
+      tags: [ nginx_acme, nginx_certbot ]
       when: upstream.domain is defined and upstream.domain != ''
       template:
         src: "nginx/{{ upstream_conf }}"
@@ -88,6 +170,9 @@
       vars:
         upstream_name: '{{ item.key }}'
         upstream: '{{ item.value }}'
+        nginx_portal_server_names: >-
+          {{ ([upstream.domain] + (upstream.domains | list if upstream.domains is defined
+               and upstream.domains is sequence and upstream.domains is not string else [])) | join(' ') }}
         upstream_conf: '{% if "conf" in item.value %}{{ item.value.conf }}{% elif item.key == "home" %}home.conf{% elif "path" in item.value %}path.conf{% elif "endpoint" in item.value %}endpoint.conf{% endif %}'
       with_dict: "{{ infra_portal | default({}) }}"
 
@@ -182,15 +267,23 @@
     owner: root
     group: nginx
     mode: "{{ item.mode }}"
+  register: nginx_bootstrap_certs
   with_items:
     - { name: pigsty.crt, mode: '0644' }
     - { name: pigsty.key, mode: '0640' }
 
-- name: link nginx certs
+- name: publish certificates before activating the nginx configuration
+  tags: [ nginx_reload, nginx_launch, nginx_acme, nginx_certbot ]
+  command: /bin/bash /etc/nginx/link-cert --start-if-changed
+  register: nginx_config_certs
+  changed_when: "'[CHANGED]' in nginx_config_certs.stdout"
+
+- name: publish certificates only
   tags: [ nginx_cert, nginx_cert_copy ]
-  become: true
-  ignore_errors: true
-  command: /etc/nginx/link-cert
+  when: nginx_config_certs is not defined
+  command: /bin/bash /etc/nginx/link-cert {{ '--force-reload' if nginx_bootstrap_certs is changed else '--reload' }}
+  register: nginx_link_cert
+  changed_when: "'[CHANGED]' in nginx_link_cert.stdout"
 
 
 #--------------------------------------------------------------#
@@ -244,54 +337,5 @@
           chmod 0644 {{ nginx_home }}/pev.html
         fi
       args: { executable: /bin/bash }
-
-
-#--------------------------------------------------------------#
-# 5. Nginx Launch                                 [nginx_launch]
-#--------------------------------------------------------------#
-- name: launch nginx service
-  tags: nginx_launch
-  when: nginx_enabled|bool
-  block:
-
-    - name: restart nginx service
-      systemd: name=nginx state=restarted enabled=yes daemon_reload=yes
-
-    - name: wait for nginx service
-      wait_for: host=127.0.0.1 port={{ nginx_port }} state=started timeout=10
-
-
-#--------------------------------------------------------------#
-# 6. Nginx Certbot                               [nginx_certbot]
-#--------------------------------------------------------------#
-- name: sign nginx certs with certbot
-  become: true
-  tags: nginx_certbot
-  when: certbot_sign is defined and certbot_sign | bool
-  ignore_errors: true
-  command: /etc/nginx/sign-cert
-
-- name: reload nginx service
-  tags: nginx_reload
-  when: nginx_enabled|bool
-  systemd: name=nginx state=reloaded enabled=yes daemon_reload=yes
-
-
-#--------------------------------------------------------------#
-# 7. Nginx Exporter                             [nginx_exporter]
-#--------------------------------------------------------------#
-- name: setup nginx exporter
-  ignore_errors: true
-  tags: nginx_exporter
-  when: nginx_exporter_enabled|bool
-  block:
-    - name: copy nginx_exporter systemd service
-      template: src=nginx/nginx_exporter.svc dest=/etc/systemd/system/nginx_exporter.service owner=root group=root mode='0644'
-    - name: config nginx_exporter
-      template: src=nginx/nginx_exporter.env dest=/etc/default/nginx_exporter owner=root group=root mode='0644'
-    - name: launch nginx_exporter service
-      systemd: name=nginx_exporter state=restarted enabled=yes daemon_reload=yes
-    - name: wait for nginx exporter
-      wait_for: host=127.0.0.1 port={{ nginx_exporter_port | default(9113) }} state=started timeout=10
 
 ...

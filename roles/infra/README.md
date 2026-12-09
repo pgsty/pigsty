@@ -173,6 +173,31 @@ that comes up after dnsmasq (overlay network, VIP), or several infra nodes list 
 | `nginx_port`     | `80`     | HTTP port    |
 | `nginx_ssl_port` | `443`    | HTTPS port   |
 
+Set a portal's `acme: true` to sign for its domain and aliases. Give several
+portals the same `acme` name to share a SAN certificate. For multiple infra
+nodes, select the issuing node for the first request:
+
+```bash
+./infra.yml -i pigsty.yml -l 10.10.10.10 --list-hosts
+make cert ANSIBLE_ARGS="-i pigsty.yml -l 10.10.10.10"
+```
+
+Set `acme_sign: true` to request certificates during deployment. Its default
+is false. `lego.timer` runs `lego.service` twice daily to check groups already
+issued on that host.
+`acme_curve` defaults to `ec384`. A curve change takes effect on the next
+request. `acme_options` passes additional CLI arguments to the current ACME
+client (lego). Quote values containing spaces as on a shell command line.
+Use `acme_curve` for the key type. The signing script is readable only by root.
+
+Existing inventories can keep the portal field `certbot` and the `certbot_sign`
+switch. The new fields take precedence when set, including `acme: false` and
+`acme_options: ''`. A site with its own `cert` or `key` is skipped. Use the
+`nginx_acme` tag for ACME tasks (`nginx_certbot` remains available). Run
+`make cert` once on the issuing node to switch existing Certbot portals to
+`lego.timer` renewal, and translate any legacy `certbot_options` to `acme_options`.
+
+
 ### Victoria Metrics
 
 | Variable               | Default | Description                |

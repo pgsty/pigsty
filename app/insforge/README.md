@@ -408,13 +408,13 @@ infra_portal:
     domain: isf.pigsty
     endpoint: "10.10.10.10:7130"
     websocket: true
-    certbot: isf.pigsty
+    acme: true
 ```
 
 After deploying infra, access InsForge at `https://isf.pigsty`.
 Add the domain to `/etc/hosts` or DNS for local access.
 
-### HTTPS with Certbot
+### HTTPS with ACME
 
 ```bash
 make cert     # apply for Let's Encrypt certificate

@@ -1,46 +1,177 @@
-#!/bin/bash
-set -euo pipefail
-#==============================================================#
-# File      :   link-cert
-# Desc      :   link nginx certs, (use certbot or fallback to pigsty)
-# Ctime     :   2025-03-29
-# Mtime     :   {{ '%Y-%m-%d %H:%M' |strftime }}
-# Path      :   /etc/nginx/link-cert
-# License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
-# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+#!/usr/bin/env bash
 # {{ ansible_managed }}
-#==============================================================#
+# Deploy Pigsty portal certificates under the same lock as the ACME client.
+set -euo pipefail
+export LC_ALL=C
+umask 077
 
-{% for name, item in infra_portal.items() %}
-{% if item.domain is defined and item.domain != '' %}
-#===============================
-# {{ name }} : {{ item.domain }}{% if 'domains' in item and item.domains is sequence %}{% for domain in item.domains %} {{ domain }}{% endfor %}{% endif %};
+mode=${1:-}
+case "$mode" in
+    --start-if-changed|--reload|--force-reload|--renew) shift ;;
+    '') ;;
+    *) echo "usage: link-cert [--reload [issued-group ...]|--renew [issued-group ...]|--force-reload|--start-if-changed]" >&2; exit 2 ;;
+esac
+declare -A issued=()
+for group in "$@"; do issued["$group"]=1; done
 
-{% if item.certbot is defined and item.certbot != '' %}
-CERT_DIR="/etc/letsencrypt/live/{{ item.certbot }}"
-if [[ -s "$CERT_DIR/fullchain.pem" && -s "$CERT_DIR/privkey.pem" ]] && \
-   openssl x509 -in "$CERT_DIR/fullchain.pem" -noout -checkend 0 >/dev/null 2>&1 && \
-   openssl x509 -in "$CERT_DIR/fullchain.pem" -noout -checkhost "{{ item.domain }}" >/dev/null 2>&1; then
-    # {{ name }} : {{ item.domain }} <--- /etc/letsencrypt/live/{{ item.certbot }}/
-    ln -sfn "$CERT_DIR/fullchain.pem" "/etc/nginx/conf.d/cert/{{ item.domain }}.crt"
-    ln -sfn "$CERT_DIR/privkey.pem"   "/etc/nginx/conf.d/cert/{{ item.domain }}.key"
-else
-    # {{ name }} : {{ item.domain }} <--- /etc/nginx/conf.d/cert/pigsty
-    ln -sfn "/etc/nginx/conf.d/cert/pigsty.crt" "/etc/nginx/conf.d/cert/{{ item.domain }}.crt"
-    ln -sfn "/etc/nginx/conf.d/cert/pigsty.key" "/etc/nginx/conf.d/cert/{{ item.domain }}.key"
+state=/var/lib/lego
+certs=/etc/nginx/conf.d/cert
+txn="$certs/.lego-transaction"
+install -d -o root -g root -m 0700 "$state"
+if [[ ! /proc/self/fd/9 -ef "$state/.lock" ]]; then
+    exec 9>"$state/.lock"
 fi
+flock -w 300 -x 9
+install -d -o root -g nginx -m 0750 "$certs"
+rm -rf -- "$txn"
 
-{% else %}
-# {{ name }} : {{ item.domain }} <--- /etc/nginx/conf.d/cert/pigsty
-ln -sfn "/etc/nginx/conf.d/cert/pigsty.crt" "/etc/nginx/conf.d/cert/{{ item.domain }}.crt"
-ln -sfn "/etc/nginx/conf.d/cert/pigsty.key" "/etc/nginx/conf.d/cert/{{ item.domain }}.key"
+changed_domains=()
+reloading=0
+attributes=0
+status=0
 
-{% endif %}
-{% else %}
-#===============================
-# {{ name }} : skip due to domain not configured
-{% endif %}
+rollback() {
+    local domain ext
+    for domain in "${changed_domains[@]}"; do
+        for ext in crt key; do
+            if [[ -e "$txn/$domain.$ext.old" || -L "$txn/$domain.$ext.old" ]]; then
+                mv -Tf -- "$txn/$domain.$ext.old" "$certs/$domain.$ext" || return 1
+            else
+                rm -f -- "$certs/$domain.$ext" || return 1
+            fi
+        done
+    done
+    rm -rf -- "$txn"
+    if (( reloading )) && systemctl is-active --quiet nginx; then
+        /bin/bash /etc/nginx/reload-nginx || return 1
+    fi
+}
+
+finish() {
+    local rc=$?
+    trap - EXIT
+    trap '' HUP INT TERM
+    if [[ -d "$txn" ]]; then
+        echo "[ERROR] restoring previous nginx certificates" >&2
+        rollback || { echo "[ERROR] rollback incomplete" >&2; exit 1; }
+    fi
+    exit "$rc"
+}
+
+valid_pair() {
+    local crt=$1 key=$2 host=$3 pub_crt pub_key
+    [[ -s "$crt" && -s "$key" ]] || return 1
+    pub_crt=$(openssl x509 -in "$crt" -noout -pubkey 2>/dev/null) || return 1
+    pub_key=$(openssl pkey -in "$key" -passin pass: -pubout 2>/dev/null) || return 1
+    [[ -n "$pub_crt" && "$pub_crt" == "$pub_key" ]] || return 1
+    openssl x509 -in "$crt" -noout -checkend 0 >/dev/null 2>&1 || return 1
+    openssl x509 -in "$crt" -noout -checkhost "$host" 2>/dev/null | grep -Fq 'does match certificate'
+}
+
+same_file() {
+    local source_hash target_hash
+    [[ -f "$1" && -f "$2" ]] &&
+        source_hash=$(sha256sum < "$1") && target_hash=$(sha256sum < "$2") &&
+        [[ "$source_hash" == "$target_hash" ]]
+}
+
+fix_attributes() {
+    local path=$1 perm=$2
+    if [[ "$(stat -c '%U:%G:%a' "$path")" != "root:nginx:$perm" ]]; then
+        chown root:nginx "$path"
+        chmod "$perm" "$path"
+        attributes=1
+    fi
+    if command -v selinuxenabled >/dev/null && selinuxenabled; then
+        if ! matchpathcon -V "$path" >/dev/null; then
+            restorecon "$path"
+            attributes=1
+        fi
+    fi
+}
+
+deploy_pair() {
+    local domain=$1 kind=$2 src_crt=$3 src_key=$4
+    local dst_crt="$certs/$domain.crt" dst_key="$certs/$domain.key"
+    if [[ "$kind" == copy ]]; then
+        if [[ ! -L "$dst_crt" && ! -L "$dst_key" ]] &&
+            same_file "$src_crt" "$dst_crt" && same_file "$src_key" "$dst_key"; then
+            fix_attributes "$dst_crt" 644
+            fix_attributes "$dst_key" 640
+            return
+        fi
+    elif [[ "$(readlink "$dst_crt" || true)" == "$src_crt" && "$(readlink "$dst_key" || true)" == "$src_key" ]]; then
+        return
+    fi
+    if [[ ! -d "$txn" ]]; then
+        trap finish EXIT
+        trap 'exit 129' HUP
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        mkdir -m 0700 "$txn"
+    fi
+    if [[ -e "$dst_crt" || -L "$dst_crt" ]]; then cp -a -- "$dst_crt" "$txn/$domain.crt.old"; fi
+    if [[ -e "$dst_key" || -L "$dst_key" ]]; then cp -a -- "$dst_key" "$txn/$domain.key.old"; fi
+    changed_domains+=("$domain")
+    if [[ "$kind" == copy ]]; then
+        install -o root -g nginx -m 0644 "$src_crt" "$txn/$domain.crt.new"
+        install -o root -g nginx -m 0640 "$src_key" "$txn/$domain.key.new"
+    else
+        ln -s -- "$src_crt" "$txn/$domain.crt.new"
+        ln -s -- "$src_key" "$txn/$domain.key.new"
+    fi
+    mv -Tf -- "$txn/$domain.crt.new" "$dst_crt"
+    mv -Tf -- "$txn/$domain.key.new" "$dst_key"
+}
+
+reconcile() {
+    local domain=$1 group=$2 candidate="$state/certificates/$2" live="/etc/letsencrypt/live/$2"
+    # pigsty.{crt,key} are the bootstrap sources themselves.
+    [[ "$domain" != pigsty ]] || return 0
+    # Unattended timer renewals only reconcile ACME-managed portals.
+    [[ -n "$group" || "$mode" != --renew ]] || return 0
+    if [[ -n "$group" ]]; then
+        if valid_pair "$candidate.crt" "$candidate.key" "$domain"; then
+            deploy_pair "$domain" copy "$candidate.crt" "$candidate.key"
+            return
+        fi
+        if [[ -n "${issued[$group]:-}" ]]; then
+            printf '[ERROR] issued certificate %s is unusable for %s\n' "$group" "$domain" >&2
+            status=1
+        fi
+        if [[ ! -f "$candidate.crt" ]] && valid_pair "$live/fullchain.pem" "$live/privkey.pem" "$domain"; then
+            deploy_pair "$domain" copy "$live/fullchain.pem" "$live/privkey.pem"
+            return
+        fi
+        if valid_pair "$certs/$domain.crt" "$certs/$domain.key" "$domain"; then return; fi
+    fi
+    deploy_pair "$domain" link "$certs/pigsty.crt" "$certs/pigsty.key"
+}
+
+{% for domain, group in nginx_acme_portal.sites.items() %}
+reconcile {{ domain | quote }} {{ group | quote }}
 {% endfor %}
 
-echo "link nginx cert, check with ls -alh /etc/nginx/conf.d/cert"
-ls -alh /etc/nginx/conf.d/cert
+if [[ -d "$txn" ]]; then
+    if systemctl is-active --quiet nginx; then
+        /usr/sbin/nginx -t
+        reloading=1
+        /bin/bash /etc/nginx/reload-nginx --tested
+    elif [[ "$mode" == --start-if-changed ]]; then
+        # Let the service create its PID file in the nginx SELinux domain.
+        systemctl start nginx
+    else
+        # Standalone renewal on a stopped server validates without starting it.
+        systemd-run --quiet --wait --pipe /usr/sbin/nginx -t
+    fi
+    rm -rf -- "$txn"
+    echo "[CHANGED] [DEPLOYED] nginx certificate files replaced"
+elif [[ "$mode" == --force-reload ]] && systemctl is-active --quiet nginx; then
+    /bin/bash /etc/nginx/reload-nginx
+    echo "[CHANGED] [DEPLOYED] nginx bootstrap certificate reloaded"
+elif (( attributes )); then
+    echo "[CHANGED] nginx certificate attributes repaired"
+else
+    echo "[OK] nginx certificates unchanged"
+fi
+exit "$status"

@@ -111,7 +111,7 @@ all:
       pgadmin:
         domain: adm.pigsty                             # CHANGE DOMAIN
         endpoint: "10.10.10.10:8885"                   # CHANGE ENDPOINT
-        certbot: adm.pigsty                            # if using real domain & https
+        acme: true                                     # if using real domain & https (apply via `make cert`)
 ```
 
 Then run `app.yml` and `infra.yml` playbook to take effect:

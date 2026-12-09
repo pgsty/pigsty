@@ -188,11 +188,11 @@ vlogs:
 vector:
 	./node.yml --tags=vector -e vector_clean=true -e vector_read_from=beginning
 
-# nginx & certbot
+# nginx & ACME
 nginx:
 	./infra.yml -t nginx
 cert:
-	./infra.yml -t nginx_certbot,nginx_reload -e certbot_sign=true
+	./infra.yml $(ANSIBLE_ARGS) -t nginx_config,nginx_cert_copy,nginx_reload,nginx_acme --skip-tags nginx_clean,nginx_firewall -e acme_sign=true
 
 # init docker
 docker:

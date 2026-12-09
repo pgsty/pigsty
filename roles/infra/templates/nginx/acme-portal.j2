@@ -1,0 +1,37 @@
+{# Build both scripts' input in one pass; site keys also become filenames. #}
+{% set sites = {} %}
+{% set seen = {} %}
+{% set groups = {} %}
+{% macro invalid(message) -%}{{ {}.invalid | mandatory(message) }}{%- endmacro %}
+{% for name, site in (infra_portal | default({}, true)).items() %}
+  {% if site is not mapping %}{{ invalid('invalid portal: ' ~ name) }}{% endif %}
+  {% if site.domain is defined and site.domain and 'cert' not in site and 'key' not in site %}
+    {% set domain = site.domain %}
+    {% set acme = site.get('acme', site.get('certbot')) %}
+    {% set group = domain if acme is sameas true else ('' if acme is none or acme is sameas false else acme) %}
+    {% if domain is not string or domain is search('[/\\x00-\\x1f]') %}
+      {{ invalid('invalid certificate destination for ' ~ name) }}
+    {% endif %}
+    {% set domain_key = domain | lower %}
+    {% if group is not string or (domain_key in seen and (seen[domain_key] != group or domain not in sites)) %}
+      {{ invalid('invalid or conflicting certificate group for ' ~ domain) }}
+    {% endif %}
+    {% set _ = seen.update({domain_key: group}) %}
+    {% set _ = sites.update({domain: group}) %}
+    {% if group %}
+      {% if group is not match('^[A-Za-z0-9][A-Za-z0-9_.-]*\\Z') or '..' in group or domain_key == 'pigsty' %}
+        {{ invalid('invalid certificate name for ' ~ name) }}
+      {% endif %}
+      {% set aliases = site.domains | default([], true) %}
+      {% if aliases is string or aliases is mapping or aliases is not sequence %}
+        {{ invalid('domains must be a list for ' ~ name) }}
+      {% endif %}
+      {% for dns in [domain] + aliases %}
+        {% if dns is not string or dns is not match('^[A-Za-z0-9.-]+\\Z') %}{{ invalid('invalid HTTP-01 name for ' ~ name) }}{% endif %}
+      {% endfor %}
+      {% set names = groups.get(group, []) + [domain] + aliases %}
+      {% set _ = groups.update({group: names | map('lower') | unique | list}) %}
+    {% endif %}
+  {% endif %}
+{% endfor %}
+{{ {'sites': sites, 'groups': groups} | to_json }}

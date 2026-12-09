@@ -136,24 +136,16 @@ Then expose dify web service via Pigsty's Nginx server:
 
 Don't forget to add `dify.pigsty` to your DNS or local `/etc/hosts` / `C:\Windows\System32\drivers\etc\hosts` to access via domain name.
 
-If you are using a public domain, consider using [Certbot](https://pigsty.io/docs/infra/admin/cert) to get a free SSL certificate.
-
-```bash
-certbot --nginx --agree-tos --email your@email.com -n -d dify.your.domain    # replace with your email & dify domain
-```
-
-Then add `certbot` field to the `dify` entry:
+If you are using a public domain, configure `acme: true` on the `dify` portal entry and run `make cert` to issue a free [Let's Encrypt HTTPS certificate](https://pigsty.io/docs/infra/admin/cert):
 
 ```yaml
 infra_portal:
   #...
-  dify : { domain: dify.pigsty.cc ,endpoint: "10.10.10.10:5001", websocket: true , certbot: 'dify.pigsty.cc' }
+  dify : { domain: dify.pigsty.cc ,endpoint: "10.10.10.10:5001", websocket: true , acme: true }
 ```
 
-To take over nginx config back to pigsty:
-
 ```bash
-./infra.yml -t nginx_config     # regenerate nginx config align with certbot modification
+make cert     # update nginx config and obtain/deploy ACME certificate
 ```
 
 ## Upgrade Notes

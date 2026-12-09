@@ -1323,9 +1323,9 @@ INSERT INTO pigsty.default_var VALUES
 (138, 'nginx_users', '{}', 'INFRA', 'NGINX', 'dict', 'G', 'nginx basic auth users: name and pass dict', NULL),
 (139, 'nginx_port', '80', 'INFRA', 'NGINX', 'port', 'G', 'nginx listen port, 80 by default', NULL),
 (140, 'nginx_ssl_port', '443', 'INFRA', 'NGINX', 'port', 'G', 'nginx ssl listen port, 443 by default', NULL),
-(141, 'certbot_sign', 'false', 'INFRA', 'NGINX', 'bool', 'G/A', 'sign nginx cert with certbot during setup?', NULL),
-(142, 'certbot_email', '"your@email.com"', 'INFRA', 'NGINX', 'mail', 'G/A', 'certbot email address, used for free ssl', NULL),
-(143, 'certbot_options', '""', 'INFRA', 'NGINX', 'arg', 'G/A', 'certbot extra options', NULL),
+(141, 'acme_sign', 'false', 'INFRA', 'NGINX', 'bool', 'G/A', 'request ACME certificates for nginx portals during setup?', NULL),
+(142, 'acme_curve', '"ec384"', 'INFRA', 'NGINX', 'string', 'G/A', 'ACME certificate key type: ec384(default),ec256,rsa2048,rsa3072,rsa4096', NULL),
+(143, 'acme_options', '""', 'INFRA', 'NGINX', 'arg', 'G/A', 'extra CLI arguments for the current ACME client (lego)', NULL),
 
 (150, 'dns_enabled', 'true', 'INFRA', 'DNS', 'bool', 'G/I', 'setup dnsmasq on this infra node?', NULL),
 (151, 'dns_port', '53', 'INFRA', 'DNS', 'port', 'G', 'dns server listen port, 53 by default', NULL),
