@@ -148,13 +148,13 @@ Most templates support these variables:
 | `region`       | Cloud region/location                                     | Varies  |
 | `zone`         | Availability zone / subnet zone (provider-specific)       | Varies  |
 
-The table lists public ECS images in `cn-shanghai`. The `el9` and `el10` builds were recorded on 2026-11-27 and the other rows on 2026-12-09. Each build number is the date suffix of the image ID. [ECS DescribeImages](https://help.aliyun.com/zh/ecs/developer-reference/api-ecs-2014-05-26-describeimages)
+On 2026-12-09, the Aliyun selectors matched the following public ECS images in `cn-shanghai`. Each build number is the date suffix of the image ID. [ECS DescribeImages](https://help.aliyun.com/zh/ecs/developer-reference/api-ecs-2014-05-26-describeimages)
 
 | Code   | OS in Shanghai                 | amd64 build | arm64 build |
 |--------|--------------------------------|-------------|-------------|
 | `el8`  | Rocky Linux 8.10               | `20261123`  | `20261123`  |
-| `el9`  | Rocky Linux 9.8                | `20261016`  | `20261016`  |
-| `el10` | Rocky Linux 10.2               | `20261016`  | `20261016`  |
+| `el9`  | Rocky Linux 9.9                | `20261126`  | `20261126`  |
+| `el10` | Rocky Linux 10.3               | `20261126`  | `20261126`  |
 | `d12`  | Debian 12.15                   | `20261123`  | `20261123`  |
 | `d13`  | Debian 13.8                    | `20261126`  | `20261126`  |
 | `u22`  | Ubuntu 22.04 LTS               | `20261123`  | `20261123`  |

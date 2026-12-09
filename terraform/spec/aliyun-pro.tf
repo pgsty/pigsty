@@ -45,8 +45,8 @@ locals {
     amd64 = {
       el7  = "^centos_7_9_x64"
       el8  = "^rockylinux_8_10_x64"
-      el9  = "^rockylinux_9_8_x64"
-      el10 = "^rockylinux_10_2_x64"
+      el9  = "^rockylinux_9_9_x64"
+      el10 = "^rockylinux_10_3_x64"
       d11  = "^debian_11_[0-9]+_x64_20G_alibase_[0-9]{8}\\.vhd$"
       d12  = "^debian_12_[0-9]+_x64_20G_alibase_[0-9]{8}\\.vhd$"
       d13  = "^debian_13_[0-9]+_x64_20G_alibase_[0-9]{8}\\.vhd$"
@@ -59,8 +59,8 @@ locals {
     }
     arm64 = {
       el8  = "^rockylinux_8_10_arm64"
-      el9  = "^rockylinux_9_8_arm64"
-      el10 = "^rockylinux_10_2_arm64"
+      el9  = "^rockylinux_9_9_arm64"
+      el10 = "^rockylinux_10_3_arm64"
       d12  = "^debian_12_[0-9]+_arm64_20G_alibase_[0-9]{8}\\.vhd$"
       d13  = "^debian_13_[0-9]+_arm64_20G_alibase_[0-9]{8}\\.vhd$"
       u22  = "^ubuntu_22_04_arm64_20G"
