@@ -54,6 +54,15 @@
         - { path: /etc/nginx/conf.d/haproxy }
         - { path: /etc/nginx/conf.d/default.conf, state: absent }
 
+    # Keep the spelling of the active PID path. On reload nginx unlinks the old
+    # pathname even when /run and /var/run refer to the same directory.
+    - name: check for the distro nginx PID path
+      command: grep -Eq '^[[:space:]]*pid[[:space:]]+/run/nginx[.]pid[[:space:]]*;' /etc/nginx/nginx.conf
+      register: nginx_run_pid
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
     - name: render nginx config
       template:
         src: "nginx/{{ item.src }}"
@@ -116,24 +125,12 @@
 #--------------------------------------------------------------#
 # 3. Nginx Cert                                     [nginx_cert]
 #--------------------------------------------------------------#
-- name: check nginx cert key exists
+- name: check for the bootstrap certificate and key on the controller
   tags: [ nginx_cert, nginx_cert_check ]
-  become: false
-  connection: local
   vars:
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
-  block:
-    - name: check files/pki/nginx/pigsty.key exists
-      stat: path=files/pki/nginx/pigsty.key
-      register: nginx_key_exists
-
-    - name: check files/pki/nginx/pigsty.crt exists
-      stat: path=files/pki/nginx/pigsty.crt
-      register: nginx_crt_exists
-
-    - name: set nginx_cert_exists
-      set_fact:
-        nginx_cert_exists: "{{ nginx_key_exists.stat.exists | bool and nginx_crt_exists.stat.exists | bool }}"
+    pki: "{{ playbook_dir }}/files/pki/nginx"
+  set_fact:
+    nginx_cert_exists: "{{ (pki ~ '/pigsty.key') is exists and (pki ~ '/pigsty.crt') is exists }}"
 
 - name: generate nginx cert
   tags: [ nginx_cert, nginx_cert_issue ]
