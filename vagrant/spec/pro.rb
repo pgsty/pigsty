@@ -2,10 +2,10 @@
 
 Specs = [
 
-  # Rocky Linux 9.8
+  # Rocky Linux 9 (deployment baseline 9.9)
   { "name" => "el9",    "ip" => "10.10.10.9" ,  "cpu" => "2",  "mem" => "2048",  "root_disk" => "128",  "image" =>  "cloud-image/rocky-9"     },
 
-  # Rocky Linux 10.2
+  # Rocky Linux 10 (deployment baseline 10.3)
   { "name" => "el10",   "ip" => "10.10.10.10",  "cpu" => "2",  "mem" => "2048",  "root_disk" => "128",  "image" =>  "cloud-image/rocky-10"    },
 
   # Debian 12.15

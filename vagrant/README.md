@@ -169,6 +169,8 @@ The generator pins each `cloud-image/*` box to a published version for reproduci
 | `u24`  | `cloud-image/ubuntu-24.04` | `20260926.0.0`    |
 | `u26`  | `cloud-image/ubuntu-26.04` | `20260927.0.0`    |
 
+Before deploying Pigsty on an EL9 or EL10 box, run `sudo dnf upgrade --refresh` inside the guest, reboot, and check `/etc/os-release` for 9.9 or 10.3 respectively.
+
 AlmaLinux and legacy shortcuts are pinned by the same generator:
 
 | Alias    | Vagrant box                | Version           | Comment                             |
