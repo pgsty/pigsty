@@ -13,6 +13,17 @@
 #===========================================================#
 # Variables
 #===========================================================#
+variable "architecture" {
+  description = "CPU architecture supported by this template's instance type"
+  type        = string
+  default     = "amd64"
+
+  validation {
+    condition     = var.architecture == "amd64"
+    error_message = "This template's instance type and Debian image require amd64."
+  }
+}
+
 variable "distro" {
   description = "The distro code (d12 or d13)"
   type        = string

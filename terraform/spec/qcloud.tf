@@ -69,20 +69,10 @@ locals {
     arm64 = "SR1.MEDIUM4"   # 2 vCPU, 4 GiB (ARM)
   }
 
-  # The data source matches these OS name substrings against public images.
-  image_name_map = {
-    amd64 = {
-      d12 = "Debian Server 12"
-      d13 = "Debian Server 13"
-    }
-    arm64 = {
-      d12 = "Debian Server 12"
-      d13 = "Debian Server 13"
-    }
-  }
-
-  selected_instype    = local.instance_type_map[var.architecture]
-  selected_image_name = local.image_name_map[var.architecture][var.distro]
+  selected_instype = local.instance_type_map[var.architecture]
+  image_arch       = { amd64 = "x86_64", arm64 = "arm" }[var.architecture]
+  debian_major     = { d12 = "12", d13 = "13" }[var.distro]
+  version_pattern  = "(?i)\\bDebian\\s*(?:(?:GNU/Linux|Server)\\s+)?${local.debian_major}\\.([0-9]+)"
 }
 
 
@@ -90,7 +80,7 @@ locals {
 # Provider Requirements: QCloud (Tencent Cloud)
 #===========================================================#
 terraform {
-  required_version = ">= 1.0"
+  required_version = ">= 1.2"
   required_providers {
     tencentcloud = {
       source  = "tencentcloudstack/tencentcloud"
@@ -132,8 +122,25 @@ data "tencentcloud_instance_types" "default" {
 
 # Query Debian public images
 data "tencentcloud_images" "debian" {
-  image_type = ["PUBLIC_IMAGE"]
-  os_name    = local.selected_image_name
+  instance_type = local.selected_instype
+  image_type    = ["PUBLIC_IMAGE"]
+  os_name       = "Debian"
+}
+
+locals {
+  # Rank point releases numerically, then use the creation time for rebuilds.
+  compatible_images = {
+    for image in data.tencentcloud_images.debian.images : image.image_id => {
+      version      = regexall(local.version_pattern, "${image.os_name} ${image.image_name}")
+      created_time = image.created_time
+    } if image.architecture == local.image_arch && image.image_state == "NORMAL"
+  }
+  ranked_images = {
+    for id, image in local.compatible_images :
+    format("%08d/%s/%s", tonumber(image.version[0][0]), image.created_time, id) => id
+    if length(image.version) > 0
+  }
+  selected_image_id = try(reverse(values(local.ranked_images))[0], null)
 }
 
 
@@ -205,7 +212,7 @@ resource "tencentcloud_instance" "pg-meta" {
   vpc_id                     = tencentcloud_vpc.pigsty_vpc.id
   subnet_id                  = tencentcloud_subnet.pigsty_subnet.id
   orderly_security_groups    = [tencentcloud_security_group.pigsty_sg.id]
-  image_id                   = data.tencentcloud_images.debian.images.0.image_id
+  image_id                   = local.selected_image_id
   password                   = var.password
   private_ip                 = "10.10.10.10"
   allocate_public_ip         = true
@@ -213,6 +220,13 @@ resource "tencentcloud_instance" "pg-meta" {
 
   system_disk_type = "CLOUD_PREMIUM"
   system_disk_size = local.disk_size
+
+  lifecycle {
+    precondition {
+      condition     = local.selected_image_id != null
+      error_message = "No available Debian ${local.debian_major}.x ${var.architecture} public image matches ${local.selected_instype} in ${var.region}."
+    }
+  }
 
   tags = {
     Name      = "pg-meta"

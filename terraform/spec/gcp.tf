@@ -54,19 +54,19 @@ locals {
   }
 
   # Each debian-cloud image family tracks one major release and architecture.
-  image_family_map = {
-    amd64 = {
+  image_families_by_machine_type = {
+    e2-medium = {
       d12 = "debian-12"
       d13 = "debian-13"
     }
-    arm64 = {
+    t2a-standard-2 = {
       d12 = "debian-12-arm64"
       d13 = "debian-13-arm64"
     }
   }
 
   selected_machine_type = local.machine_type_map[var.architecture]
-  selected_image_family = local.image_family_map[var.architecture][var.distro]
+  selected_image_family = local.image_families_by_machine_type[local.selected_machine_type][var.distro]
 }
 
 

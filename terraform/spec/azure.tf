@@ -41,46 +41,18 @@ variable "admin_username" {
 locals {
   disk_size = 40  # system disk size in GB
 
-  # VM sizes: Standard_B2s for amd64, Standard_B2ps_v2 for arm64
   vm_size_map = {
-    amd64 = "Standard_B2s"       # 2 vCPU, 4 GiB
-    arm64 = "Standard_B2ps_v2"   # 2 vCPU, 4 GiB (Arm-based)
+    amd64 = "Standard_B2s"
+    arm64 = "Standard_B2ps_v2"
   }
-
-  # Use the latest Debian Marketplace image for each major release and architecture.
-  image_map = {
-    amd64 = {
-      d12 = {
-        publisher = "Debian"
-        offer     = "debian-12"
-        sku       = "12-gen2"
-        version   = "latest"
-      }
-      d13 = {
-        publisher = "Debian"
-        offer     = "debian-13"
-        sku       = "13-gen2"
-        version   = "latest"
-      }
-    }
-    arm64 = {
-      d12 = {
-        publisher = "Debian"
-        offer     = "debian-12"
-        sku       = "12-arm64"
-        version   = "latest"
-      }
-      d13 = {
-        publisher = "Debian"
-        offer     = "debian-13"
-        sku       = "13-arm64"
-        version   = "latest"
-      }
-    }
+  # Debian publishes separate Gen2 Marketplace SKUs for these VM sizes.
+  sku_suffix_by_size = {
+    Standard_B2s     = "gen2"
+    Standard_B2ps_v2 = "arm64"
   }
 
   selected_vm_size = local.vm_size_map[var.architecture]
-  selected_image   = local.image_map[var.architecture][var.distro]
+  debian_major     = { d12 = "12", d13 = "13" }[var.distro]
 }
 
 
@@ -249,10 +221,10 @@ resource "azurerm_linux_virtual_machine" "pg-meta" {
   }
 
   source_image_reference {
-    publisher = local.selected_image.publisher
-    offer     = local.selected_image.offer
-    sku       = local.selected_image.sku
-    version   = local.selected_image.version
+    publisher = "Debian"
+    offer     = "debian-${local.debian_major}"
+    sku       = "${local.debian_major}-${local.sku_suffix_by_size[local.selected_vm_size]}"
+    version   = "latest"
   }
 
   computer_name = "pg-meta"

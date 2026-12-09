@@ -39,12 +39,8 @@ variable "network_zone" {
 }
 
 locals {
-  # Hetzner server types
-  # cx22: 2 vCPU (shared), 4GB RAM, 40GB SSD, ~$4.5/mo (best value!)
-  # cx32: 4 vCPU (shared), 8GB RAM, 80GB SSD, ~$8/mo
-  # cax21: 4 vCPU (ARM), 8GB RAM, 80GB SSD, ~$5.5/mo (ARM Ampere)
   server_type_map = {
-    amd64 = "cx22"    # 2 vCPU, 4GB RAM, 40GB SSD
+    amd64 = "cx23"    # 2 vCPU, 4GB RAM, 40GB SSD
     arm64 = "cax21"   # 4 vCPU ARM, 8GB RAM, 80GB SSD
   }
 
@@ -82,6 +78,16 @@ provider "hcloud" {
   # token = "????????????????????"
 }
 
+
+data "hcloud_server_type" "selected" {
+  name = local.selected_server_type
+}
+
+data "hcloud_image" "debian" {
+  name              = local.selected_image
+  with_architecture = data.hcloud_server_type.selected.architecture
+  most_recent       = true
+}
 
 #===========================================================#
 # SSH Key
@@ -154,7 +160,7 @@ resource "hcloud_firewall" "pigsty_fw" {
 #===========================================================#
 resource "hcloud_server" "pg-meta" {
   name         = "pg-meta"
-  image        = local.selected_image
+  image        = data.hcloud_image.debian.id
   server_type  = local.selected_server_type
   location     = var.location
   ssh_keys     = [hcloud_ssh_key.pigsty_key.id]

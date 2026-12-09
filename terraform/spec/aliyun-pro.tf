@@ -47,9 +47,9 @@ locals {
       el8  = "^rockylinux_8_10_x64"
       el9  = "^rockylinux_9_8_x64"
       el10 = "^rockylinux_10_2_x64"
-      d11  = "^debian_11_11_x64"
-      d12  = "^debian_12_15_x64"
-      d13  = "^debian_13_7_x64"
+      d11  = "^debian_11_[0-9]+_x64_20G_alibase_[0-9]{8}\\.vhd$"
+      d12  = "^debian_12_[0-9]+_x64_20G_alibase_[0-9]{8}\\.vhd$"
+      d13  = "^debian_13_[0-9]+_x64_20G_alibase_[0-9]{8}\\.vhd$"
       u20  = "^ubuntu_20_04_x64"
       u22  = "^ubuntu_22_04_x64_20G"
       u24  = "^ubuntu_24_04_x64_20G"
@@ -61,8 +61,8 @@ locals {
       el8  = "^rockylinux_8_10_arm64"
       el9  = "^rockylinux_9_8_arm64"
       el10 = "^rockylinux_10_2_arm64"
-      d12  = "^debian_12_15_arm64"
-      d13  = "^debian_13_7_arm64"
+      d12  = "^debian_12_[0-9]+_arm64_20G_alibase_[0-9]{8}\\.vhd$"
+      d13  = "^debian_13_[0-9]+_arm64_20G_alibase_[0-9]{8}\\.vhd$"
       u22  = "^ubuntu_22_04_arm64_20G"
       u24  = "^ubuntu_24_04_arm64_20G"
       u26  = "^ubuntu_26_04_arm64_20G"
@@ -70,6 +70,7 @@ locals {
       al3  = "^aliyun_3_arm64_20G_alibase_[0-9]+\\.vhd$"
     }
   }
+  debian_distros   = ["d11", "d12", "d13"]
   selected_images  = local.image_regex_map[var.architecture]
   selected_instype = local.instance_type_map[var.architecture]
 }
@@ -88,6 +89,29 @@ terraform {
   }
 }
 
+
+data "alicloud_images" "os" {
+  for_each      = toset(["el9", "el10", "d12", "d13", "u22", "u24", "u26"])
+  owners        = "system"
+  instance_type = local.selected_instype
+  name_regex    = local.selected_images[each.key]
+  most_recent   = !contains(local.debian_distros, each.key)
+}
+
+locals {
+  # Standard Debian IDs encode the point release and end with the YYYYMMDD build date.
+  # An older point release can have a newer rebuild, so compare the minor first.
+  debian_images_by_version = {
+    for distro, catalog in data.alicloud_images.os : distro => {
+      for id in catalog.ids : format("%08d/%s", tonumber(split("_", id)[2]), id) => id
+    } if contains(local.debian_distros, distro)
+  }
+  selected_image_ids = {
+    for distro, catalog in data.alicloud_images.os : distro => (
+      contains(local.debian_distros, distro) ? reverse(values(local.debian_images_by_version[distro]))[0] : catalog.images[0].id
+    )
+  }
+}
 
 #===========================================================#
 # Credentials
@@ -173,18 +197,12 @@ resource "alicloud_security_group_rule" "allow_all_tcp" {
 #======================================#
 # EL9 AMD64 / ARM64
 #======================================#
-data "alicloud_images" "el9_img" {
-  owners      = "system"
-  name_regex  = local.selected_images.el9
-  most_recent = true
-}
-
 resource "alicloud_instance" "pg-el9" {
   instance_name                 = "pg-el9"
   host_name                     = "pg-el9"
   private_ip                    = "10.10.10.9"
   instance_type                 = local.selected_instype
-  image_id                      = data.alicloud_images.el9_img.images.0.id
+  image_id                      = local.selected_image_ids["el9"]
   vswitch_id                    = alicloud_vswitch.vsw.id
   security_groups               = ["${alicloud_security_group.default.id}"]
   password                      = "PigstyDemo4"
@@ -207,18 +225,12 @@ output "el9_ip" {
 #======================================#
 # EL10 AMD64 / ARM64
 #======================================#
-data "alicloud_images" "el10_img" {
-  owners      = "system"
-  name_regex  = local.selected_images.el10
-  most_recent = true
-}
-
 resource "alicloud_instance" "pg-el10" {
   instance_name                 = "pg-el10"
   host_name                     = "pg-el10"
   private_ip                    = "10.10.10.10"
   instance_type                 = local.selected_instype
-  image_id                      = data.alicloud_images.el10_img.images.0.id
+  image_id                      = local.selected_image_ids["el10"]
   vswitch_id                    = alicloud_vswitch.vsw.id
   security_groups               = ["${alicloud_security_group.default.id}"]
   password                      = "PigstyDemo4"
@@ -241,18 +253,12 @@ output "el10_ip" {
 #======================================#
 # D12 AMD64 / ARM64
 #======================================#
-data "alicloud_images" "d12_img" {
-  owners      = "system"
-  name_regex  = local.selected_images.d12
-  most_recent = true
-}
-
 resource "alicloud_instance" "pg-d12" {
   instance_name                 = "pg-d12"
   host_name                     = "pg-d12"
   private_ip                    = "10.10.10.12"
   instance_type                 = local.selected_instype
-  image_id                      = data.alicloud_images.d12_img.images.0.id
+  image_id                      = local.selected_image_ids["d12"]
   vswitch_id                    = alicloud_vswitch.vsw.id
   security_groups               = ["${alicloud_security_group.default.id}"]
   password                      = "PigstyDemo4"
@@ -275,18 +281,12 @@ output "d12_ip" {
 #======================================#
 # D13 AMD64 / ARM64
 #======================================#
-data "alicloud_images" "d13_img" {
-  owners      = "system"
-  name_regex  = local.selected_images.d13
-  most_recent = true
-}
-
 resource "alicloud_instance" "pg-d13" {
   instance_name                 = "pg-d13"
   host_name                     = "pg-d13"
   private_ip                    = "10.10.10.13"
   instance_type                 = local.selected_instype
-  image_id                      = data.alicloud_images.d13_img.images.0.id
+  image_id                      = local.selected_image_ids["d13"]
   vswitch_id                    = alicloud_vswitch.vsw.id
   security_groups               = ["${alicloud_security_group.default.id}"]
   password                      = "PigstyDemo4"
@@ -309,19 +309,12 @@ output "d13_ip" {
 #======================================#
 # U22 ARM64
 #======================================#
-# ubuntu_22_04_arm64_20G_alibase_20261016.vhd
-data "alicloud_images" "u22_img" {
-  owners      = "system"
-  name_regex  = local.selected_images.u22
-  most_recent = true
-}
-
 resource "alicloud_instance" "pg-u22" {
   instance_name                 = "pg-u22"
   host_name                     = "pg-u22"
   private_ip                    = "10.10.10.22"
   instance_type                 = local.selected_instype
-  image_id                      = data.alicloud_images.u22_img.images.0.id
+  image_id                      = local.selected_image_ids["u22"]
   vswitch_id                    = alicloud_vswitch.vsw.id
   security_groups               = ["${alicloud_security_group.default.id}"]
   password                      = "PigstyDemo4"
@@ -344,18 +337,12 @@ output "u22_ip" {
 #======================================#
 # U24 AMD64 / ARM64
 #======================================#
-data "alicloud_images" "u24_img" {
-  owners      = "system"
-  name_regex  = local.selected_images.u24
-  most_recent = true
-}
-
 resource "alicloud_instance" "pg-u24" {
   instance_name                 = "pg-u24"
   host_name                     = "pg-u24"
   private_ip                    = "10.10.10.24"
   instance_type                 = local.selected_instype
-  image_id                      = data.alicloud_images.u24_img.images.0.id
+  image_id                      = local.selected_image_ids["u24"]
   vswitch_id                    = alicloud_vswitch.vsw.id
   security_groups               = ["${alicloud_security_group.default.id}"]
   password                      = "PigstyDemo4"
@@ -378,18 +365,12 @@ output "u24_ip" {
 #======================================#
 # U26 AMD64 / ARM64
 #======================================#
-data "alicloud_images" "u26_img" {
-  owners      = "system"
-  name_regex  = local.selected_images.u26
-  most_recent = true
-}
-
 resource "alicloud_instance" "pg-u26" {
   instance_name                 = "pg-u26"
   host_name                     = "pg-u26"
   private_ip                    = "10.10.10.26"
   instance_type                 = local.selected_instype
-  image_id                      = data.alicloud_images.u26_img.images.0.id
+  image_id                      = local.selected_image_ids["u26"]
   vswitch_id                    = alicloud_vswitch.vsw.id
   security_groups               = ["${alicloud_security_group.default.id}"]
   password                      = "PigstyDemo4"

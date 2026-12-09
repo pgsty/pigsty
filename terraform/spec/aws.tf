@@ -105,6 +105,10 @@ resource "aws_key_pair" "pigsty_key" {
 #===========================================================#
 # AMI Data Source
 #===========================================================#
+data "aws_ec2_instance_type" "selected" {
+  instance_type = local.selected_instype
+}
+
 data "aws_ami" "debian" {
   most_recent = true
   owners      = ["136693071363"]  # Debian official
@@ -121,7 +125,7 @@ data "aws_ami" "debian" {
 
   filter {
     name   = "architecture"
-    values = [var.architecture == "amd64" ? "x86_64" : "arm64"]
+    values = data.aws_ec2_instance_type.selected.supported_architectures
   }
 }
 

@@ -24,8 +24,8 @@ There are lots of cloud providers out there. Choose one that fits your needs.
 | **AWS**          | [aws.tf](spec/aws.tf)                   | t3.medium / t4g.medium          | ~$30         | Yes         |
 | **Azure**        | [azure.tf](spec/azure.tf)               | Standard_B2s / Standard_B2ps_v2 | ~$30         | Yes         |
 | **GCP**          | [gcp.tf](spec/gcp.tf)                   | e2-medium / t2a-standard-2      | ~$25         | Yes         |
-| **Qcloud**       | [qcloud.tf](spec/qcloud.tf)             | S5.MEDIUM4 / SR1.MEDIUM4        | ~$20         | Yes         |
-| **Hetzner**      | [hetzner.tf](spec/hetzner.tf)           | cx22 / cax21                    | **~$4.5**    | Yes         |
+| **Qcloud**       | [qcloud.tf](spec/qcloud.tf)             | S5.MEDIUM4 / SR1.MEDIUM4        | ~$20         | Depends on regional Debian image availability         |
+| **Hetzner**      | [hetzner.tf](spec/hetzner.tf)           | cx23 / cax21                    | **~$4.5**    | Yes         |
 | **Vultr**        | [vultr.tf](spec/vultr.tf)               | vc2-2c-4gb                      | ~$20         | No          |
 | **DigitalOcean** | [digitalocean.tf](spec/digitalocean.tf) | s-2vcpu-4gb                     | ~$24         | No          |
 | **Linode**       | [linode.tf](spec/linode.tf)             | g6-standard-2                   | ~$24         | No          |
@@ -148,38 +148,40 @@ Most templates support these variables:
 | `region`       | Cloud region/location                                     | Varies  |
 | `zone`         | Availability zone / subnet zone (provider-specific)       | Varies  |
 
-On 2026-11-27, the Aliyun selectors matched these public ECS images in the default region, `cn-shanghai`. Each build number is the date suffix of the image ID. [ECS DescribeImages](https://help.aliyun.com/zh/ecs/developer-reference/api-ecs-2014-05-26-describeimages)
+The table lists public ECS images in `cn-shanghai`. The `el9` and `el10` builds were recorded on 2026-11-27 and the other rows on 2026-12-09. Each build number is the date suffix of the image ID. [ECS DescribeImages](https://help.aliyun.com/zh/ecs/developer-reference/api-ecs-2014-05-26-describeimages)
 
 | Code   | OS in Shanghai                 | amd64 build | arm64 build |
 |--------|--------------------------------|-------------|-------------|
-| `el8`  | Rocky Linux 8.10               | `20261016`  | `20261016`  |
+| `el8`  | Rocky Linux 8.10               | `20261123`  | `20261123`  |
 | `el9`  | Rocky Linux 9.8                | `20261016`  | `20261016`  |
 | `el10` | Rocky Linux 10.2               | `20261016`  | `20261016`  |
-| `d12`  | Debian 12.15                   | `20261016`  | `20261016`  |
-| `d13`  | Debian 13.7                    | `20261019`  | `20261019`  |
-| `u22`  | Ubuntu 22.04 LTS               | `20261016`  | `20261016`  |
-| `u24`  | Ubuntu 24.04 LTS               | `20261016`  | `20261016`  |
-| `u26`  | Ubuntu 26.04 LTS               | `20261023`  | `20261016`  |
+| `d12`  | Debian 12.15                   | `20261123`  | `20261123`  |
+| `d13`  | Debian 13.8                    | `20261126`  | `20261126`  |
+| `u22`  | Ubuntu 22.04 LTS               | `20261123`  | `20261123`  |
+| `u24`  | Ubuntu 24.04 LTS               | `20261123`  | `20261123`  |
+| `u26`  | Ubuntu 26.04 LTS               | `20261126`  | `20261123`  |
 | `an8`  | Anolis OS 8.10 RHCK            | `20260522`  | `20260522`  |
 | `al3`  | Alibaba Cloud Linux 3.2104 LTS | `20261119`  | `20261119`  |
 
-The Rocky and Debian selectors pin the minor releases available in Shanghai and use `most_recent = true` to pick up rebuilds. The Ubuntu selectors follow each LTS series. [Rocky Linux images](https://help.aliyun.com/zh/ecs/rocky-linux) · [Debian images](https://help.aliyun.com/zh/ecs/debian) · [Ubuntu images](https://help.aliyun.com/zh/ecs/ubuntu-image) · [Anolis OS images](https://help.aliyun.com/zh/ecs/anolis-os)
+ECS filters public images by the selected instance type. For Debian, the templates select the highest point release for the requested major and architecture, then the newest standard 20 GB `alibase` build for that point release. Rocky selectors pin the minor release, and Ubuntu selectors follow each LTS series. [Rocky Linux images](https://help.aliyun.com/zh/ecs/rocky-linux) · [Debian images](https://help.aliyun.com/zh/ecs/debian) · [Ubuntu images](https://help.aliyun.com/zh/ecs/ubuntu-image) · [Anolis OS images](https://help.aliyun.com/zh/ecs/anolis-os)
 
 Alibaba Cloud Linux 3.14 shipped on 2026-11-19 with build `20261105`. In Shanghai, `al3` selects the newer standard 20 GB `alibase` build `20261119` on both architectures. ECS reports its image version as `v2026.11.23`. [Alibaba Cloud Linux 3 release notes](https://help.aliyun.com/zh/alinux/product-overview/release-notes-for-alibaba-cloud-linux)
 
-Other cloud templates use provider-native image selectors for the Debian major releases available on each platform:
+Other cloud templates select Debian images as follows.
 
-| Provider                        | Selector style                                                                                     |
-|---------------------------------|----------------------------------------------------------------------------------------------------|
-| AWS Global                      | Debian official AMI owner with `debian-12-*` / `debian-13-*` name filters and `most_recent = true` |
-| Azure                           | `version = "latest"` for each release and architecture. [Debian Marketplace references](https://wiki.debian.org/Cloud/MicrosoftAzure) |
-| GCP                             | `debian-cloud` families `debian-12`, `debian-13`, and their ARM64 variants. [GCP image families](https://docs.cloud.google.com/compute/docs/images/os-details) |
-| Tencent Cloud                   | First public image matching the OS name filter `Debian Server 12` or `Debian Server 13`            |
-| DigitalOcean                    | `debian-13-x64` (`d13` only; Debian 12 retired)                                                   |
-| Hetzner / Linode                 | Provider image slugs for Debian 12/13 major releases                                               |
-| Vultr                           | Provider OS labels for Debian 12/13 major releases                                                 |
+| Provider | Image selection |
+|----------|-----------------|
+| AWS Global | Filters official Debian AMIs by release, HVM and the architectures supported by the selected EC2 instance type. Uses the most recent match. |
+| Azure | The VM size determines the Debian Marketplace SKU suffix, `gen2` for x64 or `arm64` for Arm. Azure resolves `latest` for that SKU. [Debian Marketplace references](https://wiki.debian.org/Cloud/MicrosoftAzure) |
+| GCP | The machine type determines the Debian 12 or 13 image family from `debian-cloud`. Arm families have the `-arm64` suffix. Availability can vary during a zonal rollout. [Supported families](https://docs.cloud.google.com/compute/docs/images/os-details) · [Image rollouts](https://docs.cloud.google.com/compute/docs/images/image-families-best-practices) |
+| Tencent Cloud | Filters public Debian images by instance type, architecture and ready state. Selects the highest advertised point release, then the newest build of that release. |
+| Hetzner | Looks up the server type's architecture and selects its latest `debian-12` or `debian-13` system image. Hetzner updates system images within two weeks of a minor release. [Hetzner image policy](https://docs.hetzner.com/cloud/technical-details/faq/) |
+| DigitalOcean | The selected Droplet size uses the `debian-13-x64` image. |
+| Linode / Vultr | The selected x86 plans use Linode's Debian 12/13 image IDs or Vultr's Debian 12/13 x64 OS labels. |
 
-As of 2026-11-27, Debian lists AWS AMI builds `20261117-2665` for Debian 12 and `20261123-2671` for Debian 13 in `us-west-2`. The AWS Global name filters match both builds on amd64 and arm64. [Debian 12 AMIs](https://wiki.debian.org/Cloud/AmazonEC2Image/Bookworm) · [Debian 13 AMIs](https://wiki.debian.org/Cloud/AmazonEC2Image/Trixie)
+The Tencent Cloud public catalog lists Debian 12.11 and 13.5 for 64-bit x86. Its Debian ARM64 entry is 11.5. The catalog does not confirm Debian 12 or 13 for the SR1 instance in Guangzhou. When the region offers no compatible point release, the Tencent template reports the requested release, architecture, instance type and region during planning. This check requires OpenTofu or Terraform 1.2+. [CVM public image catalog](https://cloud.tencent.com/document/product/213/93093) · [CVM image fields](https://cloud.tencent.com/document/api/213/15753)
+
+As of 2026-12-09, Debian lists AWS AMI builds `20261130-2678` for Debian 12 and `20261208-2686` for Debian 13 in `us-west-2`, each on amd64 and arm64. [Debian 12 AMIs](https://wiki.debian.org/Cloud/AmazonEC2Image/Bookworm) · [Debian 13 AMIs](https://wiki.debian.org/Cloud/AmazonEC2Image/Trixie)
 
 Linode reports an update on 2026-11-23 for both `linode/debian12` and `linode/debian13`. Vultr lists OS ID `2136` for Debian 12 and `2625` for Debian 13 under the labels used by the template. [Linode Debian 12](https://api.linode.com/v4/images/linode/debian12) · [Linode Debian 13](https://api.linode.com/v4/images/linode/debian13) · [Vultr OS catalog](https://api.vultr.com/v2/os)
 
