@@ -2,6 +2,12 @@
 #--------------------------------------------------------------#
 # PostgreSQL Database Superuser                 [pg_dbsu_create]
 #--------------------------------------------------------------#
+- name: check legacy postgres dbsu rsa key
+  become: true
+  tags: [ pg_dbsu, pg_dbsu_create, pg_ssh ]
+  stat: path={{ pg_dbsu_home }}/.ssh/id_rsa.pub follow=yes
+  register: _pg_dbsu_rsa_pub
+
 - name: create postgres dbsu
   become: true
   tags: [ pg_dbsu, pg_dbsu_create ]
@@ -20,7 +26,17 @@
     - name: create os group postgres
       group: name=postgres gid={{ pg_dbsu_uid }}
     - name: create postgres dbsu
-      user: name={{ pg_dbsu }} uid={{ pg_dbsu_uid }} home={{ pg_dbsu_home }} group=postgres groups=postgres shell=/bin/bash generate_ssh_key=yes
+      user:
+        name: "{{ pg_dbsu }}"
+        uid: "{{ pg_dbsu_uid }}"
+        home: "{{ pg_dbsu_home }}"
+        group: postgres
+        groups: postgres
+        shell: /bin/bash
+        generate_ssh_key: yes
+        ssh_key_file: "{{ '.ssh/id_rsa' if (_pg_dbsu_rsa_pub.stat.isreg | default(false)) else '.ssh/id_ecdsa' }}"
+        ssh_key_type: ecdsa
+        ssh_key_bits: 384
 
 #--------------------------------------------------------------#
 # PostgreSQL Database Superuser                   [pg_dbsu_sudo]
@@ -69,21 +85,25 @@
         path: "{{ pg_dbsu_home }}/.ssh/config"
         regexp: '^StrictHostKeyChecking='
         line: StrictHostKeyChecking=no
+        mode: '0644'
         create: yes
 
     # postgres ssh-key exchange
     - name: fetch postgres dbsu public keys
-      shell: cat {{ pg_dbsu_home }}/.ssh/id_rsa.pub
-      register: dbsu_ssh_keys
-      args: { executable: /bin/bash }
+      command: "cat {{ pg_dbsu_home }}/.ssh/{{ 'id_rsa.pub' if (_pg_dbsu_rsa_pub.stat.isreg | default(false)) else 'id_ecdsa.pub' }}"
+      changed_when: false
+      register: _pg_dbsu_ssh_keys
 
     # only exchange ssh keys among same pg cluster
     - name: exchange postgres dbsu ssh keys
-      when: pg_dbsu_ssh_exchange|bool
+      when:
+        - pg_dbsu_ssh_exchange | bool
+        - not (_pg_dbsu_ssh_keys is skipped) and (_pg_dbsu_ssh_keys.stdout | default('') | length > 0)
+      throttle: 1
       authorized_key: user={{ pg_dbsu }} key="{{ item[0] }}"
       ignore_errors: true
       delegate_to: "{{ item[1] }}"
       with_nested:
-        - "{{ [dbsu_ssh_keys.stdout] }}"
+        - "{{ [] if (_pg_dbsu_ssh_keys is skipped) else [_pg_dbsu_ssh_keys.stdout] }}"
         - "{{ pg_cluster_members }}"
 ...
