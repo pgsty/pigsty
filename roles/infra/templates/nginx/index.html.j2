@@ -1,3 +1,10 @@
+{% set zh = false %}
+{% set release_version = (version | string).lstrip('v').split('-')[0].split('+')[0] %}
+{% set series = release_version.split('.')[:2] | join('.') %}
+{% set docs_version = 'v' ~ series if series is match('^[0-9]+[.][0-9]+$') else 'v4.7' %}
+{% set docs_root = 'https://doc.pigsty.io/' ~ docs_version ~ '/' %}
+{% set docs_url = docs_root ~ 'docs/' %}
+{% set release_url = 'https://doc.pigsty.io/release/' ~ release_version ~ '/' if release_version is match('^[0-9]+[.][0-9]+[.][0-9]+$') else docs_url ~ 'about/release/' %}
 <!DOCTYPE html>
 <html lang="en" class="no-js">
 <head>
@@ -10,7 +17,9 @@
         (function () {
             var t = null;
             try { t = localStorage.getItem('pigsty-landing-theme'); } catch (e) {}
-            if (t !== 'light' && t !== 'dark') {
+            if (t === 'light' || t === 'dark') {
+                document.documentElement.setAttribute('data-theme-mode', t);
+            } else {
                 t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
             }
             document.documentElement.setAttribute('data-theme', t);
@@ -160,71 +169,7 @@
             font-weight: 700; font-size: 1.32rem; letter-spacing: 0.18em; line-height: 1;
             color: var(--ink);
         }
-        .nav { display: flex; align-items: center; gap: 6px; }
-        .nav-link {
-            padding: 8px 13px; border-radius: 6px;
-            font-size: 0.93rem; font-weight: 500; color: var(--ink-soft);
-            transition: color 150ms ease, background 150ms ease;
-        }
-        .nav-link:hover { color: var(--ink); background: var(--bg-elev); }
-        .nav-icon {
-            display: inline-flex; align-items: center; justify-content: center;
-            min-width: 36px; height: 36px; border: none; border-radius: 6px;
-            background: transparent; color: var(--ink-mute); cursor: pointer;
-            transition: color 150ms ease, background 150ms ease;
-        }
-        .nav-icon:hover { color: var(--ink); background: var(--bg-elev); }
-        .nav-icon svg { width: 18px; height: 18px; display: block; }
-        html[data-theme="dark"] .icon-moon { display: none; }
-        html[data-theme="light"] .icon-sun { display: none; }
-
-        /* hover mega-dropdowns (mirrors the docs site nav) */
-        .nav-item { position: relative; }
-        .caret {
-            width: 10px; height: 10px; margin-left: 4px; vertical-align: -1px;
-            stroke: currentColor; stroke-width: 2.5; fill: none;
-            stroke-linecap: round; stroke-linejoin: round;
-            opacity: 0.55; transition: transform 180ms ease;
-        }
-        .nav-item:hover .caret,
-        .nav-item:focus-within .caret { transform: rotate(180deg); }
-        .nav-dropdown {
-            position: absolute; top: calc(100% + 10px); left: 50%; z-index: 110;
-            display: flex; gap: 14px;
-            width: max-content; max-width: min(94vw, 880px);
-            padding: 14px 16px;
-            border: 1px solid var(--line-strong); border-radius: var(--radius-md);
-            background: var(--bg-elev); box-shadow: var(--shadow-md);
-            opacity: 0; visibility: hidden; transform: translate(-50%, 8px);
-            transition: opacity 180ms ease, transform 180ms ease, visibility 0s linear 180ms;
-        }
-        /* hover bridge over the gap */
-        .nav-dropdown::before { content: ''; position: absolute; left: 0; right: 0; top: -14px; height: 14px; }
-        .nav-item:hover .nav-dropdown,
-        .nav-item:focus-within .nav-dropdown {
-            opacity: 1; visibility: visible; transform: translate(-50%, 0);
-            transition: opacity 180ms ease, transform 180ms ease, visibility 0s;
-        }
-        .dd-title { margin: 0 0 8px; padding-left: 9px; font-size: 0.64rem; color: var(--copper); }
-        .dd-cols { display: flex; gap: 2px; }
-        .dd-col { margin: 0; padding: 0; list-style: none; }
-        .dd-col a {
-            display: flex; align-items: center; gap: 9px;
-            height: 33px; padding: 0 9px; border-radius: 6px;
-            font-size: 0.86rem; font-weight: 500; line-height: 1;
-            color: var(--ink-soft); white-space: nowrap;
-            transition: background 140ms ease, color 140ms ease;
-        }
-        .dd-col a:hover { background: var(--bg-elev-2); color: var(--ink); }
-        .di {
-            flex: none; width: 16px; height: 16px;
-            stroke: currentColor; stroke-width: 1.8; fill: none;
-            stroke-linecap: round; stroke-linejoin: round;
-            color: var(--silk); transition: color 140ms ease;
-        }
-        .dd-col a:hover .di { color: var(--copper); }
-        .dd-mono .dd-col a { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.04em; }
-        .dd-sep { flex: none; width: 1px; align-self: stretch; background: var(--line); }
+{% include 'nginx/nav.css.j2' %}
 
         /* ========================================
            Hero
@@ -466,9 +411,6 @@
             .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .footer-brand { grid-column: 1 / -1; }
         }
-        @media (max-width: 760px) {
-            .nav .nav-item, .nav .nav-link { display: none; }
-        }
         @media (max-width: 560px) {
             .container { padding: 0 16px; }
             .svc-grid { grid-template-columns: minmax(0, 1fr); }
@@ -552,127 +494,7 @@
                     <span class="logo-text">PIGSTY</span>
                 </a>
                 <nav class="nav">
-                    <div class="nav-item">
-                        <a href="https://pigsty.io/docs/" class="nav-link">Docs <svg class="caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></a>
-                        <div class="nav-dropdown" role="menu" aria-label="Docs menu">
-                            <div class="dd-group">
-                                <p class="dd-title silk">Docs</p>
-                                <div class="dd-cols">
-                                    <ul class="dd-col">
-                                        <li><a href="https://pigsty.io/docs/"><svg class="di"><use href="#i-book"/></svg>Pigsty v4.7.0</a></li>
-                                        <li><a href="https://doc.pgsty.com" target="_blank" rel="noopener"><svg class="di"><use href="#i-bookopen"/></svg>Pigsty v3.7</a></li>
-                                        <li><a href="https://pigsty.io/docs/about/release/"><svg class="di"><use href="#i-clipboard"/></svg>Release Notes</a></li>
-                                        <li><a href="https://pigsty.io/docs/piglet/"><svg class="di"><use href="#i-dharma"/></svg>Piglet.Run</a></li>
-                                        <li><a href="https://pigsty.io/docs/pgsql/kernel/"><svg class="di"><use href="#i-chip"/></svg>PG Kernels</a></li>
-                                        <li><a href="https://pigsty.io/ext/"><svg class="di"><use href="#i-puzzle"/></svg>PG Extensions</a></li>
-                                    </ul>
-                                    <ul class="dd-col">
-                                        <li><a href="https://pigsty.io/docs/pig/"><svg class="di"><use href="#i-pig"/></svg>PIG CLI</a></li>
-                                        <li><a href="https://www.postgresql.org/docs/18/index.html" target="_blank" rel="noopener"><svg class="di"><use href="#i-elephant"/></svg>PostgreSQL</a></li>
-                                        <li><a href="https://pigsty.io/docs/pgbouncer/"><svg class="di"><use href="#i-baseball"/></svg>PgBouncer</a></li>
-                                        <li><a href="https://pigsty.io/docs/patroni/"><svg class="di"><use href="#i-yinyang"/></svg>Patroni</a></li>
-                                        <li><a href="https://pigsty.io/docs/pgbackrest/"><svg class="di"><use href="#i-couch"/></svg>pgBackRest</a></li>
-                                        <li><a href="https://exp.pgsty.com/docs/"><svg class="di"><use href="#i-search"/></svg>pg_exporter</a></li>
-                                    </ul>
-                                </div>
-                            </div>
-                            <div class="dd-sep" aria-hidden="true"></div>
-                            <div class="dd-group dd-mono">
-                                <p class="dd-title silk">Modules</p>
-                                <div class="dd-cols">
-                                    <ul class="dd-col">
-                                        <li><a href="https://pigsty.io/docs/pgsql/"><svg class="di"><use href="#i-database"/></svg>PGSQL</a></li>
-                                        <li><a href="https://pigsty.io/docs/infra/"><svg class="di"><use href="#i-bank"/></svg>INFRA</a></li>
-                                        <li><a href="https://pigsty.io/docs/node/"><svg class="di"><use href="#i-server"/></svg>NODE</a></li>
-                                        <li><a href="https://pigsty.io/docs/etcd/"><svg class="di"><use href="#i-gears"/></svg>ETCD</a></li>
-                                        <li><a href="https://pigsty.io/docs/minio/"><svg class="di"><use href="#i-boxes"/></svg>MINIO</a></li>
-                                        <li><a href="https://pigsty.io/docs/redis/"><svg class="di"><use href="#i-layers"/></svg>REDIS</a></li>
-                                    </ul>
-                                    <ul class="dd-col">
-                                        <li><a href="https://pigsty.io/docs/docker/"><svg class="di"><use href="#i-docker"/></svg>DOCKER</a></li>
-                                        <li><a href="https://pigsty.io/docs/juice/"><svg class="di"><use href="#i-tree"/></svg>JUICE</a></li>
-                                        <li><a href="https://pigsty.io/docs/vibe/"><svg class="di"><use href="#i-laptop"/></svg>VIBE</a></li>
-                                        <li><a href="https://pigsty.io/docs/kafka/"><svg class="di"><use href="#i-share"/></svg>KAFKA</a></li>
-                                        <li><a href="https://pigsty.io/docs/pilot/"><svg class="di"><use href="#i-flask"/></svg>PILOT</a></li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="nav-item">
-                        <a href="https://pigsty.io/ext/" class="nav-link">Exts <svg class="caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></a>
-                        <div class="nav-dropdown" role="menu" aria-label="Extensions menu">
-                            <div class="dd-group">
-                                <p class="dd-title silk">Catalog</p>
-                                <div class="dd-cols">
-                                    <ul class="dd-col">
-                                        <li><a href="https://pigsty.io/ext/list/"><svg class="di"><use href="#i-puzzle"/></svg>Extension List</a></li>
-                                        <li><a href="https://pigsty.io/ext/rpm/"><svg class="di"><use href="#i-hat"/></svg>RPM Packages</a></li>
-                                        <li><a href="https://pigsty.io/ext/deb/"><svg class="di"><use href="#i-swirl"/></svg>DEB Packages</a></li>
-                                        <li><a href="https://pigsty.io/ext/repo/"><svg class="di"><use href="#i-warehouse"/></svg>By Repository</a></li>
-                                        <li><a href="https://pigsty.io/ext/language/"><svg class="di"><use href="#i-code"/></svg>By Language</a></li>
-                                        <li><a href="https://pigsty.io/ext/license/"><svg class="di"><use href="#i-scale"/></svg>By License</a></li>
-                                        <li><a href="https://pigsty.io/docs/ref/linux/"><svg class="di"><use href="#i-term"/></svg>By Linux OS</a></li>
-                                        <li><a href="https://pigsty.io/docs/repo/"><svg class="di"><use href="#i-clipboard"/></svg>Changelog</a></li>
-                                    </ul>
-                                </div>
-                            </div>
-                            <div class="dd-sep" aria-hidden="true"></div>
-                            <div class="dd-group dd-mono">
-                                <p class="dd-title silk">Categories</p>
-                                <div class="dd-cols">
-                                    <ul class="dd-col">
-                                        <li><a href="https://pigsty.io/ext/cate/time/"><svg class="di"><use href="#i-clock"/></svg>TIME</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/gis/"><svg class="di"><use href="#i-globe"/></svg>GIS</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/rag/"><svg class="di"><use href="#i-brain"/></svg>RAG</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/fts/"><svg class="di"><use href="#i-search"/></svg>FTS</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/olap/"><svg class="di"><use href="#i-chart"/></svg>OLAP</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/feat/"><svg class="di"><use href="#i-sparkle"/></svg>FEAT</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/lang/"><svg class="di"><use href="#i-lang"/></svg>LANG</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/type/"><svg class="di"><use href="#i-cubes"/></svg>TYPE</a></li>
-                                    </ul>
-                                    <ul class="dd-col">
-                                        <li><a href="https://pigsty.io/ext/cate/util/"><svg class="di"><use href="#i-wrench"/></svg>UTIL</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/func/"><svg class="di"><use href="#i-sqrt"/></svg>FUNC</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/admin/"><svg class="di"><use href="#i-bank"/></svg>ADMIN</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/stat/"><svg class="di"><use href="#i-wave"/></svg>STAT</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/sec/"><svg class="di"><use href="#i-shield"/></svg>SEC</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/fdw/"><svg class="di"><use href="#i-import"/></svg>FDW</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/sim/"><svg class="di"><use href="#i-ninja"/></svg>SIM</a></li>
-                                        <li><a href="https://pigsty.io/ext/cate/etl/"><svg class="di"><use href="#i-truck"/></svg>ETL</a></li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="nav-item">
-                        <a href="https://pigsty.io/blog/" class="nav-link">Blog <svg class="caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></a>
-                        <div class="nav-dropdown" role="menu" aria-label="Blog menu">
-                            <div class="dd-group">
-                                <div class="dd-cols">
-                                    <ul class="dd-col">
-                                        <li><a href="https://pigsty.io/blog/pigsty/"><svg class="di"><use href="#i-news"/></svg>Pigsty</a></li>
-                                        <li><a href="https://pigsty.io/blog/pg/"><svg class="di"><use href="#i-elephant"/></svg>PostgreSQL</a></li>
-                                        <li><a href="https://pigsty.io/blog/cloud/"><svg class="di"><use href="#i-cloud"/></svg>Cloud</a></li>
-                                        <li><a href="https://pigsty.io/blog/db/"><svg class="di"><use href="#i-database"/></svg>Database</a></li>
-                                        <li><a href="https://pigsty.io/blog/ai/"><svg class="di"><use href="#i-robot"/></svg>AI Agent</a></li>
-                                        <li><a href="https://vonng.com/en" target="_blank" rel="noopener"><svg class="di"><use href="#i-blog"/></svg>Vonng's Blog</a></li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <a href="https://pigsty.io/price" class="nav-link">Service</a>
-                    <button type="button" class="nav-icon" id="themeToggle" title="Toggle light / dark" aria-label="Toggle light / dark">
-                        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
-                        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                    </button>
-                    <a href="/zh" class="nav-icon" title="切换到中文" aria-label="切换到中文">
-                        <svg viewBox="0 0 640 512"><path fill="currentColor" d="M0 128C0 92.7 28.7 64 64 64H256h48 16H576c35.3 0 64 28.7 64 64V384c0 35.3-28.7 64-64 64H320 304 256 64c-35.3 0-64-28.7-64-64V128zm320 0V384H576V128H320zM178.3 175.9c-3.2-7.2-10.4-11.9-18.3-11.9s-15.1 4.7-18.3 11.9l-64 144c-4.5 10.1 .1 21.9 10.2 26.4s21.9-.1 26.4-10.2l8.9-20.1h73.6l8.9 20.1c4.5 10.1 16.3 14.6 26.4 10.2s14.6-16.3 10.2-26.4l-64-144zM160 233.2L179 276H141l19-42.8zM448 164c11 0 20 9 20 20v4h44 16c11 0 20 9 20 20s-9 20-20 20h-2l-1.6 4.5c-8.9 24.4-22.4 46.6-39.6 65.4c.9 .6 1.8 1.1 2.7 1.6l18.9 11.3c9.5 5.7 12.5 18 6.9 27.4s-18 12.5-27.4 6.9l-18.9-11.3c-4.5-2.7-8.8-5.5-13.1-8.5c-10.6 7.5-21.9 14-34 19.4l-3.6 1.6c-10.1 4.5-21.9-.1-26.4-10.2s.1-21.9 10.2-26.4l3.6-1.6c6.4-2.9 12.6-6.1 18.5-9.8l-12.2-12.2c-7.8-7.8-7.8-20.5 0-28.3s20.5-7.8 28.3 0l14.6 14.6 .5 .5c12.4-13.1 22.5-28.3 29.8-45H448 376c-11 0-20-9-20-20s9-20 20-20h52v-4c0-11 9-20 20-20z"/></svg>
-                    </a>
-                    <a href="https://github.com/pgsty/pigsty" class="nav-icon" aria-label="GitHub" title="GitHub">
-                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-                    </a>
+{% include 'nginx/nav.html.j2' %}
                 </nav>
             </div>
         </div>
@@ -689,13 +511,13 @@
             <h1 class="hero-title">
                 <b class="ini ini-p">P</b>ostgreSQL <b class="ini ini-i">I</b>n <b class="ini ini-g">G</b>reat <b class="ini ini-s">S</b><b class="ini ini-t">T</b><b class="ini ini-y">Y</b>le
             </h1>
-            <p class="hero-sub">Battery-included, Local-first, Enterprise-Grade OSS PostgreSQL Distribution<a href="https://pigsty.io/docs/about/release/#{{ version | replace('.', '') }}" class="version-link">{{ version }}</a></p>
+            <p class="hero-sub">Battery-included, Local-first, Enterprise-Grade OSS PostgreSQL Distribution<a href="{{ release_url }}" class="version-link">{{ version }}</a></p>
             <div class="hero-actions">
                 <a href="/ui/d/pigsty" class="btn btn-primary">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
                     Dashboards
                 </a>
-                <a href="https://pigsty.io/docs" class="btn btn-ghost">
+                <a href="{{ docs_url }}" class="btn btn-ghost">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
                     Documentation
                 </a>
@@ -911,7 +733,7 @@
                         <li><a href="/vmetrics">VictoriaMetrics</a></li>
                         <li><a href="/vlogs">VictoriaLogs</a></li>
                         <li><a href="/vtraces">VictoriaTraces</a></li>
-                        <li><a href="/vmalert">VictoriaMAlert</a></li>
+                        <li><a href="/vmalert">VictoriaAlert</a></li>
                     </ul>
                 </div>
                 <div class="footer-section">
@@ -934,7 +756,7 @@
                 </div>
             </div>
             <div class="footer-bottom">
-                <span>Pigsty <a href="https://pigsty.io/docs/about/release/#{{ version | replace('.', '') }}">{{ version }}</a> &copy; 2018-2026 <a href="https://vonng.com/en" target="_blank" rel="noopener">Ruohang Feng</a> @ <a href="https://github.com/pgsty" target="_blank" rel="noopener">PGSTY</a></span>
+                <span>Pigsty <a href="{{ release_url }}">{{ version }}</a> &copy; 2018-2026 <a href="https://vonng.com/en" target="_blank" rel="noopener">Ruohang Feng</a> @ <a href="https://pgsty.com/" target="_blank" rel="noopener">PGSTY</a></span>
                 <div class="footer-right">
                     <div class="footer-lang">
                         <a href="/">English</a>
@@ -950,17 +772,6 @@
     </footer>
 
     <script>
-        // theme toggle (shares localStorage key with pigsty websites)
-        (function () {
-            var btn = document.getElementById('themeToggle');
-            if (!btn) return;
-            btn.addEventListener('click', function () {
-                var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-                document.documentElement.setAttribute('data-theme', next);
-                try { localStorage.setItem('pigsty-landing-theme', next); } catch (e) {}
-            });
-        })();
-
         // header scroll shadow
         (function () {
             var header = document.getElementById('header');

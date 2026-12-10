@@ -1,0 +1,193 @@
+{% set lang_path = '/zh' if zh else '' %}
+{% set exts = 'https://pgext.cloud' ~ lang_path %}
+{% set project = 'https://pigsty.cc' if zh else 'https://pigsty.io' %}
+{% set blog = 'https://vonng.com' if zh else 'https://vonng.com/en' %}
+{% macro item(url, icon, label, new_tab=false) -%}
+<li><a href="{{ url }}"{% if new_tab %} target="_blank" rel="noopener"{% endif %}><svg class="di"><use href="#i-{{ icon }}"/></svg>{{ label }}</a></li>
+{%- endmacro %}
+{% macro menu(url, label, menu_label) -%}
+<div class="nav-item">
+    <a href="{{ url }}" class="nav-link">{{ label }}</a>
+    <details name="portal-menus">
+        <summary class="nav-toggle" aria-label="{{ menu_label }}"><svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="nav-dropdown" role="group" aria-label="{{ menu_label }}">
+            {{ caller() }}
+        </div>
+    </details>
+</div>
+{%- endmacro %}
+<div class="nav-menus">
+{% call menu(docs_url, '文档' if zh else 'Docs', '文档菜单' if zh else 'Docs menu') %}
+        <div class="dd-group">
+            <p class="dd-title silk">{{ '文档' if zh else 'Docs' }}</p>
+            <div class="dd-cols">
+                <ul class="dd-col">
+                    {{ item(project ~ '/', 'globe', 'Pigsty') }}
+                    {{ item(docs_root, 'book', 'Pigsty ' ~ docs_version ~ (' 文档' if zh else ' Docs')) }}
+                    {{ item('https://doc.pg.center' ~ lang_path ~ '/', 'bookopen', 'PG 文档' if zh else 'PG Docs', true) }}
+                    {{ item('https://silo.pgsty.com' ~ lang_path ~ '/', 'boxes', 'PGSTY Silo') }}
+                    {{ item(project ~ '/docs/pgsql/kernel/', 'chip', 'PG 内核分支' if zh else 'PG Kernels') }}
+                    {{ item(exts ~ '/', 'puzzle', 'PG 扩展目录' if zh else 'PG Extensions') }}
+                </ul>
+                <ul class="dd-col">
+                    {{ item('https://pig.pgsty.com' ~ lang_path ~ '/docs/', 'pig', 'PIG 命令行' if zh else 'PIG CLI') }}
+                    {{ item('https://pg.center' ~ lang_path ~ '/docs/' ~ (pg_version | default(18)) ~ '/index.html', 'elephant', 'PostgreSQL', true) }}
+                    {{ item('https://doc.pg.center/pgbouncer' ~ lang_path ~ '/v1.26/', 'baseball', 'PgBouncer') }}
+                    {{ item('https://doc.pg.center/patroni' ~ lang_path ~ '/v4.1/', 'yinyang', 'Patroni') }}
+                    {{ item('https://doc.pg.center/pgbackrest' ~ lang_path ~ '/v2.60/', 'couch', 'pgBackRest') }}
+                    {{ item('https://exp.pgsty.com' ~ lang_path ~ '/docs/', 'chart', 'pg_exporter') }}
+                </ul>
+            </div>
+        </div>
+        <div class="dd-sep" aria-hidden="true"></div>
+        <div class="dd-group dd-mono">
+            <p class="dd-title silk">{{ '模块' if zh else 'Modules' }}</p>
+            <div class="dd-cols">
+{% set archive_series = docs_version[1:] %}
+{% set modules = lookup('ansible.builtin.file', 'grafana/.doc-modules.json') | from_json %}
+{% for column in modules | batch(6) %}
+                <ul class="dd-col">
+{% for module in column if archive_series is version(module.since, '>=') and archive_series not in module.get('except', []) %}
+                    {{ item(docs_url ~ module.name ~ '/', module.icon, module.name | upper) }}
+{% endfor %}
+                </ul>
+{% endfor %}
+            </div>
+        </div>
+{% endcall %}
+{% call menu(exts ~ '/', '扩展' if zh else 'Exts', '扩展菜单' if zh else 'Extensions menu') %}
+        <div class="dd-group">
+            <p class="dd-title silk">{{ '扩展' if zh else 'Extensions' }}</p>
+            <div class="dd-cols">
+                <ul class="dd-col">
+                    {{ item(exts ~ '/list', 'puzzle', '扩展索引' if zh else 'Extension Index') }}
+                    {{ item(exts ~ '/matrix', 'chart', '构建矩阵' if zh else 'Build Matrix') }}
+                    {{ item(exts ~ '/list/package', 'boxes', '项目包族' if zh else 'Package Families') }}
+                    {{ item(exts ~ '/list/repo', 'warehouse', '仓库来源' if zh else 'By Repository') }}
+                    {{ item(exts ~ '/list/lang', 'code', '实现语言' if zh else 'By Language') }}
+                    {{ item(exts ~ '/list/license', 'scale', '许可证' if zh else 'By License') }}
+                    {{ item(exts ~ '/list/os', 'term', '操作系统' if zh else 'Linux Platforms') }}
+                    {{ item(exts ~ '/list/pg', 'elephant', 'PG 大版本' if zh else 'PG Major Versions') }}
+                </ul>
+            </div>
+        </div>
+        <div class="dd-sep" aria-hidden="true"></div>
+        <div class="dd-group dd-mono">
+            <p class="dd-title silk">{{ '分类' if zh else 'Categories' }}</p>
+            <div class="dd-cols">
+{% for column in [
+    [('TIME', 'clock'), ('GIS', 'globe'), ('RAG', 'brain'), ('FTS', 'search'),
+     ('OLAP', 'chart'), ('FEAT', 'sparkle'), ('LANG', 'lang'), ('TYPE', 'cubes')],
+    [('UTIL', 'wrench'), ('FUNC', 'sqrt'), ('ADMIN', 'bank'), ('STAT', 'wave'),
+     ('SEC', 'shield'), ('FDW', 'import'), ('SIM', 'ninja'), ('ETL', 'truck')]
+] %}
+                <ul class="dd-col">
+{% for category, icon in column %}
+                    {{ item(exts ~ '/cate/' ~ category, icon, category) }}
+{% endfor %}
+                </ul>
+{% endfor %}
+            </div>
+        </div>
+{% endcall %}
+{% call menu(project ~ '/blog/', '博客' if zh else 'Blog', '博客菜单' if zh else 'Blog menu') %}
+        <div class="dd-group">
+            <div class="dd-cols">
+                <ul class="dd-col">
+                    {{ item(project ~ '/blog/pigsty/', 'news', 'Pigsty') }}
+                    {{ item(blog ~ '/pg/', 'elephant', 'PostgreSQL') }}
+                    {{ item(blog ~ '/cloud/', 'cloud', '云计算' if zh else 'Cloud') }}
+                    {{ item(blog ~ '/db/', 'database', '数据库' if zh else 'Database') }}
+                    {{ item(blog ~ '/ai/', 'robot', 'AI Agent') }}
+                    {{ item(blog ~ '/', 'blog', 'Vonng 博客' if zh else "Vonng's Blog", true) }}
+{% if zh %}
+                    {{ item(project ~ '/img/pigsty/addvon.jpg', 'wechat', '老冯云数', true) }}
+{% endif %}
+                </ul>
+            </div>
+        </div>
+{% endcall %}
+<a href="{{ project }}/price" class="nav-link">{{ '服务' if zh else 'Service' }}</a>
+</div>
+<div class="nav-actions">
+<!-- Font Awesome Free 7.3.1 by Fonticons, Inc. (https://fontawesome.com). Icons licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). -->
+{% set theme_label = '亮暗切换' if zh else 'Toggle light / dark' %}
+<button type="button" class="nav-icon" id="themeToggle" title="{{ theme_label }}" aria-label="{{ theme_label }}">
+    <svg class="icon-system" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M448 256c0-106-86-192-192-192l0 384c106 0 192-86 192-192zM0 256a256 256 0 1 1 512 0 256 256 0 1 1 -512 0z"/></svg>
+    <svg class="icon-sun" viewBox="0 0 576 512" fill="currentColor" aria-hidden="true"><path d="M288-32c8.4 0 16.3 4.4 20.6 11.7L364.1 72.3 468.9 46c8.2-2 16.9 .4 22.8 6.3S500 67 498 75.1l-26.3 104.7 92.7 55.5c7.2 4.3 11.7 12.2 11.7 20.6s-4.4 16.3-11.7 20.6L471.7 332.1 498 436.8c2 8.2-.4 16.9-6.3 22.8S477 468 468.9 466l-104.7-26.3-55.5 92.7c-4.3 7.2-12.2 11.7-20.6 11.7s-16.3-4.4-20.6-11.7L211.9 439.7 107.2 466c-8.2 2-16.8-.4-22.8-6.3S76 445 78 436.8l26.2-104.7-92.6-55.5C4.4 272.2 0 264.4 0 256s4.4-16.3 11.7-20.6L104.3 179.9 78 75.1c-2-8.2 .3-16.8 6.3-22.8S99 44 107.2 46l104.7 26.2 55.5-92.6 1.8-2.6c4.5-5.7 11.4-9.1 18.8-9.1zm0 144a144 144 0 1 0 0 288 144 144 0 1 0 0-288zm0 240a96 96 0 1 1 0-192 96 96 0 1 1 0 192z"/></svg>
+    <svg class="icon-moon" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path d="M256 0C114.6 0 0 114.6 0 256S114.6 512 256 512c68.8 0 131.3-27.2 177.3-71.4 7.3-7 9.4-17.9 5.3-27.1s-13.7-14.9-23.8-14.1c-4.9 .4-9.8 .6-14.8 .6-101.6 0-184-82.4-184-184 0-72.1 41.5-134.6 102.1-164.8 9.1-4.5 14.3-14.3 13.1-24.4S322.6 8.5 312.7 6.3C294.4 2.2 275.4 0 256 0z"/></svg>
+</button>
+{% set language_label = 'Switch to English' if zh else '切换到中文' %}
+<a href="{{ '/' if zh else '/zh' }}" class="nav-icon" title="{{ language_label }}" aria-label="{{ language_label }}">
+    <svg viewBox="0 0 576 512" fill="currentColor" aria-hidden="true"><path d="M160 0c17.7 0 32 14.3 32 32l0 32 128 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-9.6 0-8.4 23.1c-16.4 45.2-41.1 86.5-72.2 122 14.2 8.8 29 16.6 44.4 23.5l50.4 22.4 62.2-140c5.1-11.6 16.6-19 29.2-19s24.1 7.4 29.2 19l128 288c7.2 16.2-.1 35.1-16.2 42.2s-35.1-.1-42.2-16.2l-20-45-157.5 0-20 45c-7.2 16.2-26.1 23.4-42.2 16.2s-23.4-26.1-16.2-42.2l39.8-89.5-50.4-22.4c-23-10.2-45-22.4-65.8-36.4-21.3 17.2-44.6 32.2-69.5 44.7L78.3 380.6c-15.8 7.9-35 1.5-42.9-14.3s-1.5-35 14.3-42.9l34.5-17.3c16.3-8.2 31.8-17.7 46.4-28.3-13.8-12.7-26.8-26.4-38.9-40.9L81.6 224.7c-11.3-13.6-9.5-33.8 4.1-45.1s33.8-9.5 45.1 4.1l10.2 12.2c11.5 13.9 24.1 26.8 37.4 38.7 27.5-30.4 49.2-66.1 63.5-105.4l.5-1.2-210.3 0C14.3 128 0 113.7 0 96S14.3 64 32 64l96 0 0-32c0-17.7 14.3-32 32-32zM416 270.8L365.7 384 466.3 384 416 270.8z"/></svg>
+</a>
+<a href="https://github.com/pgsty/pigsty" class="nav-icon" aria-label="GitHub" title="GitHub">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+</a>
+</div>
+<script>
+    (function () {
+        const nav = document.currentScript.closest('nav');
+        const items = nav.querySelectorAll('.nav-item');
+        const compact = window.matchMedia('(max-width: 760px)');
+        items.forEach(function (item) {
+            const details = item.querySelector('details');
+            item.addEventListener('pointerenter', function (event) {
+                if (event.pointerType === 'mouse' && !compact.matches) details.open = true;
+            });
+            item.addEventListener('pointerleave', function (event) {
+                if (event.pointerType === 'mouse' && !item.contains(document.activeElement)) details.open = false;
+            });
+            item.querySelector('.nav-link').addEventListener('click', function (event) {
+                if (!details.open && (compact.matches || event.pointerType === 'touch' || window.matchMedia('(hover: none)').matches)) {
+                    event.preventDefault();
+                    details.open = true;
+                }
+            });
+        });
+        function dismissOutside(event) {
+            items.forEach(function (item) {
+                if (!item.contains(event.target)) item.querySelector('details').open = false;
+            });
+        }
+        document.addEventListener('pointerdown', dismissOutside);
+        document.addEventListener('focusin', dismissOutside);
+        document.addEventListener('keydown', function (event) {
+            const open = nav.querySelector('details[open]');
+            if (event.key === 'Escape' && open) {
+                open.open = false;
+                open.querySelector('summary').focus();
+            }
+        });
+
+        const root = document.documentElement;
+        const button = nav.querySelector('#themeToggle');
+        const light = window.matchMedia('(prefers-color-scheme: light)');
+        const labels = {{ ({'auto': '主题：跟随系统', 'light': '主题：浅色', 'dark': '主题：深色'} if zh else
+                           {'auto': 'Theme: system', 'light': 'Theme: light', 'dark': 'Theme: dark'}) | to_json }};
+        function applyTheme(mode) {
+            if (mode === 'auto') {
+                delete root.dataset.themeMode;
+                root.dataset.theme = light.matches ? 'light' : 'dark';
+            } else {
+                root.dataset.themeMode = mode;
+                root.dataset.theme = mode;
+            }
+            button.title = labels[mode];
+            button.setAttribute('aria-label', labels[mode]);
+        }
+        applyTheme(root.dataset.themeMode || 'auto');
+        light.addEventListener('change', function () {
+            if (!root.dataset.themeMode) applyTheme('auto');
+        });
+        button.addEventListener('click', function () {
+            const modes = light.matches ? ['auto', 'dark', 'light'] : ['auto', 'light', 'dark'];
+            const mode = modes[(modes.indexOf(root.dataset.themeMode || 'auto') + 1) % modes.length];
+            applyTheme(mode);
+            try {
+                if (mode === 'auto') localStorage.removeItem('pigsty-landing-theme');
+                else localStorage.setItem('pigsty-landing-theme', mode);
+            } catch (e) {}
+        });
+    })();
+</script>

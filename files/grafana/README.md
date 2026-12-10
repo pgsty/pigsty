@@ -152,9 +152,8 @@ export GRAFANA_ENDPOINT='http://i.pigsty/ui'  # Grafana URL
 export GRAFANA_USERNAME='admin'                # Username
 export GRAFANA_PASSWORD='pigsty'               # Password
 
-# Optional: Domain replacement
-export NGINX_UPSTREAM=""
-export NGINX_SSL_ENABLED="false"
+# Optional Pigsty release override for init, load, or render
+# export PIGSTY_VERSION=v4.7.0
 ```
 
 ### Commands
@@ -168,6 +167,9 @@ export NGINX_SSL_ENABLED="false"
 
 # Load dashboards from current directory
 ./grafana.py load .
+
+# Prepare a standalone JSON for Grafana's Import screen
+./grafana.py render pigsty.json > /tmp/pigsty-home.json
 
 # Remove dashboards and folders from Grafana
 ./grafana.py clean .
@@ -203,6 +205,16 @@ To customize dashboards:
 2. Edit the JSON files as needed
 3. Reload dashboards: `./grafana.py load .`
 
+On an infra node, imports read the inventory release from `/infra/dashboards/.pigsty-version`.
+From a checkout, `init` and `load` retain the release on the installed Home dashboard and use the
+bundled release for a new installation. Set `PIGSTY_VERSION` to select a release explicitly.
+
+The bundled Home and PITR dashboards target v4.7. For another archive, run
+`PIGSTY_VERSION=v4.2.2 ./grafana.py render pigsty.json > /tmp/pigsty-home.json` before importing.
+The same command accepts `pgsql/pgsql-pitr.json`. Rendering works offline and selects the modules
+and restore guide available in that edition. In the Home JSON, `pigsty_docs_version` holds the
+series and the `version` variable appends the patch and prerelease suffix for the panel title.
+
 In raw VictoriaLogs panels, include `_time` and `_msg` when selecting fields
 with LogsQL (`| fields _time,level,unit,_msg`). Grafana uses them for the
 event timestamp and log message.
@@ -215,6 +227,6 @@ Dashboard JSON files follow the standard Grafana dashboard format and can be edi
 
 ## References
 
-- [Pigsty Monitoring Documentation](https://pigsty.io/docs/infra/grafana/)
+- [Pigsty Monitoring Documentation](https://doc.pigsty.io/v4.7/docs/infra/monitor/)
 - [Grafana Dashboard JSON Model](https://grafana.com/docs/grafana/latest/dashboards/json-model/)
 - [VictoriaMetrics Documentation](https://docs.victoriametrics.com/)

@@ -90,10 +90,19 @@
   when: grafana_enabled|bool
   block:
 
-    # sync files/grafana @ local -> /etc/dashboards @ infra
+    # sync files/grafana @ local -> /infra/dashboards @ infra
     - name: sync grafana dashboards
       tags: dashboard_sync
       copy: src=grafana/ dest=/infra/dashboards/
+
+    - name: save inventory release for dashboard imports
+      tags: [ dashboard_sync, dashboard_init ]
+      copy:
+        content: "{{ version }}\n"
+        dest: /infra/dashboards/.pigsty-version
+        owner: root
+        group: infra
+        mode: '0644'
 
     - name: provisioning grafana with grafana.py
       when: inventory_hostname in groups["infra"]|default([])
@@ -106,6 +115,7 @@
         password: "{{ grafana_admin_password|default('pigsty') }}"
       shell: |
         #!/bin/bash
+        export PIGSTY_VERSION={{ version | quote }}
         export GRAFANA_ENDPOINT={{ endpoint }}
         export GRAFANA_USERNAME={{ username }}
         export GRAFANA_PASSWORD={{ password }}

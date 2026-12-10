@@ -8,7 +8,7 @@
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
-import os, sys, json, copy, requests
+import os, sys, json, copy, re
 
 # grafana access info
 ENDPOINT = os.environ.get("GRAFANA_ENDPOINT", 'http://i.pigsty/ui')
@@ -39,41 +39,25 @@ def list_dashboard_dir(path):
 # generic api
 ##########################################
 def get(path):
-    return requests.get(
-        "%s/api/%s" % (ENDPOINT, path),
-        auth=requests.auth.HTTPBasicAuth(USERNAME, PASSWORD),
-        headers={'Content-Type': 'application/json'}
-    ).json()
+    return resource_request('GET', 'api/' + path).json()
 
 
 def post(path, payload={}):
-    return requests.post(
-        "%s/api/%s" % (ENDPOINT, path),
-        auth=requests.auth.HTTPBasicAuth(USERNAME, PASSWORD),
-        headers={'Content-Type': 'application/json'},
-        json=payload
-    ).json()
+    return resource_request('POST', 'api/' + path, payload).json()
 
 
 def put(path, payload={}):
-    return requests.put(
-        "%s/api/%s" % (ENDPOINT, path),
-        auth=requests.auth.HTTPBasicAuth(USERNAME, PASSWORD),
-        headers={'Content-Type': 'application/json'},
-        json=payload
-    ).json()
+    return resource_request('PUT', 'api/' + path, payload).json()
 
 
 def delete(path):
-    return requests.delete(
-        "%s/api/%s" % (ENDPOINT, path),
-        auth=requests.auth.HTTPBasicAuth(USERNAME, PASSWORD),
-        headers={'Content-Type': 'application/json'}
-    ).json()
+    return resource_request('DELETE', 'api/' + path).json()
 
 
 def resource_request(method, path, payload=None):
-    """Call Grafana's versioned resource API outside the legacy /api prefix."""
+    """Send an authenticated request. Offline dashboard rendering only needs the standard library."""
+    import requests
+
     return requests.request(
         method,
         "%s/%s" % (ENDPOINT.rstrip('/'), path.lstrip('/')),
@@ -274,13 +258,120 @@ def dashboard_raw(d):
     return raw
 
 
-def load_dashboard(path, substitute=False):
-    if substitute:
-        with open(path) as src:
-            raw = src.read()
-            return json.loads(raw)
-    else:
-        return json.load(open(path))
+DOCS_SERIES = '${pigsty_docs_version}'
+BACKUP_DOCS = 'https://doc.pigsty.io/' + DOCS_SERIES + '/docs/pgsql/backup/'
+
+
+def home_version(dashboard):
+    variables = {v.get('name'): v for v in (dashboard.get('templating') or {}).get('list') or []}
+    release = variables.get('version', {})
+    query = release.get('query')
+    if not isinstance(query, str) or release.get('type') not in ('constant', 'custom'):
+        return None
+    if DOCS_SERIES in query:
+        series = variables.get('pigsty_docs_version', {}).get('query')
+        return query.replace(DOCS_SERIES, series) if isinstance(series, str) and series else None
+    return query
+
+
+def pigsty_version(dashboard_dir, use_installed=False):
+    """Prefer an explicit release or the inventory over an installed or bundled dashboard."""
+    version = os.environ.get('PIGSTY_VERSION')
+    if version:
+        return version
+    marker = os.path.join(dashboard_dir, '.pigsty-version')
+    if os.path.isfile(marker):
+        with open(marker) as src:
+            version = src.read().strip()
+            if version:
+                return version
+    if use_installed:
+        version = home_version(get_dashboard('pigsty').get('dashboard') or {})
+        if version:
+            return version
+    home = os.path.join(dashboard_dir, 'pigsty.json')
+    if os.path.isfile(home):
+        return home_version(load_dashboard(home))
+    return None
+
+
+def module_doc_links(links, edition, previous_edition):
+    with open(os.path.join(os.path.dirname(__file__), '.doc-modules.json')) as src:
+        modules = json.load(src)
+
+    def titles_at(release):
+        series = '%d.%d' % release
+        return ['Module: ' + m['name'].upper() for m in modules
+                if release >= tuple(map(int, m['since'].split('.'))) and series not in m.get('except', [])]
+
+    titles = titles_at(edition)
+    previous = {link.get('title'): link for link in links}
+    # An export from an older edition may never have contained the newer modules.
+    if previous_edition and [link.get('title') for link in links] == titles_at(previous_edition):
+        return [previous.get(title) or {
+            'targetBlank': True, 'title': title,
+            'url': 'https://doc.pigsty.io/' + DOCS_SERIES + '/docs/' + title.split()[-1].lower() + '/'
+        } for title in titles]
+    # Preserve custom links, their settings and ordering.
+    missing = {'MODULE: ' + m['name'].upper() for m in modules} - {title.upper() for title in titles}
+    return [link for link in links if link.get('title', '').upper() not in missing]
+
+
+def configure_pitr_links(dashboard, edition):
+    # Before 3.6 the backup chapter contained the restore guide. 3.6/3.7 used shorter anchors.
+    chapter = BACKUP_DOCS + 'restore/' if edition >= (3, 6) else BACKUP_DOCS
+    links = list(dashboard.get('links', []))
+    for panel in dashboard.get('panels', []):
+        if panel.get('id') != 194:
+            continue
+        links.extend(panel.get('links', []))
+        content = (panel.get('options') or {}).get('content')
+        if not isinstance(content, str):
+            continue
+        for label, target in [('pg_create_restore_point', 'name'), ('timeline', 'lsn')]:
+            anchor = ''
+            if edition >= (3, 6):
+                anchor = ('#recover-by-' if edition >= (4, 0) else '#by-') + target
+            prefix = '[`' + label + '`]('
+            for suffix in ['', 'restore/#by-' + target, 'restore/#recover-by-' + target]:
+                content = content.replace(prefix + BACKUP_DOCS + suffix + ')', prefix + chapter + anchor + ')')
+        panel['options']['content'] = content
+    for link in links:
+        if link.get('title') in ('PITR Docs', 'Pigsty Docs: PITR') and link.get('url') in (BACKUP_DOCS, BACKUP_DOCS + 'restore/'):
+            link['url'] = chapter
+
+
+def load_dashboard(path, version=None):
+    with open(path) as src:
+        dashboard = json.load(src)
+    release = re.fullmatch(r'v?(\d+\.\d+)(.*)', version) if version else None
+    if release:
+        series, suffix = release.groups()
+        edition = tuple(map(int, series.split('.')))
+        previous_edition = None
+        templating = dashboard.get('templating') or {}
+        for var in templating.get('list') or []:
+            old_query = var.get('query')
+            if var.get('name') == 'pigsty_docs_version' and var.get('type') == 'constant':
+                if isinstance(old_query, str) and re.fullmatch(r'v\d+\.\d+', old_query):
+                    previous_edition = tuple(map(int, old_query[1:].split('.')))
+                var['query'] = 'v' + series
+            elif var.get('name') == 'version' and dashboard.get('uid') == 'pigsty':
+                if var.get('type') == 'custom':
+                    var['query'] = DOCS_SERIES + suffix
+                elif var.get('type') == 'constant':  # older home dashboards
+                    var['query'] = version
+            if var.get('query') != old_query:
+                var['current'] = {}
+                if 'options' in var:
+                    var['options'] = []
+        if dashboard.get('uid') == 'pigsty':
+            for panel in dashboard.get('panels', []):
+                if panel.get('id') == 22 and 'links' in panel:
+                    panel['links'] = module_doc_links(panel['links'], edition, previous_edition)
+        elif dashboard.get('uid') == 'pgsql-pitr':
+            configure_pitr_links(dashboard, edition)
+    return dashboard
 
 # json serializer: use compact_json if available, fallback to standard json
 try:
@@ -329,9 +420,8 @@ def dump_dashboard(d, home):
 
 
 def init_all(dashboard_dir):
-    """init grafana with dashboards dir content
-        similar to load_all, but will replace domain name placeholder
-    """
+    """Initialize Grafana with dashboards, folders and home preferences."""
+    version = pigsty_version(dashboard_dir, use_installed=True)
     update_orgname(1, 'Pigsty')  # update default org name
     # add_folder("pgsql", "PGSQL")  # create dashboard folders
     # add_folder("pgcat", "PGCAT")
@@ -343,7 +433,7 @@ def init_all(dashboard_dir):
         abs_path = os.path.join(dashboard_dir, f)
         if os.path.isfile(abs_path) and f.endswith('.json')  and not f.startswith('.'):
             print("init dashboard : %s" % f)
-            add_dashboard(load_dashboard(abs_path, True))
+            add_dashboard(load_dashboard(abs_path, version))
         if os.path.isdir(abs_path):
             folders.append((f, abs_path))  # folder name, abs path
 
@@ -361,17 +451,18 @@ def init_all(dashboard_dir):
             abs_path = os.path.join(dashboard_dir, folder_name, f)
             if os.path.isfile(abs_path) and f.endswith('.json') and not f.startswith('.'):
                 print("init dashboard: %s / %s" % (folder_name, f))
-                add_dashboard(load_dashboard(abs_path, True), folder_name)
+                add_dashboard(load_dashboard(abs_path, version), folder_name)
 
 
 def load_all(dashboard_dir):
     """load dashboards and folders"""
+    version = pigsty_version(dashboard_dir, use_installed=True)
     folders = []
     for f in list_dashboard_dir(dashboard_dir):
         abs_path = os.path.join(dashboard_dir, f)
         if os.path.isfile(abs_path) and f.endswith('.json') and not f.startswith('.'):
             print("load dashboard : %s" % f)
-            add_dashboard(load_dashboard(abs_path))
+            add_dashboard(load_dashboard(abs_path, version))
         if os.path.isdir(abs_path):
             folders.append((f, abs_path))  # folder name, abs path
 
@@ -383,7 +474,7 @@ def load_all(dashboard_dir):
             abs_path = os.path.join(dashboard_dir, folder_name, f)
             if os.path.isfile(abs_path) and f.endswith('.json') and not f.startswith('.'):
                 print("load dashboard: %s / %s" % (folder_name, f))
-                add_dashboard(load_dashboard(abs_path), folder_name)
+                add_dashboard(load_dashboard(abs_path, version), folder_name)
 
 
 def dump_all(dashboard_dir):
@@ -433,10 +524,11 @@ def add_default_datasource():
 
 def usage():
     print("""
-    grafana.py [init|load|dump|clean]
+    grafana.py [init|load|dump|render|clean]
                 init [dashboard_dir=.]  # provisioning grafana
                 load [dashboard_dir=.]  # load folders & dashboards 
                 dump [dashboard_dir=.]  # dump folders & dashboards
+                render <dashboard.json> # write a versioned dashboard to stdout for direct import
                 ds                      # init data sources
                 clean                   # clean folders & dashboards
     """)
@@ -453,6 +545,17 @@ if __name__ == '__main__':
         dashboard_dir_path = sys.argv[2]
     else:
         dashboard_dir_path = '.'
+
+    if action == 'render':
+        path = os.path.abspath(dashboard_dir_path)
+        if not os.path.isfile(path):
+            sys.exit('render requires a dashboard JSON file')
+        folder = os.path.dirname(path)
+        if not any(os.path.isfile(os.path.join(folder, f)) for f in ('.pigsty-version', 'pigsty.json')):
+            folder = os.path.dirname(folder)
+        json.dump(load_dashboard(path, pigsty_version(folder)), sys.stdout, indent=2, ensure_ascii=False)
+        print()
+        sys.exit(0)
 
     print("Grafana API: %s:****** @ %s" % (USERNAME, ENDPOINT))
 
