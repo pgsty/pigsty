@@ -5,6 +5,7 @@
 - name: write node etc profile
   tags: node_profile
   copy: src="node.sh" dest="/etc/profile.d/node.sh" mode=0644
+
 #--------------------------------------------------------------#
 # Stage 2: Add node aliases                         [node_alias]
 #--------------------------------------------------------------#
@@ -64,13 +65,9 @@
 
 - name: create os node users and groups
   tags: node_admin
-  when: node_admin_enabled
+  when: node_admin_enabled | bool
   block:
     # admin user , group, privileges
-    - name: check legacy admin rsa key
-      stat: path=/home/{{ node_admin_username }}/.ssh/id_rsa.pub follow=yes
-      register: _node_admin_rsa_pub
-
     - name: create os user admin
       user:
         name: "{{ node_admin_username }}"
@@ -78,10 +75,10 @@
         home: /home/{{ node_admin_username }}
         shell: /bin/bash
         groups: admin
-        generate_ssh_key: yes
-        ssh_key_file: "{{ '.ssh/id_rsa' if (_node_admin_rsa_pub.stat.isreg | default(false)) else '.ssh/id_ecdsa' }}"
+        generate_ssh_key: true
         ssh_key_type: ecdsa
         ssh_key_bits: 384
+        ssh_key_file: .ssh/id_ecdsa
       register: _node_admin_user
 
     - name: grant current admin user admin group
@@ -109,18 +106,20 @@
     - name: touch admin user ssh config
       copy: src=ssh.config dest=/home/{{ node_admin_username }}/.ssh/config mode=0600 owner={{ node_admin_username }} group=admin
 
-    # authorize all play hosts' admin ssh public keys on each node locally
+    # Expose each host's effective setting, including play and role overrides.
+    - name: record admin ssh exchange setting
+      set_fact:
+        _node_admin_ssh_exchange: "{{ node_admin_ssh_exchange | bool }}"
+
     - name: exchange all admin ssh keys
       when:
-        - node_admin_ssh_exchange | bool
+        - _node_admin_ssh_exchange
         - not ansible_check_mode or _node_admin_user.uid is defined
         - _node_admin_ssh_keys | trim | length > 0
       vars:
         _node_admin_ssh_keys: |
-          {% for host in ansible_play_hosts %}
-          {% set key = (hostvars[host]._node_admin_user | default({})).ssh_public_key | default('', true) %}
-          {% if key %}{{ key }}
-          {% endif %}
+          {% for host in ansible_play_hosts if hostvars[host]._node_admin_ssh_exchange | default(false) %}
+          {{ hostvars[host]._node_admin_user.ssh_public_key | default('', true) }}
           {% endfor %}
       authorized_key:
         user: "{{ node_admin_username }}"
@@ -143,6 +142,7 @@
       authorized_key:
         user: "{{ node_admin_username }}"
         key: "{{ lookup('file', item) }}"
+      ignore_errors: true
       with_fileglob:
         - "~/.ssh/id*.pub"
 ...
