@@ -1,6 +1,6 @@
 # Pigsty Vibe Coding Environment
 
-`{{ inventory_hostname }}` | [Docs](https://pigsty.io/docs) | [中文](https://pigsty.io/docs)
+`{{ inventory_hostname }}` | [Docs](https://pigsty.io/docs) | [中文](https://pigsty.cc/docs)
 
 This environment is designed for **vibe coding**—create apps, sites, and visualizations through natural conversation.
 
@@ -9,7 +9,7 @@ What you have:
 - **Nginx** — serve static/dynamic content at http://{{ inventory_hostname }}/
 - **Observability** — metrics (VictoriaMetrics), logs (VictoriaLogs), dashboards (Grafana)
 - **AI CLI** — Claude Code is the default coding agent when the VIBE role is enabled; `codex` is optional
-- **Python** — `/data/venv/bin/python`, install packages with `uv pip install` (DO NOT TOUCH SYSTEM python! always use the venv)
+- **Python** — `{{ node_uv_env | default('/data/venv', true) }}/bin/python`, install packages with `uv pip install` (DO NOT TOUCH SYSTEM python! always use the venv)
 - **Hugo** — for static sites (available in repo, `yum/apt install hugo`)
 - Golang can be installed with `yum/apt install golang`
 
@@ -43,7 +43,7 @@ Key sections in `pigsty.yml`:
 - `all.children.<cluster>.vars.pg_databases` — databases (name, owner, extensions)
 - `all.vars` — global defaults
 
-Config docs: https://pigsty.io/docs/config/
+Config docs: https://pigsty.io/docs/setup/config/
 
 
 ## PostgreSQL
@@ -59,7 +59,9 @@ If you are asked to create an app with a database, prefer using the existing `me
 Create a dedicated new database only if necessary, and avoid using the `postgres` and `template1` databases.
 You can use the `public` schema for simple apps, and create a dedicated schema for complex apps.
 
+{% if (patroni_mode | default('default')) == 'remove' and not (pgbouncer_enabled | default(true) | bool) %}
 This environment does not include pgbouncer or patroni; it is a trimmed single-node Pigsty setup.
+{% endif %}
 
 **Admin** ([doc](https://pigsty.io/docs/pgsql/admin/)):
 ```bash
@@ -100,7 +102,9 @@ curl -X POST 'http://{{ admin_ip | default(inventory_hostname) }}:{{ vlogs_port 
 
 Grafana dashboards: PGSQL, NODE, INFRA at http://{{ admin_ip | default(inventory_hostname) }}:3000
 
-Claude Code emits OTEL logs and metrics to the Victoria stack at `{{ admin_ip | default('127.0.0.1') }}` as `job=claude`.
+{% if (groups['infra'] | default([]) | length) > 0 %}
+Claude Code emits OTEL logs and metrics to the Victoria stack at `{{ admin_ip | default('127.0.0.1') }}` as `job=claude` (vendor telemetry is disabled by default).
+{% endif %}
 
 ## Web Publishing
 
@@ -116,6 +120,6 @@ It can handle domain names, https certs, make good use of it: https://pigsty.io/
 
 ## Reference
 
-- [PGSQL Admin](https://pigsty.io/docs/pgsql/admin/) | [User](https://pigsty.io/docs/pgsql/user/) | [Database](https://pigsty.io/docs/pgsql/db/) | [Backup](https://pigsty.io/docs/pgsql/backup/)
-- [Config](https://pigsty.io/docs/config/) | [Playbook](https://pigsty.io/docs/pgsql/playbook/) | [Extensions](https://pgext.cloud)
-- [CLI Tools](https://pigsty.io/docs/pgsql/admin/#pigsty-cli-tools): `bin/pgsql-*`, `bin/node-*`, `bin/redis-*`
+- [PGSQL Admin](https://pigsty.io/docs/pgsql/admin/) | [User](https://pigsty.io/docs/pgsql/config/user/) | [Database](https://pigsty.io/docs/pgsql/config/db/) | [Backup](https://pigsty.io/docs/pgsql/backup/)
+- [Config](https://pigsty.io/docs/setup/config/) | [Playbook](https://pigsty.io/docs/pgsql/playbook/) | [Extensions](https://pgext.cloud)
+- [CLI Tools](https://pigsty.io/docs/setup/playbook/#convenience-scripts): `bin/pgsql-*`, `bin/node-*`, `bin/redis-*`

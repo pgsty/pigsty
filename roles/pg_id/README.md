@@ -4,8 +4,8 @@
 
 | **Module**        | [PGSQL](https://pigsty.io/docs/pgsql)         |
 |-------------------|-----------------------------------------------|
-| **Docs**          | https://pigsty.io/docs/pgsql/config/#identity |
-| **Related Roles** | `pgsql`, `node_id`, `pg_remove`, `pg_pitr`    |
+| **Docs**          | https://pigsty.io/docs/pgsql/param/#pg_id     |
+| **Related Roles** | `pgsql`, `node_id`, `pg_monitor`, `pg_pitr`   |
 
 
 ## Overview
@@ -24,13 +24,12 @@ This role is a **prerequisite** for most PostgreSQL operations and always runs w
 
 This role is included in most PGSQL playbooks:
 
-| Playbook         | Description            |
-|------------------|------------------------|
-| `pgsql.yml`      | Full deployment        |
-| `pgsql-rm.yml`   | Cluster removal        |
-| `pgsql-pitr.yml` | Point-in-time recovery |
-| `pgsql-user.yml` | User management        |
-| `pgsql-db.yml`   | Database management    |
+| Playbook         | Description                          |
+|------------------|--------------------------------------|
+| `deploy.yml`     | Full deployment                      |
+| `pgsql.yml`      | PostgreSQL cluster deployment        |
+| `slim.yml`       | Slim deployment (without monitoring) |
+| `pgsql-pitr.yml` | Point-in-time recovery               |
 
 
 ## File Structure
@@ -49,10 +48,10 @@ roles/pg_id/
 ## Tags
 
 ```text
-pg-id (always)                 # PostgreSQL identity derivation
+pg-id / id (always)            # PostgreSQL identity derivation
 ```
 
-The role runs with `tags: [always, pg-id]`, ensuring it executes regardless of tag filters.
+The role runs with `tags: [always, pg-id]` (also tagged `id` in `pgsql.yml` / `pgsql-pitr.yml`), ensuring it executes regardless of tag filters.
 
 
 ## Derived Variables
@@ -89,19 +88,19 @@ The role runs with `tags: [always, pg-id]`, ensuring it executes regardless of t
 
 ### Required Identity
 
-| Variable     | Level    | Description                                    |
-|--------------|----------|------------------------------------------------|
-| `pg_cluster` | CLUSTER  | Cluster name: `[A-Za-z0-9-]+`, except `root`                         |
-| `pg_role`    | INSTANCE | Instance role: `primary`, `replica`, `standby`, `offline`, `delayed` |
-| `pg_seq`     | INSTANCE | Non-negative integer, unique within the same cluster                 |
+| Variable     | Level              | Description                                                          |
+|--------------|--------------------|----------------------------------------------------------------------|
+| `pg_cluster` | CLUSTER / INSTANCE | Cluster name: `[A-Za-z0-9-]+`, except `root`                         |
+| `pg_role`    | INSTANCE           | Instance role: `primary`, `replica`, `standby`, `offline`, `delayed` |
+| `pg_seq`     | INSTANCE           | Non-negative integer, unique within the same cluster                 |
 
 ### Optional Identity
 
-| Variable           | Level    | Default      | Description                     |
-|--------------------|----------|--------------|---------------------------------|
-| `pg_mode`          | CLUSTER  | `pgsql`      | Cluster mode                    |
-| `pg_shard`         | CLUSTER  | `pg_cluster` | Shard name                      |
-| `pg_group`         | CLUSTER  | `0`          | Shard group number              |
+| Variable           | Level              | Default      | Description                     |
+|--------------------|--------------------|--------------|---------------------------------|
+| `pg_mode`          | CLUSTER            | `pgsql`      | Cluster mode                    |
+| `pg_shard`         | CLUSTER            | `pg_cluster` | Citus shard name                |
+| `pg_group`         | CLUSTER / INSTANCE | `0`          | Citus shard group number        |
 | `pg_upstream`      | INSTANCE | (none)       | Upstream IP for cascade replica |
 | `pg_offline_query` | INSTANCE | `false`      | Enable offline queries          |
 | `pg_weight`        | INSTANCE | `100`        | Load balance weight             |
@@ -116,10 +115,12 @@ The role runs with `tags: [always, pg-id]`, ensuring it executes regardless of t
 # 1. Query all hosts with same pg_cluster
 pg_meta: "{{ hostvars|json_query(cluster_query) }}"
 
-# 2. Derive instance identity
+# 2. Derive instance & shard identity
 pg_instance: "{{ pg_cluster }}-{{ pg_seq }}"
 pg_service: "{{ pg_cluster }}-{{ pg_role }}"
 pg_is_primary: "{{ pg_role == 'primary' }}"
+pg_shard: "{{ pg_shard | default(pg_cluster) }}"
+pg_group: "{{ pg_group | default(0) | int }}"
 
 # 3. Extract cluster membership
 pg_cluster_size: <count of unique hosts>
@@ -155,9 +156,10 @@ identity and topology declarations in the final `assert pgsql identity` task:
 - every member must have a non-negative integer `pg_seq`, unique within `pg_cluster`
 - a cluster must declare exactly one `primary`
 
-`root` is reserved by etcd. PostgreSQL configuration uses `pg_cluster` as an
-etcd user and role name and updates the password of an existing user. Allowing
-`pg_cluster: root` could therefore modify the privileged etcd root account.
+`root` is reserved by etcd. PostgreSQL configuration uses `pg_cluster` (or
+`pg_shard` in `citus` mode) as an etcd user and role name and updates the
+password of an existing user. Allowing `pg_cluster: root` could therefore modify
+the privileged etcd root account.
 
 A cluster without a declared `primary` prints `[WARN: NO CLUSTER LEADER]`;
 multiple declared primaries print `[WARN: MULTIPLE LEADER]`. The final
@@ -173,7 +175,7 @@ The `pg_mode` parameter affects cluster behavior:
 | `pgsql`  | Standard PostgreSQL cluster       |
 | `citus`  | Citus distributed cluster         |
 | `mssql`  | Babelfish (SQL Server compatible) |
-| `mysql`  | MySQL compatible mode             |
+| `mysql`  | OpenHalo (MySQL compatible, PG19) |
 | `ivory`  | IvorySQL (Oracle compatible)      |
 | `pgtde`  | Percona PostgreSQL with pg_tde    |
 | `polar`  | PolarDB compatible                |
@@ -187,4 +189,4 @@ The `pg_mode` parameter affects cluster behavior:
 
 - `node_id`: Node identity derivation
 - `pgsql`: PostgreSQL cluster deployment
-- [Identity Parameters](https://pigsty.io/docs/pgsql/config/#identity): Configuration documentation
+- [Identity Parameters](https://pigsty.io/docs/pgsql/param/#pg_id): Configuration documentation

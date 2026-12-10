@@ -22,19 +22,22 @@ It also registers the cluster to infrastructure monitoring:
 - **Vector**: Configure log collection
 - **Grafana**: Register databases as datasources
 
-The bundled collector definition covers PostgreSQL 10-19. Current additions
-include the PostgreSQL 19 `pg_sub_19`, `pg_recovery_state`, `pg_wal_19`,
-`pg_lock_stat`, and `pg_vacuum_score` collectors, the PostgreSQL 10+
-`pg_xact_age` histogram, the replication-slot `idle_timeout` invalidation
-reason, and the WAL-receiver `connecting` state.
+The bundled collector definition covers managed PostgreSQL 15–19+ and PgBouncer
+1.8–1.26+ (remote monitoring via `pg_exporters` retains legacy PostgreSQL 10–14
+branches). Current additions include the PostgreSQL 19 `pg_sub_19`,
+`pg_recovery_state`, `pg_wal_19`, `pg_lock_stat`, and `pg_vacuum_score`
+collectors, the `pg_xact_age` histogram, the replication-slot `idle_timeout`
+invalidation reason, and the WAL-receiver `connecting` state.
 
 
 ## Playbooks
 
-| Playbook            | Description                                 |
-|---------------------|---------------------------------------------|
-| `pgsql.yml`         | Full deployment (includes monitoring setup) |
-| `pgsql-monitor.yml` | Remote monitoring via `pg_exporters`        |
+| Playbook            | Description                                              |
+|---------------------|----------------------------------------------------------|
+| `deploy.yml`        | Full deployment (includes PostgreSQL monitoring)         |
+| `pgsql.yml`         | Cluster deployment (includes `pg_monitor` via `monitor`) |
+| `pgsql-db.yml`      | Database creation (calls `register_grafana.yml`)         |
+| `pgsql-monitor.yml` | Remote monitoring via `pg_exporters`                     |
 
 
 ## File Structure
@@ -89,7 +92,7 @@ pg_monitor (from pgsql.yml: -t monitor)
 │   ├── pgbackrest_exporter_config # Generate exporter config
 │   └── pgbackrest_exporter_launch # Start exporter service
 │
-└── pg_register                    # Register to infra services
+└── pg_register                    # Register to infra services [register]
     ├── add_metrics                # Register to Victoria Metrics
     ├── add_logs                   # Register to Vector
     └── add_ds                     # Register databases to Grafana
@@ -122,24 +125,27 @@ pg_monitor (from pgsql.yml: -t monitor)
 | `pg_exporter_port`           | `9630`            | pg_exporter listen port   |
 | `pg_exporter_config`         | `pg_exporter.yml` | Collector config file     |
 | `pg_exporter_cache_ttls`     | `1,10,60,300`     | Collector TTL stages      |
+| `pg_exporter_params`         | `sslmode=disable` | Local DSN query params    |
 | `pg_exporter_auto_discovery` | `true`            | Auto-discover databases   |
-| `pg_exporter_url`            | (auto)            | Override DSN if specified |
+| `pg_exporter_url`            | `''` (auto)       | Override DSN if specified |
+| `pg_exporter_options`        | `''`              | Extra CLI options         |
 
 ### pgBouncer Exporter
 
-| Variable                     | Default | Description               |
-|------------------------------|---------|---------------------------|
-| `pgbouncer_exporter_enabled` | `true`  | Enable pgbouncer_exporter |
-| `pgbouncer_exporter_port`    | `9631`  | Listen port               |
-| `pgbouncer_exporter_url`     | (auto)  | Override DSN if specified |
+| Variable                     | Default     | Description               |
+|------------------------------|-------------|---------------------------|
+| `pgbouncer_exporter_enabled` | `true`      | Enable pgbouncer_exporter |
+| `pgbouncer_exporter_port`    | `9631`      | Listen port               |
+| `pgbouncer_exporter_url`     | `''` (auto) | Override DSN if specified |
+| `pgbouncer_exporter_options` | `''`        | Extra CLI options         |
 
 ### pgBackRest Exporter
 
-| Variable                      | Default        | Description                |
-|-------------------------------|----------------|----------------------------|
-| `pgbackrest_exporter_enabled` | `true`         | Enable pgbackrest_exporter |
-| `pgbackrest_exporter_port`    | `9854`         | Listen port                |
-| `pgbackrest_exporter_options` | (see defaults) | CLI options                |
+| Variable                      | Default                                     | Description                |
+|-------------------------------|---------------------------------------------|----------------------------|
+| `pgbackrest_exporter_enabled` | `true`                                      | Enable pgbackrest_exporter |
+| `pgbackrest_exporter_port`    | `9854`                                      | Listen port                |
+| `pgbackrest_exporter_options` | `--collect.interval=120 --log.level=info`   | CLI options                |
 
 ### Database Discovery
 
@@ -187,25 +193,32 @@ When enabled, pg_exporter will:
 
 ### Victoria Metrics
 
-Creates target files at `/infra/targets/pgsql/<cluster>.yml`:
+Creates per-instance target files at `/infra/targets/pgsql/<cluster>-<seq>.yml`:
 ```yaml
-- labels: { cls: pg-test, ins: pg-test-1, ip: 10.10.10.11, job: pgsql }
-  targets: [ 10.10.10.11:9630 ]
+- labels: { cls: pg-test, ins: pg-test-1, ip: 10.10.10.11 }
+  targets:
+    - 10.10.10.11:9630  # pg_exporter (if enabled)
+    - 10.10.10.11:9631  # pgbouncer_exporter (if enabled)
+    - 10.10.10.11:8008  # patroni HTTP metrics (if patroni enabled without SSL)
+    - 10.10.10.11:9854  # pgbackrest_exporter (if enabled)
 ```
+
+When `patroni_ssl_enabled=true`, Patroni HTTPS targets are written to `/infra/targets/patroni/<cluster>-<seq>.yml`. When `pg_vip_enabled=true`, VIP ping targets are written to `/infra/targets/ping/<vip_ip>---<host_ip>.yml`.
 
 ### Vector Logs
 
-Configures Vector to collect logs from:
-- PostgreSQL: `/pg/log/postgres/*.csv`
-- Patroni: `/pg/log/patroni/patroni.log`
-- pgBackRest: `/pg/log/pgbackrest/*.log`
-- pgBouncer: syslog
+Configures Vector log sources under `/etc/vector/`:
+- PostgreSQL (`postgres.yaml`): `/pg/log/postgres/*.csv`
+- Patroni (`patroni.yaml`): `/pg/log/patroni/patroni.log`
+- pgBackRest (`pgbackrest.yaml`): `/pg/log/pgbackrest/*.log`
+
+*(PgBouncer logs via journald/syslog are collected by `node_monitor`.)*
 
 ### Grafana Datasources
 
-Registers each database as a Grafana PostgreSQL datasource:
-- Name: `<cluster>.<database>`
-- URL: `<primary_ip>:<pgbouncer_port>/<database>`
+Registers each database on each instance (where `register_datasource` is not `false`) as a Grafana PostgreSQL datasource:
+- Name: `<cluster>-<seq>.<database>`
+- URL: `<instance_ip>:<pg_port>` (`database: <database>`, `sslmode: require`, user `pg_monitor_username`, default `dbuser_monitor`)
 
 
 ## See Also

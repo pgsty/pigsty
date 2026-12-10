@@ -42,7 +42,7 @@ Use `conf/vibe.yml` for a complete AI coding sandbox:
 
 ```text
 vibe
-├── vibe_dir          # Create workspace, render AGENTS.md
+├── vibe_dir          # Create workspace, render AGENTS.md & CLAUDE.md symlink
 ├── code              # VS Code Server
 │   ├── code_install
 │   ├── code_dir
@@ -57,11 +57,11 @@ vibe
 │   ├── nodejs_install
 │   ├── nodejs_config
 │   └── nodejs_pkg
-├── claude            # Claude Code CLI
-│   ├── claude_install
-│   └── claude_config
-└── codex             # Codex CLI
-    └── codex_install
+├── codex             # Codex CLI
+│   └── codex_install
+└── claude            # Claude Code CLI
+    ├── claude_install
+    └── claude_config
 ```
 
 
@@ -101,7 +101,7 @@ vibe
 | `claude_package` | `claude-code` | Native infra package used to install Claude |
 | `claude_env`     | `{}`     | Extra env vars merged with defaults         |
 
-Claude Code is pre-configured with OpenTelemetry, sending metrics and logs to VictoriaMetrics/VictoriaLogs at `admin_ip`. Prompt content is not collected by default; opt in through `claude_env` only when appropriate. The role preserves other keys in the user's `~/.claude/settings.json`.
+Claude Code disables upstream telemetry and error reporting by default (`DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1`). When an `infra` group is present in the inventory, it also configures OpenTelemetry export to VictoriaMetrics/VictoriaLogs at `admin_ip`. Prompt content is not collected by default; opt in through `claude_env` only when appropriate, and set any key to `null` in `claude_env` to omit it from the rendered `env` block. The role preserves other keys in the user's `~/.claude/settings.json`.
 
 ### Codex
 

@@ -4,7 +4,7 @@
 
 | **Module**        | [PGSQL](https://pigsty.io/docs/pgsql)              |
 |-------------------|----------------------------------------------------|
-| **Docs**          | https://pigsty.io/docs/pgsql/admin/#remove-cluster |
+| **Docs**          | https://pigsty.io/docs/pgsql/admin/cluster/#remove-cluster |
 | **Related Roles** | `pgsql`, `pg_id`, `node_id`                        |
 
 
@@ -27,9 +27,10 @@ It performs the reverse operation of the `pgsql` role, cleaning up:
 
 ## Playbooks
 
-| Playbook       | Description                        |
-|----------------|------------------------------------|
-| `pgsql-rm.yml` | Remove PostgreSQL cluster/instance |
+| Playbook / Wrapper | Description                            |
+|--------------------|----------------------------------------|
+| `pgsql-rm.yml`     | Remove PostgreSQL cluster/instance     |
+| `bin/pgsql-rm`     | CLI wrapper for `pgsql-rm.yml`         |
 
 
 ## File Structure
@@ -63,23 +64,22 @@ roles/pg_remove/
 ### Tag Hierarchy
 
 ```text
-pg_remove (full role)
+(untagged full run via pgsql-rm.yml)
 │
-├── pg-id                      # Validate removal identity (always runs)
+├── pg-id (always)             # Validate removal identity
 │
-├── pg_safeguard               # Safeguard check (always runs)
+├── pg_safeguard (always)      # Safeguard check
 │
 ├── pg_monitor                 # Remove monitoring components
-│   ├── pg_deregister          # Deregister from infra
+│   ├── pg_deregister          # Deregister from infra [deregister]
 │   │   ├── rm_metrics         # Remove from Victoria Metrics
-│   │   ├── rm_ds              # Remove Grafana datasources
-│   │   └── rm_logs            # Remove Vector log sources
+│   │   └── rm_ds              # Remove Grafana datasources
 │   ├── pg_exporter            # Remove pg_exporter
 │   ├── pgbouncer_exporter     # Remove pgbouncer_exporter
 │   └── pgbackrest_exporter    # Remove pgbackrest_exporter
 │
 ├── pg_access                  # Remove access layer
-│   ├── dns                    # Remove DNS records
+│   ├── dns / rm_dns           # Remove DNS records [pg_deregister, deregister]
 │   ├── vip                    # Remove VIP manager
 │   ├── pg_service / haproxy   # Remove HAProxy services
 │   └── pgbouncer              # Remove pgBouncer
@@ -95,10 +95,12 @@ pg_remove (full role)
 ├── pg_backup                  # Remove backup (if pg_rm_backup=true)
 │   └── pgbackrest             # Remove pgBackRest stanza
 │
-├── pg_data                    # Remove data (if pg_rm_data=true)
+├── pg_data                    # Remove /pg/data & <pg_fs_main>/postgres (if pg_rm_data=true)
 │
-└── pg_pkg                     # Uninstall packages (if pg_rm_pkg=true)
-    └── pg_ext                 # Uninstall extensions only
+├── pg_pkg                     # Uninstall packages (if pg_rm_pkg=true)
+│   └── pg_ext / pg_extension  # Uninstall extensions only
+│
+└── rm_logs                    # Remove Vector log sources [pg_monitor, pg_deregister, deregister]
 ```
 
 ### Usage Examples
@@ -131,22 +133,27 @@ pg_remove (full role)
 
 ### Identity (Required)
 
-| Variable     | Level    | Description         |
-|--------------|----------|---------------------|
-| `pg_cluster` | CLUSTER  | Valid target cluster name                 |
-| `pg_role`    | INSTANCE | Supported instance role                   |
-| `pg_seq`     | INSTANCE | Numeric instance sequence                 |
+| Variable     | Level              | Description                                            |
+|--------------|--------------------|--------------------------------------------------------|
+| `pg_cluster` | CLUSTER / INSTANCE | Valid target cluster name                              |
+| `pg_role`    | INSTANCE           | Supported instance role                                |
+| `pg_seq`     | INSTANCE           | Numeric instance sequence                              |
+| `pg_mode`    | CLUSTER            | Cluster mode (default `pgsql`)                         |
+| `pg_shard`   | CLUSTER            | Required when `pg_mode: citus` (for etcd cleanup)      |
+| `pg_group`   | CLUSTER / INSTANCE | Required when `pg_mode: citus` (for etcd cleanup)      |
 
 `pgsql-rm.yml` skips inventory hosts without `pg_cluster`; selected hosts must
-still pass all three identity checks before any removal task runs.
+still pass the identity checks before any removal task runs. Because `pgsql-rm.yml`
+does not invoke `pg_id`, Citus clusters must explicitly define `pg_shard` and `pg_group`.
 
 ### Paths (Reference)
 
-| Variable       | Default          | Description               |
-|----------------|------------------|---------------------------|
-| `pg_data`      | `/pg/data`       | PostgreSQL data directory |
-| `pg_fs_main`   | `/data/postgres` | Main filesystem path      |
-| `pg_namespace` | `/pg`            | etcd namespace            |
+| Variable       | Default          | Description                         |
+|----------------|------------------|-------------------------------------|
+| `pg_data`      | `/pg/data`       | PostgreSQL data directory           |
+| `pg_fs_main`   | `/data/postgres` | Main filesystem path                |
+| `pg_fs_backup` | `/data/backups`  | Local backup root (`pg_rm_backup`)  |
+| `pg_namespace` | `/pg`            | etcd namespace                      |
 
 
 ## Safeguard Protection
@@ -170,16 +177,17 @@ To override safeguard:
 
 The removal process follows a specific order to ensure clean teardown:
 
-1. **Monitoring** - Deregister from monitoring systems first
-2. **Access Layer** - Remove services, VIP, DNS, pgBouncer
+1. **Monitoring** - Deregister Victoria targets and Grafana datasources, stop exporters
+2. **Access Layer** - Remove DNS, VIP, HAProxy services, pgBouncer
 3. **Crontab** - Remove PostgreSQL OS-user jobs
 4. **Replicas** - Remove replica instances before primary
 5. **Primary** - Remove primary instance
 6. **Metadata** - Clean up DCS entries on the primary when the canonical
    `etcd` inventory group exists and is non-empty
 7. **Backup** - Remove the stanza and cluster-local backup directory (optional)
-8. **Data** - Remove data directories (optional)
+8. **Data** - Remove `/pg/data` and `{{ pg_fs_main }}/postgres` (optional)
 9. **Packages** - Uninstall software (optional)
+10. **Vector Logs** - Remove Vector log source configs (`postgres`, `patroni`, `pgbackrest`)
 
 
 ## See Also

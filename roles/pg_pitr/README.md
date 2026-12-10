@@ -50,10 +50,12 @@ roles/pg_pitr/
 │   ├── pg-recovery           # Verify archive recovery and finish at the target
 │   ├── pg-pitr-backup        # Publish and consume one new-timeline incremental backup
 │   └── pg-clone-replica      # Streaming fallback for replicas without a compatible backup chain
-└── templates/
-    ├── command               # pgBackRest restore command
-    ├── pg-restore            # Restore wrapper script
-    └── pitr.conf             # PITR configuration file
+├── templates/
+│   ├── command               # pgBackRest restore command
+│   ├── pg-restore            # Restore wrapper script
+│   └── pitr.conf             # PITR configuration file
+└── test/
+    └── shutdown-retry.sh     # Shutdown-target retry harness
 ```
 
 
@@ -70,12 +72,14 @@ pg_pitr (full role)
 │   ├── pause                  # Pause Patroni auto-failover
 │   └── stop                   # Stop services
 │       ├── stop_patroni       # Stop Patroni
+│       │   ├── stop_replica   # Stop replica Patroni first
+│       │   └── stop_primary   # Stop primary Patroni
 │       └── stop_postgres      # Stop PostgreSQL
 │
 ├── pitr                       # Restore the primary and prepare selected replicas
 │   ├── config                 # Generate pgBackRest config
 │   ├── backup                 # Backup existing data (optional)
-│   ├── restore                # Execute pgBackRest restore
+│   ├── restore / pgbackrest   # Execute pgBackRest restore
 │   ├── recovery               # Start recovery and wait
 │   └── verify                 # Verify recovery success
 │
@@ -233,6 +237,7 @@ pg_pitr:
    ├── Clean old DCS metadata on the primary when the etcd group is populated
    ├── Start Patroni and verify leadership and read-write transactions
    ├── Take one incremental backup on the recovered primary for all replicas
+   ├── Resume Patroni HA     [resume]
    └── Restore the exact label in standby mode in parallel and verify WAL replay
 ```
 

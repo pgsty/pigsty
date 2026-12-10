@@ -22,12 +22,14 @@ The `pgsql` role is the **core role** for deploying PostgreSQL clusters in Pigst
 
 ## Playbooks
 
-| Playbook         | Description                                    |
-|------------------|------------------------------------------------|
-| `pgsql.yml`      | Initial cluster deployment (id + pgsql + monitor) |
-| `pgsql-user.yml` | Manage business users only                     |
-| `pgsql-db.yml`   | Manage databases only                          |
-| `pgsql-rm.yml`   | Remove cluster (use `pg_remove`)               |
+| Playbook         | Description                                                  |
+|------------------|--------------------------------------------------------------|
+| `deploy.yml`     | Full deployment (infra + node + etcd + minio + pgsql)        |
+| `pgsql.yml`      | Initial cluster deployment (id + pgsql + monitor)            |
+| `slim.yml`       | Slim deployment without monitoring (id + pgsql)              |
+| `pgsql-user.yml` | Manage business users (`tasks/user.yml`)                     |
+| `pgsql-db.yml`   | Manage business databases (`tasks/database.yml`)             |
+| `pgsql-rm.yml`   | Remove cluster (uses `pg_remove`)                            |
 
 `pgsql.yml` skips inventory hosts without `pg_cluster`. Every selected
 PostgreSQL host must still provide a valid cluster name, numeric `pg_seq`, and
@@ -56,6 +58,7 @@ roles/pgsql/
 │   ├── dbsu.yml              # [pg_dbsu] Create postgres OS user
 │   ├── install.yml           # [pg_install] Install packages & extensions
 │   ├── config.yml            # [pg_config] Generate patroni/postgres config
+│   ├── etcd.yml              # [pg_etcd] Provision etcd RBAC user/role
 │   ├── cert.yml              # [pg_cert] Issue SSL certificates
 │   ├── patroni.yml           # [pg_launch] Bootstrap Patroni cluster
 │   ├── user.yml              # [pg_user] Provision business users
@@ -72,6 +75,7 @@ roles/pgsql/
 │   ├── oltp.yml / olap.yml / crit.yml / tiny.yml  # Patroni config templates
 │   ├── pg_hba.conf           # PostgreSQL HBA template
 │   ├── pg-init               # Cluster initialization script
+│   ├── pg-getkey             # Server secret key provider script
 │   ├── pg-init-roles.sql     # Default roles SQL
 │   ├── pg-init-template.sql  # Template database SQL
 │   ├── pg-user.sql           # User creation template
@@ -97,10 +101,10 @@ roles/pgsql/
 pgsql (full role)
 │
 ├── pg_install                 # Software installation
-│   └── pg_dbsu                # Create postgres superuser
-│       ├── pg_dbsu_create     # Create postgres OS user
-│       ├── pg_dbsu_sudo       # Configure sudo permissions
-│       └── pg_ssh             # Exchange SSH keys among cluster
+│   ├── pg_dbsu                # Create postgres superuser
+│   │   ├── pg_dbsu_create     # Create postgres OS user
+│   │   ├── pg_dbsu_sudo       # Configure sudo permissions
+│   │   └── pg_ssh             # Exchange SSH keys among cluster
 │   ├── pg_pkg                 # Install postgres packages
 │   │   ├── pg_pre             # Pre-install tasks
 │   │   ├── pg_ext             # Install extensions
@@ -115,6 +119,7 @@ pgsql (full role)
 ├── pg_bootstrap               # Cluster bootstrap
 │   ├── pg_config              # Generate configuration files
 │   │   ├── pg_conf            # Generate patroni config
+│   │   │   └── pg_etcd        # Create etcd user & role on primary
 │   │   └── pg_key             # Generate server secret key (pg-getkey)
 │   ├── pg_cert                # Issue SSL certificates
 │   │   ├── pg_cert_private    # Check private key
@@ -123,15 +128,22 @@ pgsql (full role)
 │   └── pg_launch              # Launch Patroni cluster
 │       ├── pg_watchdog        # Setup watchdog permission
 │       ├── pg_primary         # Bootstrap primary
+│       │   └── pg_restart     # Restart via Patroni after bootstrap (also usable alone)
 │       ├── pg_init            # Initialize cluster
+│       │   └── pg_init_exec   # Execute pg-init script
 │       ├── pg_pass            # Write .pgpass file
 │       ├── pg_replica         # Bootstrap replicas
+│       ├── pg_file            # Copy pg_files (e.g. license/key) into PGDATA
 │       ├── pg_hba             # Generate HBA rules
-│       ├── patroni_reload     # Reload patroni config
+│       ├── pg_param           # Write pg_parameters to postgresql.auto.conf
+│       ├── pg_reload          # Reload PostgreSQL configuration (when pg_reload=true)
+│       ├── patroni_reload     # Reload patroni config (when pg_reload=true)
 │       └── pg_patroni         # Patroni mode control
 │
 ├── pg_provision               # Business object provisioning
 │   ├── pg_user                # Create business users
+│   │   ├── pg_user_validate   # Validate user definitions
+│   │   ├── pg_user_drop       # Drop absent users
 │   │   ├── pg_user_config     # Render user SQL
 │   │   └── pg_user_create     # Execute user creation
 │   └── pg_db                  # Create business databases
@@ -142,29 +154,33 @@ pgsql (full role)
 │
 ├── pg_backup                  # Backup initialization
 │   └── pgbackrest             # pgBackRest setup
+│       ├── pgbackrest_dir     # Create /etc/pgbackrest
 │       ├── pgbackrest_config  # Generate config
 │       ├── pgbackrest_init    # Initialize stanza
 │       └── pgbackrest_backup  # Initial full backup
 │
 ├── pg_crontab                 # Configure postgres crontab
 │
-└── pg_access                  # Access layer setup
-    ├── pgbouncer              # Connection pooling
-    │   ├── pgbouncer_dir      # Create directories
-    │   ├── pgbouncer_config   # Generate config
-    │   ├── pgbouncer_hba      # Generate HBA
-    │   ├── pgbouncer_user     # Generate userlist
-    │   ├── pgbouncer_launch   # Start service
-    │   └── pgbouncer_reload   # Reload config
-    ├── pg_vip                 # L2 VIP binding
-    │   ├── pg_vip_config      # Generate VIP config
-    │   └── pg_vip_launch      # Start VIP manager
-    ├── pg_dns                 # DNS registration
-    │   ├── pg_dns_ins         # Register instance
-    │   └── pg_dns_cls         # Register cluster
-    └── pg_service             # HAProxy services
-        ├── pg_service_config  # Generate HAProxy config
-        └── pg_service_reload  # Reload HAProxy
+├── pg_access                  # Access layer setup
+│   ├── pgbouncer              # Connection pooling
+│   │   ├── pgbouncer_dir      # Create directories
+│   │   ├── pgbouncer_config   # Generate config
+│   │   ├── pgbouncer_hba      # Generate HBA
+│   │   ├── pgbouncer_user     # Generate userlist
+│   │   ├── pgbouncer_launch   # Start service
+│   │   │   └── pgbouncer_restart  # Restart service (part of every launch)
+│   │   └── pgbouncer_reload   # Reload config
+│   ├── pg_vip                 # L2 VIP binding
+│   │   ├── pg_vip_config      # Generate VIP config
+│   │   └── pg_vip_launch      # Start VIP manager
+│   ├── pg_dns                 # DNS registration
+│   │   ├── pg_dns_ins         # Register instance
+│   │   └── pg_dns_cls         # Register cluster
+│   └── pg_service             # HAProxy services
+│       ├── pg_service_config  # Generate HAProxy config
+│       └── pg_service_reload  # Reload HAProxy
+│
+└── pg_done                    # Print deployment summary
 ```
 
 ### Usage Examples
@@ -186,10 +202,13 @@ pgsql (full role)
 ./pgsql.yml -l pg-test -t pgbouncer_config,pgbouncer_reload
 
 # Refresh HBA rules
-./pgsql.yml -l pg-test -t pg_hba,pgbouncer_hba -e pg_reload=true
+./pgsql.yml -l pg-test -t pg_hba,pg_reload,pgbouncer_hba,pgbouncer_reload
 
 # Refresh services only
 ./pgsql.yml -l pg-test -t pg_service
+
+# Exchange dbsu SSH keys across the whole cluster (manual after adding replicas)
+./pgsql.yml -l pg-test -t pg_ssh
 ```
 
 
@@ -207,36 +226,48 @@ pgsql (full role)
 Supported `pg_mode` values are `pgsql`, `citus`, `mssql`, `mysql`, `ivory`,
 `pgtde`, `polar`, `gpsql`, `agens`, `oriole`, and `pgedge`.
 
-The cluster member list derived by `pg_id` is also the scope for database-OS
-user SSH-key exchange. During configuration, the role creates the per-cluster
-etcd user only on the primary and only when the canonical `etcd` inventory
+The cluster member list derived by `pg_id` also scopes database-OS user SSH-key
+exchange: each host in the current play authorizes the ECDSA keys of same-cluster
+members in the play that enable `pg_dbsu_ssh_exchange`, and writes only its own
+`authorized_keys`. Hosts outside `-l` are not touched, so run
+`./pgsql.yml -l <cls> -t pg_ssh` after adding replicas. During configuration, the role creates the per-cluster
+(or per-shard `pg_shard` in `citus` mode) etcd user only on the primary and only when the canonical `etcd` inventory
 group exists and is non-empty.
 
 ### Installation
 
-| Variable        | Default                     | Description               |
-|-----------------|-----------------------------|---------------------------|
-| `pg_version`    | `18`                        | PostgreSQL major version  |
-| `pg_packages`   | `[pgsql-main pgsql-common]` | Packages to install       |
-| `pg_extensions` | `[]`                        | Extensions to install     |
-| `pg_dbsu`       | `postgres`                  | Database superuser name   |
-| `pg_dbsu_uid`   | `26`                        | UID/GID for postgres user |
-| `pg_dbsu_sudo`  | `limit`                     | Sudo privilege level      |
+| Variable               | Default                     | Description                                          |
+|------------------------|-----------------------------|------------------------------------------------------|
+| `pg_version`           | `18`                        | PostgreSQL major version (`15..19`, `15..18` on EL8) |
+| `pg_packages`          | `[pgsql-main pgsql-common]` | Packages to install                                  |
+| `pg_extensions`        | `[]`                        | Extensions to install                                |
+| `pg_dbsu`              | `postgres`                  | Database superuser name                              |
+| `pg_dbsu_uid`          | `26`                        | UID/GID for postgres (`26` -> `543` on Debian/Ubuntu) |
+| `pg_dbsu_sudo`         | `limit`                     | Sudo privilege level                                 |
+| `pg_dbsu_ssh_exchange` | `true`                      | Exchange dbsu SSH keys within the cluster            |
+
+> **Kernel versions**: The role default is `pg_version: 18` for every `pg_mode`. The `conf/fork/*` templates set `19` for `ivory` (IvorySQL 6) and `pgtde` (Percona TDE), and `17` for `polar`; `mysql` (OpenHalo) asserts `pg_version: 19` (unavailable on EL8).
 
 ### Bootstrap
 
-| Variable                 | Default    | Description                                   |
-|--------------------------|------------|-----------------------------------------------|
-| `pg_data`                | `/pg/data` | Data directory                                |
-| `pg_port`                | `5432`     | Listen port                                   |
-| `pg_conf`                | `oltp.yml` | Config template                               |
-| `pg_max_conn`            | `auto`     | Max connections                               |
-| `pg_shared_buffer_ratio` | `0.25`     | Shared buffers ratio                          |
-| `pg_rto`                 | `norm`     | RTO mode: fast,norm,safe,wide                 |
-| `pg_rto_plan`            | `{...}`    | RTO presets for Patroni HA & HAProxy HC       |
-| `pg_ssl_groups`          | `default`  | TLS key exchange groups (PG 18+)              |
-| `patroni_enabled`        | `true`     | Enable Patroni                                |
-| `patroni_port`           | `8008`     | Patroni API port                              |
+| Variable                 | Default                            | Description                                   |
+|--------------------------|------------------------------------|-----------------------------------------------|
+| `pg_data`                | `/pg/data`                         | Data directory                                |
+| `pg_listen`              | `0.0.0.0`                          | Comma-separated Postgres/PgBouncer listen addresses (`''`: PgBouncer Unix socket only, Postgres `127.0.0.1`) |
+| `pg_port`                | `5432`                             | Listen port                                   |
+| `pg_conf`                | `oltp.yml`                         | Config template                               |
+| `pg_max_conn`            | `auto`                             | Max connections                               |
+| `pg_shared_buffer_ratio` | `0.25`                             | Shared buffers ratio                          |
+| `pg_libs`                | `pg_stat_statements, auto_explain` | `shared_preload_libraries`                    |
+| `pg_parameters`          | `{}`                               | Instance overrides in `postgresql.auto.conf`  |
+| `pg_secret_key`          | `''`                               | Key for `/pg/bin/pg-getkey` (`''`: `pgsodium_key`, else predictable `sha256(pg_cluster)`) |
+| `pg_getkey_script`       | `''`                               | Template path for `/pg/bin/pg-getkey`         |
+| `pg_rto`                 | `norm`                             | RTO mode: fast,norm,safe,wide                 |
+| `pg_rto_plan`            | `{...}`                            | RTO presets for Patroni HA & HAProxy HC       |
+| `pg_ssl_groups`          | `default`                          | TLS key exchange groups (PG 18+)              |
+| `patroni_enabled`        | `true`                             | Enable Patroni                                |
+| `patroni_mode`           | `default`                          | Patroni mode (`default`/`pause`/`remove`)     |
+| `patroni_port`           | `8008`                             | Patroni API port                              |
 
 **`pg_ssl_groups`** sets `bootstrap.dcs.postgresql.parameters.ssl_groups` for new PostgreSQL 18+ clusters. Define it in global or cluster `vars`; it is ignored on PG <= 17 and `gpsql`:
 
@@ -275,11 +306,12 @@ pg_rto_plan:  # [ttl, loop, retry, start, margin, inter, fastinter, downinter, r
 
 ### Backup
 
-| Variable             | Default | Description              |
-|----------------------|---------|--------------------------|
-| `pgbackrest_enabled` | `true`  | Enable pgBackRest        |
-| `pgbackrest_method`  | `local` | Repo method: local/minio |
-| `pgbackrest_repo`    | `{...}` | Repository configuration |
+| Variable                 | Default | Description                           |
+|--------------------------|---------|---------------------------------------|
+| `pgbackrest_enabled`     | `true`  | Enable pgBackRest                     |
+| `pgbackrest_method`      | `local` | Repo method (`local`/`minio`/custom)  |
+| `pgbackrest_repo`        | `{...}` | Repository configuration              |
+| `pgbackrest_init_backup` | `true`  | Take initial full backup on bootstrap |
 
 ### Maintenance
 
@@ -289,15 +321,19 @@ pg_rto_plan:  # [ttl, loop, retry, start, margin, inter, fastinter, downinter, r
 
 ### Access
 
-| Variable             | Default        | Description      |
-|----------------------|----------------|------------------|
-| `pgbouncer_enabled`  | `true`         | Enable pgBouncer |
-| `pgbouncer_port`     | `6432`         | pgBouncer port   |
-| `pgbouncer_poolmode` | `transaction`  | Pooling mode     |
-| `pg_vip_enabled`     | `false`        | Enable L2 VIP    |
-| `pg_vip_address`     | `127.0.0.1/24` | VIP address      |
-| `pg_vip_interface`   | `auto`         | VIP interface    |
-| `pg_sans`            | `[]`           | Extra DNS names, IPv4 or IPv6 addresses for the PostgreSQL server certificate |
+| Variable                  | Default        | Description                                                                   |
+|---------------------------|----------------|-------------------------------------------------------------------------------|
+| `pgbouncer_enabled`       | `true`         | Enable pgBouncer                                                              |
+| `pgbouncer_port`          | `6432`         | pgBouncer port                                                                |
+| `pgbouncer_poolmode`      | `transaction`  | Pooling mode                                                                  |
+| `pg_service_provider`     | `''`           | `''` = local HAProxy on members, or a dedicated HAProxy group name            |
+| `pg_default_service_dest` | `pgbouncer`    | Default service target (`postgres` or `pgbouncer`)                            |
+| `pg_dns_suffix`           | `''`           | DNS suffix for the cluster record                                             |
+| `pg_dns_target`           | `auto`         | Cluster DNS target (`auto`/`primary`/`vip`/`none`/IP)                         |
+| `pg_vip_enabled`          | `false`        | Enable L2 VIP                                                                 |
+| `pg_vip_address`          | `127.0.0.1/24` | VIP address                                                                   |
+| `pg_vip_interface`        | `auto`         | VIP interface                                                                 |
+| `pg_sans`                 | `[]`           | Extra DNS names, IPv4 or IPv6 addresses for the PostgreSQL server certificate |
 
 For `sslmode=verify-full`, add the hostnames or addresses clients use to reach the cluster. Set `pg_sans` in the cluster's `vars` so every member can serve the same identity after a switchover.
 
@@ -314,12 +350,13 @@ The role adds these entries to the built-in SANs and accepts explicit `DNS:` and
 
 ### Business Objects
 
-| Variable       | Default | Description               |
-|----------------|---------|---------------------------|
-| `pg_users`     | `[]`    | Business user definitions |
-| `pg_databases` | `[]`    | Database definitions      |
-| `pg_services`  | `[]`    | Service definitions       |
-| `pg_hba_rules` | `[]`    | Custom HBA rules          |
+| Variable        | Default | Description                  |
+|-----------------|---------|------------------------------|
+| `pg_users`      | `[]`    | Business user definitions    |
+| `pg_databases`  | `[]`    | Database definitions         |
+| `pg_services`   | `[]`    | Service definitions          |
+| `pg_hba_rules`  | `[]`    | Custom PostgreSQL HBA rules  |
+| `pgb_hba_rules` | `[]`    | Custom pgBouncer HBA rules   |
 
 [Full PGSQL parameter reference](https://pigsty.io/docs/pgsql/param/)
 

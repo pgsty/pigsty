@@ -24,10 +24,14 @@ ETCD is used by Patroni for PostgreSQL HA consensus.
 
 ## Playbooks
 
-| Playbook      | Description         |
-|---------------|---------------------|
-| `etcd.yml`    | Deploy ETCD cluster |
-| `etcd-rm.yml` | Remove ETCD cluster |
+| Playbook / Wrapper | Description                            |
+|--------------------|----------------------------------------|
+| `deploy.yml`       | Full deployment (includes `etcd`)      |
+| `etcd.yml`         | Deploy ETCD cluster                    |
+| `slim.yml`         | Slim deployment (includes `etcd`)      |
+| `etcd-rm.yml`      | Remove ETCD cluster                    |
+| `bin/etcd-add`     | CLI wrapper to expand ETCD cluster     |
+| `bin/etcd-rm`      | CLI wrapper to shrink/remove ETCD      |
 
 
 ## File Structure
@@ -54,7 +58,7 @@ roles/etcd/
 ### Tag Hierarchy
 
 ```text
-etcd (full role)
+etcd (in deploy.yml; untagged full run in etcd.yml)
 │
 ├── etcd_assert                # Validate identity parameters
 │
@@ -74,7 +78,7 @@ etcd (full role)
 │
 ├── etcd_auth                  # Enable RBAC authentication
 │
-└── etcd_register              # Register to monitoring (add_metrics)
+└── etcd_register              # Register to monitoring [register, add_metrics]
 ```
 
 
@@ -82,10 +86,10 @@ etcd (full role)
 
 ### Identity (Required)
 
-| Variable       | Level    | Description              |
-|----------------|----------|--------------------------|
-| `etcd_cluster` | CLUSTER  | ETCD cluster name        |
-| `etcd_seq`     | INSTANCE | Instance sequence number |
+| Variable       | Level    | Default    | Description              |
+|----------------|----------|------------|--------------------------|
+| `etcd_cluster` | CLUSTER  | `etcd`     | ETCD cluster name        |
+| `etcd_seq`     | INSTANCE | (required) | Instance sequence number |
 
 ### Configuration
 
@@ -130,9 +134,9 @@ over the preceding odd size, so they are not recommended.
 
 ETCD uses TLS encryption for all communication by default. Client/peer cert authentication is not enforced unless you explicitly enable `client-cert-auth` / `peer-client-cert-auth` in the config:
 
-- **CA**: `files/pki/ca/ca.crt`
-- **Server Cert**: `/etc/etcd/server.crt`
-- **Server Key**: `/etc/etcd/server.key`
+- **Control Node PKI**: `files/pki/ca/ca.crt`, `files/pki/etcd/<etcd_cluster>-<etcd_seq>.{crt,key}`
+- **Target Node CA**: `/etc/etcd/ca.crt`
+- **Target Node Cert/Key**: `/etc/etcd/server.crt`, `/etc/etcd/server.key`
 
 
 ## RBAC Authentication
@@ -150,11 +154,12 @@ The managed unit is written to `/etc/systemd/system/etcd.service`; the
 
 ## Expanding Cluster
 
-To add a new member:
+To add a new member to an initialized cluster:
 
-1. Define new node with `etcd_init: existing`
-2. Run `etcd.yml` on new node only
-3. The role will call `etcdctl member add` automatically
+1. Add the new host to the `etcd` group in `pigsty.yml`
+2. Run `bin/etcd-add <new_ip>` (or `./etcd.yml -e etcd_init=existing -l <new_ip>`) so the role calls `etcdctl member add` automatically
+3. Refresh the peer list on existing members one at a time: `./etcd.yml -l '<etcd>,!<new_ip>' -t etcd_config,etcd_launch -f 1`
+4. Update the DCS endpoints for Patroni (`./pgsql.yml -t pg_conf,patroni_reload -e pg_reload=true`) and vip-manager if enabled (`./pgsql.yml -t pg_vip`)
 
 
 ## See Also

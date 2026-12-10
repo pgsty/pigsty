@@ -23,9 +23,10 @@ The `etcd_remove` role removes ETCD instances from a cluster:
 
 ## Playbooks
 
-| Playbook      | Description          |
-|---------------|----------------------|
-| `etcd-rm.yml` | Remove ETCD instance |
+| Playbook / Wrapper | Description                        |
+|--------------------|------------------------------------|
+| `etcd-rm.yml`      | Remove ETCD instance               |
+| `bin/etcd-rm`      | CLI wrapper to shrink/remove ETCD  |
 
 
 ## File Structure
@@ -47,19 +48,18 @@ roles/etcd_remove/
 ### Tag Hierarchy
 
 ```text
-etcd_remove (full role)
+(untagged full run via etcd-rm.yml)
 │
-├── etcd_safeguard             # Safeguard check (always)
+├── etcd_safeguard (always)    # Safeguard check
 │
 ├── etcd_pause                 # Pause for confirmation (3s)
 │
-├── etcd_deregister            # Deregister from monitoring
+├── etcd_deregister            # Deregister from monitoring [deregister]
 │   └── rm_metrics             # Remove Victoria targets
 │
 ├── etcd_leave                 # Leave cluster gracefully
 │
-├── etcd_svc                   # Stop etcd service
-│   └── etcd_stop              # Alias for the service-stop task
+├── etcd_svc / etcd_stop       # Stop etcd service [etcd]
 │
 ├── etcd_data                  # Stop service and remove data (if etcd_rm_data)
 │
@@ -69,14 +69,16 @@ etcd_remove (full role)
 
 ## Key Variables
 
-| Variable         | Default      | Description                                |
-|------------------|--------------|--------------------------------------------|
-| `etcd_cluster`   | `etcd`       | Cluster/group identity                     |
-| `etcd_seq`       | required     | Member sequence used in the instance name  |
-| `etcd_data`      | `/data/etcd` | Primary data directory                     |
-| `etcd_safeguard` | `false`      | Prevent accidental removal                 |
-| `etcd_rm_data`   | `true`       | Remove data, config, unit, and helper files |
-| `etcd_rm_pkg`    | `false`      | Uninstall the `etcd` package                |
+| Variable             | Default      | Description                                 |
+|----------------------|--------------|---------------------------------------------|
+| `etcd_cluster`       | `etcd`       | Cluster/group identity                      |
+| `etcd_seq`           | required     | Member sequence used in the instance name   |
+| `etcd_port`          | `2379`       | Client port used during graceful leave      |
+| `etcd_data`          | `/data/etcd` | Primary data directory                      |
+| `etcd_root_password` | `Etcd.Root`  | Root password used for `etcdctl member remove` |
+| `etcd_safeguard`     | `false`      | Prevent accidental removal                  |
+| `etcd_rm_data`       | `true`       | Remove data, config, unit, and helper files |
+| `etcd_rm_pkg`        | `false`      | Uninstall the `etcd` package                |
 
 
 ## Safeguard Protection

@@ -4,7 +4,7 @@
 
 | **Module**        | [PGSQL](https://pigsty.io/docs/pgsql)                   |
 |-------------------|---------------------------------------------------------|
-| **Docs**          | https://pigsty.io/docs/pgsql/monitor/#remote-monitoring |
+| **Docs**          | https://pigsty.io/docs/pgsql/monitor/#monitor-rds |
 | **Related Roles** | `pg_monitor`, `infra`                                   |
 
 
@@ -20,17 +20,21 @@ This is useful for:
 
 **Note**: Only PostgreSQL metrics are collected. Node, pgBouncer, Patroni, and HAProxy metrics are not available for remote instances.
 
-The remote role uses the same PostgreSQL 10-19 collector definition as
-`pg_monitor`, including `pg_sub_19`, `pg_recovery_state`, `pg_wal_19`,
-`pg_lock_stat`, `pg_vacuum_score`, `pg_xact_age`, and the current state-value
-updates. Its units are written to `/etc/systemd/system`.
+Unlike local `pg_monitor` (which is trimmed to managed PostgreSQL 15–19+), the
+remote `pg_exporters` collector template retains **PostgreSQL 10–19+** collector
+branches for legacy and external RDS databases, including `pg_sub_19`,
+`pg_recovery_state`, `pg_wal_19`, `pg_lock_stat`, `pg_vacuum_score`,
+`pg_xact_age`, and the current state-value updates. Its units are written to
+`/etc/systemd/system`.
 
 
 ## Playbooks
 
-| Playbook            | Description                        |
-|---------------------|------------------------------------|
-| `pgsql-monitor.yml` | Setup remote PostgreSQL monitoring |
+| Playbook / Wrapper  | Description                                  |
+|---------------------|----------------------------------------------|
+| `pgsql-monitor.yml` | Setup remote PostgreSQL monitoring           |
+| `bin/pgmon-add`     | CLI wrapper for `pgsql-monitor.yml`          |
+| `bin/pgmon-rm`      | Remove monitor targets from infra nodes      |
 
 
 ## File Structure
@@ -56,22 +60,26 @@ roles/pg_exporters/
 ## Tags
 
 ```text
-pg_exporters                   # Setup remote pg_exporter instances
-├── pg_register                # Register to monitoring
-│   ├── add_metrics            # Register to Victoria Metrics
-│   └── add_ds                 # Register to Grafana datasources
+exporter (from pgsql-monitor.yml)
+├── pg_exporters                   # Write Victoria targets (units only via `exporter`)
+└── pg_register / register         # Register to monitoring
+    ├── add_metrics                # Register to Victoria Metrics (/infra/targets/pgrds/)
+    └── add_ds                     # Register to Grafana datasources
 ```
 
 ### Usage Examples
 
 ```bash
-# Setup all remote exporters
+# Deploy remote exporters AND register metrics + Grafana datasources
+./pgsql-monitor.yml
+
+# Write Victoria targets only (exporter units are deployed by the full run / -t exporter)
 ./pgsql-monitor.yml -t pg_exporters
 
-# Register to monitoring only
+# Register Victoria targets & Grafana datasources only
 ./pgsql-monitor.yml -t pg_register
 
-# Setup specific cluster
+# Setup specific cluster only
 ./pgsql-monitor.yml -e clsname=pg-foo
 ```
 
@@ -98,15 +106,20 @@ pg_exporters:
 
 ### Exporter Parameters
 
-| Variable                       | Default                        | Description             |
-|--------------------------------|--------------------------------|-------------------------|
-| `pg_exporter_config`           | `pg_exporter.yml`              | Collector configuration |
-| `pg_exporter_cache_ttls`       | `1,10,60,300`                  | Cache TTL stages        |
-| `pg_exporter_params`           | `sslmode=disable`              | Connection parameters   |
-| `pg_exporter_auto_discovery`   | `true`                         | Auto-discover databases |
-| `pg_exporter_include_database` | `''`                           | Databases to include    |
-| `pg_exporter_exclude_database` | `template0,template1,postgres` | Databases to exclude    |
-| `pg_exporter_connect_timeout`  | `200`                          | Connection timeout (ms) |
+| Variable                       | Default                        | Description                                  |
+|--------------------------------|--------------------------------|----------------------------------------------|
+| `clsname`                      | `''`                           | Filter by `pg_cluster` name (empty = all)    |
+| `pg_exporter_config`           | `pg_exporter.yml`              | Collector configuration                      |
+| `pg_exporter_cache_ttls`       | `1,10,60,300`                  | Cache TTL stages                             |
+| `pg_exporter_url`              | `''`                           | Default DSN override                         |
+| `pg_exporter_params`           | `sslmode=disable`              | Connection parameters                        |
+| `pg_exporter_auto_discovery`   | `true`                         | Auto-discover databases                      |
+| `pg_exporter_include_database` | `''`                           | Databases to include                         |
+| `pg_exporter_exclude_database` | `template0,template1,postgres` | Databases to exclude                         |
+| `pg_exporter_connect_timeout`  | `200`                          | Connection timeout (ms)                      |
+| `pg_exporter_options`          | `''`                           | Extra CLI flags (host/group/CLI scope)       |
+
+*(Per-instance keys under `pg_exporters[<port>]` override `pg_exporter_config`, `pg_exporter_url`, `pg_exporter_params`, `pg_exporter_cache_ttls`, `pg_exporter_auto_discovery`, `pg_exporter_include_database`, `pg_exporter_exclude_database`, and credentials.)*
 
 Remote exporters run as the existing `prometheus` service account on infra nodes.
 The `infra` role creates this account and the shared `infra` group; this role does
@@ -213,4 +226,4 @@ Remote monitoring has limitations compared to local monitoring:
 
 - `pg_monitor`: Local PostgreSQL monitoring
 - `infra`: Infrastructure monitoring stack
-- [Remote Monitoring](https://pigsty.io/docs/pgsql/monitor/#remote-monitoring): Documentation
+- [Remote Monitoring](https://pigsty.io/docs/pgsql/monitor/#monitor-rds): Documentation

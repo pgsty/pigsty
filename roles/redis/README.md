@@ -27,17 +27,21 @@ The role supports three instance modes:
 - **Cluster**: Enable Redis Cluster mode on each instance
 - **Sentinel**: Launch Redis Sentinel instances
 
-The role does not create or join a native cluster, and it does not generate
-Sentinel monitor declarations. The current implementation does not consume
-`redis_cluster_replicas` or `redis_sentinel_monitor`.
+The `redis` role deploys the engine instances, exporter, and monitoring targets.
+In `redis.yml`, two additional post-role plays consume `redis_sentinel_monitor`
+(`REDIS HA`, tag `redis-ha`) and `redis_cluster_replicas` (`REDIS JOIN`, tag
+`redis-join`) to wire Sentinel monitored masters and form native Redis/Valkey
+clusters automatically.
 
 
 ## Playbooks
 
-| Playbook       | Description            |
-|----------------|------------------------|
-| `redis.yml`    | Deploy Redis instances |
-| `redis-rm.yml` | Remove Redis cluster   |
+| Playbook / Wrapper | Description                                           |
+|--------------------|-------------------------------------------------------|
+| `redis.yml`        | Deploy Redis/Valkey instances (+ Sentinel / Cluster)  |
+| `redis-rm.yml`     | Remove Redis/Valkey cluster or single instance        |
+| `bin/redis-add`    | CLI wrapper to deploy cluster or single port          |
+| `bin/redis-rm`     | CLI wrapper to remove cluster or single port          |
 
 
 ## File Structure
@@ -66,21 +70,25 @@ roles/redis/
 ### Tag Hierarchy
 
 ```text
-redis (full role)
-│
-├── redis-id                   # Validate identity parameters
-│
-├── redis_node                 # Configure Redis node
-│
-├── redis_exporter             # Deploy redis_exporter
-│
-├── redis_instance             # Deploy Redis instances
-│   ├── redis_config           # Generate config files
-│   └── redis_launch           # Start Redis service
-│
-└── redis_register             # Register to monitoring
-    ├── add_metrics            # Register Victoria targets
-    └── add_logs               # Register Vector logging
+redis.yml
+├── redis (role)
+│   ├── redis-id (always)          # Validate identity parameters
+│   ├── redis_node                 # Configure Redis node
+│   │   ├── redis_install          # Install engine & redis_exporter packages
+│   │   ├── redis_user             # Create redis OS user & group
+│   │   ├── redis_dir              # Create data/conf/log directories
+│   │   └── redis_selinux          # SELinux file contexts for data/run dirs
+│   ├── redis_exporter             # Deploy redis_exporter
+│   │   ├── redis_exporter_config  # Render exporter config & unit
+│   │   └── redis_exporter_launch  # Launch exporter (when redis_exporter_enabled)
+│   ├── redis_instance             # Deploy Redis instances (-e redis_port=<port> for one)
+│   │   ├── redis_config           # Generate instance config & unit
+│   │   └── redis_launch           # Start Redis service
+│   └── redis_register             # Register to monitoring [register]
+│       ├── add_metrics            # Register Victoria targets
+│       └── add_logs               # Register Vector logging
+├── redis-ha (play 2)              # Configure Sentinel monitored masters
+└── redis-join (play 3)            # Form native Redis/Valkey Cluster
 ```
 
 
@@ -96,12 +104,14 @@ redis (full role)
 
 ### Mode Configuration
 
-| Variable             | Default      | Description                                |
-|----------------------|--------------|--------------------------------------------|
-| `redis_type`         | `redis`      | Engine package and binary prefix: redis/valkey |
-| `redis_mode`         | `standalone` | Instance mode: standalone/cluster/sentinel |
-| `redis_conf`         | `redis.conf` | Config template name                       |
-| `redis_bind_address` | `0.0.0.0`    | Listen address                             |
+| Variable                 | Default      | Description                                    |
+|--------------------------|--------------|------------------------------------------------|
+| `redis_type`             | `redis`      | Engine package and binary prefix: redis/valkey |
+| `redis_mode`             | `standalone` | Instance mode: standalone/cluster/sentinel     |
+| `redis_conf`             | `redis.conf` | Config template name                           |
+| `redis_bind_address`     | `0.0.0.0`    | Listen address                                 |
+| `redis_cluster_replicas` | `1`          | Replicas per master in `redis-join` play       |
+| `redis_sentinel_monitor` | `[]`         | Masters monitored by Sentinel (`redis-ha`)     |
 
 `redis_type: valkey` installs the Valkey package from the Pigsty repository
 and uses `valkey-server` / `valkey-cli`. Config paths, systemd service names,
@@ -137,10 +147,11 @@ Each rendered instance unit uses `Type=notify` with the selected engine binary.
 
 ### Monitoring
 
-| Variable                  | Default | Description              |
-|---------------------------|---------|--------------------------|
-| `redis_exporter_enabled`  | `true`  | Install redis_exporter   |
-| `redis_exporter_port`     | `9121`  | Exporter listen port     |
+| Variable                  | Default | Description                                    |
+|---------------------------|---------|------------------------------------------------|
+| `redis_exporter_enabled`  | `true`  | Launch `redis_exporter` service                |
+| `redis_exporter_port`     | `9121`  | Exporter listen port                           |
+| `redis_exporter_options`  | `''`    | Extra CLI flags for `redis_exporter`           |
 
 
 ## Instance Definition
@@ -173,30 +184,36 @@ redis_instances:
 
 ### Native Cluster
 
-Enable cluster mode and define instances as usual:
+Enable cluster mode and define instances across cluster members:
 
 ```yaml
 redis_mode: cluster
+redis_cluster_replicas: 1
 redis_instances:
   6379: {}
 ```
 
-After deployment, create or join the topology explicitly with the selected CLI
-(`redis-cli --cluster` or `valkey-cli --cluster`).
-The role does not run cluster bootstrap or resharding commands.
+Running `./redis.yml -l <cluster>` automatically executes the `REDIS JOIN` play
+(`-t redis-join`) using `redis-cli --cluster create` (or `valkey-cli --cluster create`)
+when the cluster has not yet been formed. For manual resharding or node join,
+use the selected CLI directly.
 
 ### Sentinel
 
-Launch a Sentinel instance:
+Launch Sentinel instances and declare monitored masters:
 
 ```yaml
 redis_mode: sentinel
 redis_instances:
   26379: {}
+redis_sentinel_monitor:
+  - { name: redis-ms, host: 10.10.10.11, port: 6379, password: '', quorum: 2 }
 ```
 
-The bundled template does not render monitored masters. Configure Sentinel
-monitor targets separately before relying on automatic failover.
+Running `./redis.yml -l <sentinel-group>` executes the `REDIS HA` play
+(`-t redis-ha`), which sends `SENTINEL REMOVE` / `MONITOR` / `SET ... auth-pass`
+commands to each running Sentinel instance via `redis-cli` / `valkey-cli`;
+Sentinel is not restarted.
 
 
 ## See Also

@@ -45,16 +45,16 @@ Steps:
 
 ## Tags
 
-| Tag                | Description                                 |
-|--------------------|---------------------------------------------|
-| `kafka-id`         | validate and derive removal identity        |
-| `kafka_safeguard`  | evaluate the safeguard gate                 |
-| `kafka_deregister` | remove monitoring targets from infra        |
-| `kafka`            | stop kafka & kafka_exporter services        |
-| `kafka_retire`     | retire voter and broker registration via a survivor |
-| `kafka_config`     | stop services; remove runtime integration   |
+| Tag                | Description                                                     |
+|--------------------|-----------------------------------------------------------------|
+| `kafka-id`         | validate and derive removal identity (`always`)                 |
+| `kafka_safeguard`  | evaluate the safeguard gate (`always`)                          |
+| `kafka_deregister` | remove monitoring targets from infra (`deregister`, `rm_metrics`) |
+| `kafka`            | stop kafka & kafka_exporter services                            |
+| `kafka_retire`     | retire voter and broker registration via a survivor             |
+| `kafka_config`     | stop services; remove runtime integration                       |
 | `kafka_data`       | retire partial member, stop services, remove data/runtime state |
-| `kafka_pkg`        | uninstall kafka-stack packages              |
+| `kafka_pkg`        | uninstall kafka-stack packages                                  |
 
 
 ## Example
@@ -65,6 +65,7 @@ Steps:
 ./kafka-rm.yml -l kf-main -e kafka_rm_pkg=true   # also uninstall the kafka-stack packages
 ```
 
-`kafka-rm.yml` skips hosts without `kafka_cluster`. A selected host must have a
+`kafka-rm.yml` requires an explicit `-l` / `--limit` argument on the command
+line and skips hosts without `kafka_cluster`. A selected host must have a
 valid cluster name and numeric `kafka_seq`; the role fails closed before any
 removal step if either identity input is invalid.

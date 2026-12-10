@@ -27,9 +27,11 @@ units directly under `/etc/systemd/system`.
 
 ## Playbooks
 
-| Playbook   | Description                                  |
-|------------|----------------------------------------------|
-| `node.yml` | Full node provisioning (includes monitoring) |
+| Playbook     | Description                                       |
+|--------------|---------------------------------------------------|
+| `deploy.yml` | Full deployment (includes node monitoring)        |
+| `node.yml`   | Full node provisioning (includes monitoring)      |
+| `infra.yml`  | Infrastructure deployment (monitors infra nodes)  |
 
 
 ## File Structure
@@ -59,21 +61,21 @@ roles/node_monitor/
 ### Tag Hierarchy
 
 ```text
-node_monitor (from node.yml)
+monitor (from node.yml / infra.yml / deploy.yml)
 │
-├── haproxy_register               # Register HAProxy to Nginx
+├── haproxy_register               # Register HAProxy to Nginx [register, register_nginx, add_proxy]
 │
-├── vip_dns                        # Register VIP DNS name
+├── vip_dns                        # Register VIP DNS name [add_dns, node_vip]
 │
 ├── node_exporter                  # node_exporter setup
 │   ├── node_exporter_config       # Generate config
 │   └── node_exporter_launch       # Start service
 │
-├── vip_exporter                   # keepalived_exporter (when VIP enabled)
+├── vip_exporter                   # keepalived_exporter (when VIP enabled) [node_vip]
 │   ├── vip_exporter_config        # Generate config
 │   └── vip_exporter_launch        # Start service
 │
-├── node_register                  # Register to monitoring
+├── node_register                  # Register to monitoring [register]
 │   ├── add_metrics                # Register to Victoria Metrics
 │   └── add_logs                   # Register Vector log source
 │
@@ -106,10 +108,12 @@ useful ones (tcpstat for TCP connection stats, processes for process metrics).
 
 ### keepalived_exporter
 
-| Variable            | Default | Description             |
-|---------------------|---------|-------------------------|
-| `vip_enabled`       | `false` | Enable VIP and exporter |
-| `vip_exporter_port` | `9650`  | Listen port             |
+| Variable                | Default    | Description                   |
+|-------------------------|------------|-------------------------------|
+| `vip_enabled`           | `false`    | Enable VIP and exporter       |
+| `vip_exporter_port`     | `9650`     | Listen port                   |
+| `vip_dns_suffix`        | `''`       | Custom DNS suffix for L2 VIP  |
+| `exporter_metrics_path` | `/metrics` | Shared exporter metrics path  |
 
 ### Vector
 
@@ -192,6 +196,7 @@ Vector collects logs from journald and forwards them to Victoria Logs:
 | `unit`    | Systemd unit name (without .service)       |
 | `pid`     | Process ID                                 |
 | `level`   | Syslog level (info, warn, err, etc.)       |
+| `p`       | Raw syslog priority number (`PRIORITY`)    |
 | `ip`      | Node IP address                            |
 | `ins`     | Node instance name (nodename)              |
 | `cls`     | Node cluster name (node_cluster)           |

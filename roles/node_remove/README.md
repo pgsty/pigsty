@@ -20,9 +20,10 @@ The `node_remove` role removes node components and deregisters nodes from monito
 
 ## Playbooks
 
-| Playbook      | Description            |
-|---------------|------------------------|
-| `node-rm.yml` | Remove node components |
+| Playbook / Wrapper | Description                            |
+|--------------------|----------------------------------------|
+| `node-rm.yml`      | Remove node components                 |
+| `bin/node-rm`      | CLI wrapper for `node-rm.yml -l <...>` |
 
 
 ## File Structure
@@ -44,14 +45,14 @@ roles/node_remove/
 ### Tag Hierarchy
 
 ```text
-node_remove (full role)
+(untagged full run via node-rm.yml)
 │
-├── node_deregister                # Deregister from monitoring
+├── node_deregister                # Deregister from monitoring [deregister]
 │   ├── rm_metrics                 # Remove from Victoria Metrics
 │   ├── rm_dns                     # Remove VIP DNS records
 │   └── rm_logs                    # Remove from Vector
 │
-├── haproxy_deregister             # Remove HAProxy from Nginx
+├── haproxy_deregister             # Remove HAProxy from Nginx [deregister]
 │   └── rm_proxy                   # Remove Nginx upstream/location
 │
 ├── vip                            # Stop keepalived service

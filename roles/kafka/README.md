@@ -154,7 +154,7 @@ bracketed names inside the task files are section labels, not tags.
 |-----------------|--------------|----------------------------------------------|
 | `kafka_cluster` | **CLUSTER**  | Cluster name (required)                      |
 | `kafka_seq`     | **INSTANCE** | Unique KRaft `node.id` (required)            |
-| `kafka_role`    | **INSTANCE** | `combined` (default), `broker`, `controller` |
+| `kafka_role`    | **INSTANCE** | `combined` (default), `broker`, `controller` (all or none) |
 
 ### Cluster
 

@@ -45,7 +45,7 @@ roles/node_id/
 │   └── main.yml              # Role dependencies
 ├── tasks/
 │   └── main.yml              # Identity derivation logic
-└── vars/                     # OS-specific variables (~700 vars each)
+└── vars/                     # OS-specific variables (9 vars incl. ~670 package aliases; EL7: 8)
     ├── el7.x86_64.yml        # EL7 x86_64 (legacy, EOL)
     ├── el8.x86_64.yml        # EL8 x86_64
     ├── el8.aarch64.yml       # EL8 ARM64
@@ -96,15 +96,19 @@ The role runs with `tags: [always, node-id]`, ensuring it executes regardless of
 | `node_mem_bytes` | `8589934592` | Memory in bytes           |
 | `node_mem_mb`    | `8192`       | Memory in MB              |
 | `node_mem_gb`    | `8`          | Memory in GB (rounded up) |
+| `node_pages`     | `2097152`    | Total memory page count   |
+| `node_page_size` | `4096`       | Memory page size in bytes |
 
 ### Node Identity
 
-| Variable        | Example      | Description       |
-|-----------------|--------------|-------------------|
-| `nodename`      | `pg-test-1`  | Node name         |
-| `node_cluster`  | `pg-test`    | Node cluster name |
-| `node_hostname` | `node-1`     | Original hostname |
-| `node_os_code`  | `el9`, `u26` | Short OS code     |
+| Variable          | Example      | Description                      |
+|-------------------|--------------|----------------------------------|
+| `nodename`        | `pg-test-1`  | Node name                        |
+| `node_cluster`    | `pg-test`    | Node cluster name                |
+| `node_hostname`   | `node-1`     | Original hostname                |
+| `node_user`       | `dba`        | Admin user running Ansible tasks |
+| `node_os_code`    | `el9`, `u26` | Short OS code                    |
+| `node_os_code_fb` | `el10`       | Fallback OS code if unmapped     |
 
 
 ## Input Variables
@@ -126,25 +130,28 @@ The role runs with `tags: [always, node-id]`, ensuring it executes regardless of
 
 The `nodename` is determined by priority:
 
-1. **Explicit `nodename`**: If set in inventory, use it directly
-2. **PostgreSQL identity**: If `node_id_from_pg=true` and `pg_cluster`/`pg_seq` exist, use `<pg_cluster>-<pg_seq>`
+1. **PostgreSQL identity**: If `node_id_from_pg=true` (default) and `pg_cluster`/`pg_seq` are defined, `<pg_cluster>-<pg_seq>` takes precedence (unless `-e nodename=...` is passed at higher Ansible precedence or `node_id_from_pg: false` is set)
+2. **Explicit `nodename`**: If set to a non-empty string in inventory (when `node_id_from_pg=false` or on non-PG hosts), use it directly
 3. **System hostname**: Fallback to the node's original hostname
 
 The `node_cluster` follows similar logic:
 
-1. **Explicit `node_cluster`**: If set (not `nodes`), use it directly
-2. **PostgreSQL cluster**: If `node_id_from_pg=true` and `pg_cluster` exists, use it
+1. **Explicit `node_cluster`**: If set to a non-empty value other than `nodes`, use it directly
+2. **PostgreSQL cluster**: If `node_id_from_pg=true` and `pg_cluster` exists, use `pg_cluster`
 3. **Default**: Use `nodes`
 
 
 ## OS-Specific Variables
 
-Each vars file (`vars/<os_code>.<arch>.yml`) provides ~700 variables including:
+Each vars file (`vars/<os_code>.<arch>.yml`) defines 9 OS-specific variables:
 
-- `node_packages_default`: Default packages to install
+- `package_map`: ~670 package and PostgreSQL extension aliases (639 on EL8, 420 on EL7)
+- `repo_packages_default` / `repo_extra_packages_default`: Default repository package sets
+- `node_packages_default`: Default node packages to install
 - `infra_packages_default`: Infrastructure packages
-- `repo_upstream_default`: Repository configurations
-- `pg_home_map`: PostgreSQL installation paths
+- `repo_upstream_default`: Upstream repository configurations
+- `pg_home_map`: PostgreSQL installation paths by major version/kernel
+- `syslog_path` / `node_tuned_profile_dir`: Platform log and tuned profile paths
 
 The package aliases cover PostgreSQL 15–18 on EL8 and 15–19 on EL9/10, Debian 12/13, and Ubuntu 22.04/24.04/26.04, on both `x86_64` and `aarch64`. The maps include `pg_local_cache` and `pg_policy`. Check the [extension matrix](https://pgext.cloud/matrix) for availability on each target. EL7 retains a legacy `x86_64` map.
 

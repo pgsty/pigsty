@@ -2,19 +2,24 @@
 
 > Remove a MySQL member or cluster from Pigsty
 
-| **Playbook**  | `mysql-rm.yml`                                    |
+| **Module**    | [MYSQL](https://pigsty.io/docs/mysql) (PILOT)     |
 |---------------|---------------------------------------------------|
+| **Docs**      | https://pigsty.io/docs/mysql/admin                |
+| **Playbook**  | `mysql-rm.yml`                                    |
 | **Safeguard** | `mysql_safeguard=true`                            |
 | **Scope**     | one member, or the complete cluster               |
 
 `mysql_remove` follows the other Pigsty removal roles:
 
-| Variable          | Default       | Description                                  |
-|-------------------|---------------|----------------------------------------------|
-| `mysql_safeguard` | `true`        | abort unless explicitly set to `false`       |
-| `mysql_rm_data`   | `true`        | remove data, config, secrets, router state   |
-| `mysql_rm_pkg`    | `false`       | uninstall MySQL packages                     |
-| `mysql_data`      | `/data/mysql` | data directory; must match the `mysql` role  |
+| Variable           | Default               | Description                                  |
+|--------------------|-----------------------|----------------------------------------------|
+| `mysql_cluster`    | required              | target MySQL cluster name                    |
+| `mysql_seq`        | required              | member sequence (`1` or `1..3`)              |
+| `mysql_safeguard`  | `true`                | abort unless explicitly set to `false`       |
+| `mysql_rm_data`    | `true`                | remove data, config, secrets, router state   |
+| `mysql_rm_pkg`     | `false`               | uninstall MySQL packages                     |
+| `mysql_data`       | `/data/mysql`         | data directory; must match the `mysql` role  |
+| `mysql_backup_dir` | `/data/backups/mysql` | local backup directory (preserved)           |
 
 The safeguard defaults to `true` because this is a database. The playbook also
 requires an explicit `-l` limit.
@@ -43,10 +48,10 @@ Tags:
 
 ```text
 mysql_remove
-├── mysql_safeguard   assert identity and honor the safeguard
-├── mysql_leave       detach a single member through a survivor
-├── mysql_deregister  remove VictoriaMetrics targets
-├── mysql             stop services
-├── mysql_data        remove data, config, secrets, and router state
-└── mysql_pkg         uninstall packages
+├── mysql_safeguard (always)  assert identity and honor the safeguard
+├── mysql_leave               detach a single member through a survivor [mysql_data]
+├── mysql_deregister          remove VictoriaMetrics targets [deregister, rm_metrics]
+├── mysql                     stop services [mysql_data]
+├── mysql_data                detach/stop and remove data, config, secrets, and router state
+└── mysql_pkg                 uninstall packages
 ```

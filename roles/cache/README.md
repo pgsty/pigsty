@@ -50,9 +50,6 @@ Before running the cache role:
 
 # Create from specific node
 ./cache.yml -l 10.10.10.10
-
-# Using make target
-make cache
 ```
 
 
@@ -78,19 +75,19 @@ roles/cache/
 ### Tag Hierarchy
 
 ```text
-cache                          # Full role execution
+cache (via cache.yml)          # 3-play workflow: dir -> package -> info
 │
-├── cache_id                   # Calculate output filename
+├── cache_dir                  # (Play 1, localhost) Ensure dist/<version> exists
 │
-├── cache_check                # Verify repo directories exist
+├── cache                      # (Play 2, target node) Package cache role
+│   ├── cache_id (always)      # Calculate output filename
+│   ├── cache_check            # Verify repo directories exist
+│   ├── cache_src              # Copy staged Pigsty source artifact when present
+│   ├── cache_create           # Clean packages & recreate metadata
+│   ├── cache_tgz              # Create compressed tarball
+│   └── cache_fetch            # Fetch tarball to control node
 │
-├── cache_src                  # Copy staged Pigsty source artifact when present
-│
-├── cache_create               # Clean packages & recreate metadata
-│
-├── cache_tgz                  # Create compressed tarball
-│
-└── cache_fetch                # Fetch tarball to control node
+└── cache_info                 # (Play 3, localhost) Write SHA256SUMS & checksums
 ```
 
 
@@ -292,8 +289,8 @@ ls -la /www/pigsty/
 # Only recreate repo metadata (skip fetch)
 ./cache.yml -l infra -t cache_create
 
-# Copy staged source, create tarball and fetch (skip metadata)
-./cache.yml -l infra -t cache_src,cache_tgz,cache_fetch
+# Copy staged source, create tarball, fetch, and write SHA-256 manifests (skip metadata)
+./cache.yml -l infra -t cache_dir,cache_src,cache_tgz,cache_fetch,cache_info
 
 # Show cache info only
 ./cache.yml -l infra -t cache_info

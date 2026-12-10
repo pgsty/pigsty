@@ -4,7 +4,7 @@
 
 | **Module**        | [INFRA](https://pigsty.io/docs/infra) |
 |-------------------|---------------------------------------|
-| **Docs**          | https://pigsty.io/docs/infra/cert     |
+| **Docs**          | https://pigsty.io/docs/infra/admin/cert |
 | **Related Roles** | `infra`, `pgsql`                      |
 
 
@@ -30,10 +30,12 @@ The CA is used to sign certificates for:
 
 ## Playbooks
 
-| Playbook    | Description                             |
-|-------------|-----------------------------------------|
-| `infra.yml` | Infrastructure deployment (includes CA) |
-| `cert.yml`  | Issue additional certificates with CA   |
+| Playbook     | Description                             |
+|--------------|-----------------------------------------|
+| `deploy.yml` | Full deployment (includes CA)           |
+| `infra.yml`  | Infrastructure deployment (includes CA) |
+| `slim.yml`   | Slim deployment without monitoring (CA) |
+| `cert.yml`   | Issue additional certificates with CA   |
 
 
 ## File Structure
@@ -287,4 +289,4 @@ chmod 644 files/pki/ca/ca.crt
 - `pgsql`: PostgreSQL deployment (uses CA)
 - `etcd`: ETCD deployment (uses CA)
 - `minio`: Silo deployment (uses CA)
-- [Certificate Guide](https://pigsty.io/docs/infra/cert): SSL/TLS configuration
+- [Certificate Guide](https://pigsty.io/docs/infra/admin/cert): SSL/TLS configuration

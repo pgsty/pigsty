@@ -4,7 +4,7 @@
 
 | **Module**        | [INFRA](https://pigsty.io/docs/infra) |
 |-------------------|---------------------------------------|
-| **Docs**          | https://pigsty.io/docs/infra/repo     |
+| **Docs**          | https://pigsty.io/docs/infra/admin/repo |
 | **Related Roles** | `infra`, `cache`                      |
 
 
@@ -27,9 +27,10 @@ This enables:
 
 ## Playbooks
 
-| Playbook    | Description                         |
-|-------------|-------------------------------------|
-| `infra.yml` | Full infrastructure (includes repo) |
+| Playbook     | Description                         |
+|--------------|-------------------------------------|
+| `deploy.yml` | Full deployment (includes repo)     |
+| `infra.yml`  | Full infrastructure (includes repo) |
 
 
 ## File Structure
@@ -63,15 +64,15 @@ repo                           # Full role execution
 ├── repo_prepare               # Use existing repo if found
 │
 ├── repo_build                 # Build repo from scratch (if not exists)
-│   ├── repo_dir               # Create repo directories
-│   ├── repo_upstream          # Configure upstream repos
+│   ├── repo_dir               # [repo_new] Create repo & ACME directories
+│   ├── repo_upstream          # [repo_new] Configure upstream repos
 │   │   ├── repo_remove        # Backup existing repo files
 │   │   └── repo_add           # Add upstream repo definitions
-│   ├── repo_url_pkg           # Download packages from URLs
-│   ├── repo_cache             # Refresh package cache
-│   ├── repo_boot_pkg          # Install bootstrap packages
-│   ├── repo_pkg               # Download all required packages
-│   ├── repo_create            # Create repo metadata (+ cleanup)
+│   ├── repo_url_pkg           # [repo_new] Download packages from URLs
+│   ├── repo_cache             # [repo_new] Refresh package cache
+│   ├── repo_boot_pkg          # [repo_new] Install bootstrap packages
+│   ├── repo_pkg               # [repo_new] Download all required packages
+│   ├── repo_create            # [repo_new] Create repo metadata (+ cleanup)
 │   └── repo_use               # Configure system to use built repo
 │
 └── repo_nginx                 # Setup temporary Nginx server
@@ -92,7 +93,8 @@ repo                           # Full role execution
 | `repo_modules`  | `infra,node,pgsql`      | Modules to include (`infra` is always added for SOW) |
 
 > Note: On a fresh installation, the role creates `/www` as a symbolic link to
-> `/data/nginx`. An existing directory or symlink is preserved.
+> `/data/nginx`. An existing directory or symlink is preserved. Keep `repo_home`
+> aligned with `nginx_home` (`/www` by default) so Nginx serves the local repo.
 
 SOW is required to rebuild repository metadata. Refresh offline archives and
 existing local repositories made before this change, or install SOW 0.3.0 from
@@ -125,6 +127,7 @@ local repository is marked as a hotfix repository when it is configured.
 
 ```text
 /www/                         # Usually a symlink -> /data/nginx on fresh installs
+├── acme/                     # ACME HTTP-01 challenge webroot
 └── pigsty/                   # repo_name
     ├── *.rpm                 # RPM packages (EL)
     ├── *.deb                 # DEB packages (Debian/Ubuntu)
@@ -231,4 +234,4 @@ For example, EL10's `annobin-plugin-gcc` requires the matching `annobin-docs`.
 - `cache`: Create offline package cache
 - `node`: Node preparation (uses repo)
 - [Offline Install](https://pigsty.io/docs/setup/offline): Offline installation guide
-- [Repo Config](https://pigsty.io/docs/infra/repo): Detailed configuration guide
+- [Repo Config](https://pigsty.io/docs/infra/admin/repo): Detailed configuration guide

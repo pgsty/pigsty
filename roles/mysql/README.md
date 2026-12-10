@@ -2,8 +2,9 @@
 
 > Deploy native MySQL 8.4 standalone or three-node InnoDB Cluster
 
-| **Module**   | MYSQL (PILOT)                                                           |
+| **Module**   | [MYSQL](https://pigsty.io/docs/mysql) (PILOT)                           |
 |--------------|-------------------------------------------------------------------------|
+| **Docs**     | https://pigsty.io/docs/mysql/                                           |
 | **Playbook** | `mysql.yml`                                                             |
 | **Removal**  | `mysql-rm.yml`, `mysql_remove`                                          |
 | **Example**  | `conf/demo/mysql.yml`                                                   |
@@ -113,18 +114,18 @@ my-test:
 | XtraBackup        | one daily prepared full physical backup        | local storage              |
 | mysqld_exporter   | server and MGR metrics                         | `9104`                     |
 
-The role creates three platform identities:
+The role creates up to three platform identities:
 
-- `dbuser_cluster@'%'`: TLS-only AdminAPI account;
+- `dbuser_cluster@'%'`: TLS-only AdminAPI account (three-member HA clusters only);
 - `dbuser_monitor@'127.0.0.1'`: least-privilege exporter account;
 - `dbuser_backup@'localhost'`: local XtraBackup account.
 
 Declared databases and users are additive. The role does not implicitly drop
 objects or revoke grants.
 
-Every member gets two shortcuts in `/etc/profile.d/mysql.sh`: `my` opens the
-local root client, and `mysh` runs AdminAPI code as `dbuser_cluster`, printing
-the cluster status by default:
+`/etc/profile.d/mysql.sh` defines `my` (local root client) on every member, plus
+`mysh` on HA members to run AdminAPI code as `dbuser_cluster` (printing cluster
+status by default):
 
 ```bash
 my -e 'SHOW PROCESSLIST'
@@ -144,7 +145,7 @@ certificate.
 
 ## PKI
 
-`node_ca` owns the trusted node CA and installs it once at
+The `node` role (`node_ca` tag) owns the trusted node CA and installs it once at
 `/etc/pki/ca.crt`. The MySQL role requires that prerequisite and never copies
 the CA into MySQL, Router, or Exporter directories.
 
@@ -216,18 +217,24 @@ operator runbook rather than an executable installed by this role.
 
 ```text
 mysql
-├── mysql_check       validate topology, scope, credentials, and retained state
-├── mysql_install     install the fixed 8.4 platform package set
+├── mysql_check (always)  validate topology, scope, credentials, and retained state
+├── mysql_install         install the fixed 8.4 platform package set
+│   ├── mysql_pkg         install MySQL Server, Shell, Router, XtraBackup, exporter
+│   └── mysql_dir         prepare data, log, run, config, and secret directories
 ├── mysql_bootstrap
-│   ├── mysql_cert    issue and install node TLS certificate
-│   ├── mysql_config  render config and initialize an empty datadir
-│   ├── mysql_launch  start mysqld and prepare AdminAPI identity
-│   └── mysql_cluster reconcile the three-node InnoDB Cluster
+│   ├── mysql_cert        issue and install node TLS certificate
+│   ├── mysql_config      render config and initialize an empty datadir
+│   ├── mysql_launch      start mysqld and prepare AdminAPI identity
+│   └── mysql_cluster     reconcile the three-node InnoDB Cluster
 ├── mysql_access
-│   └── mysql_router  reconcile Router on HA nodes
-├── mysql_provision   reconcile platform and declared business objects
-├── mysql_backup      configure daily full backup
-└── mysql_monitor     exporter and unified file-SD target
+│   └── mysql_router      reconcile Router on HA nodes
+├── mysql_provision       reconcile platform and declared business objects
+│   └── mysql_db / mysql_user / mysql_platform_user   aliases of the full provisioning run
+├── mysql_backup          configure daily full backup timer and initial backup
+├── mysql_monitor         exporter and unified file-SD target [monitor]
+│   ├── mysql_exporter    configure and manage mysqld_exporter
+│   └── mysql_register    write VictoriaMetrics target [register, add_metrics]
+└── mysql_done            print deployment summary
 ```
 
 

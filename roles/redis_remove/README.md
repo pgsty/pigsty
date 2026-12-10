@@ -28,9 +28,10 @@ the entire node.
 
 ## Playbooks
 
-| Playbook       | Description           |
-|----------------|-----------------------|
-| `redis-rm.yml` | Remove Redis instance |
+| Playbook / Wrapper | Description                                  |
+|--------------------|----------------------------------------------|
+| `redis-rm.yml`     | Remove Redis/Valkey node or single instance  |
+| `bin/redis-rm`     | CLI wrapper for `redis-rm.yml`               |
 
 
 ## File Structure
@@ -51,23 +52,23 @@ roles/redis_remove/
 ### Tag Hierarchy
 
 ```text
-redis_remove (full role)
+(untagged full run via redis-rm.yml)
 │
-├── redis-id                   # Validate removal identity (always runs)
+├── redis-id (always)          # Validate removal identity
 │
-├── redis_safeguard            # Safeguard check (always)
+├── redis_safeguard (always)   # Safeguard check
 │
-├── redis_deregister           # Deregister from monitoring
-│   ├── rm_metrics             # Remove Victoria targets
-│   └── rm_logs                # Remove Vector config
+├── redis_deregister           # Deregister from monitoring [deregister]
+│   ├── rm_metrics             # Remove Victoria targets (rewrite without port if redis_port set)
+│   └── rm_logs                # Remove Vector config (full-node removal)
 │
-├── redis_exporter             # Stop redis_exporter
+├── redis_exporter             # Stop redis_exporter (full-node removal)
 │
-├── redis                      # Stop Redis services
+├── redis                      # Stop Redis service(s)
 │
-├── redis_data                 # Remove data directories
+├── redis_data                 # Remove data directories (if redis_rm_data)
 │
-└── redis_pkg                  # Uninstall packages
+└── redis_pkg                  # Uninstall packages (if redis_rm_pkg, full-node)
 ```
 
 
@@ -118,12 +119,13 @@ Override with:
 
 ## Removal Scope
 
-| Component  | What's Removed                                                                                           |
-|------------|----------------------------------------------------------------------------------------------------------|
-| Monitoring | `/infra/targets/redis/<cluster>-<node>.yml`                                                              |
-| Logging    | `/etc/vector/redis.yaml`                                                                                 |
-| Data       | `redis_fs_main` (default `/data/redis/`; legacy `redis_fs_main=/data` is compat-mapped to `/data/redis`) |
-| Packages   | Selected engine (`redis` or `valkey`) and `redis-exporter`                                               |
+| Component  | What's Removed                                                                                                                  |
+|------------|---------------------------------------------------------------------------------------------------------------------------------|
+| Monitoring | `/infra/targets/redis/<cluster>-<node>.yml` (deleted on full-node removal, rewritten without the port when `redis_port` is set) |
+| Logging    | `/etc/vector/redis.yaml` (full-node removal only)                                                                               |
+| Services   | `<cluster>-<node>-<port>.service` stopped & disabled (+ `redis_exporter` on full-node); unit and config files are kept          |
+| Data       | `<redis_fs_main>/<cluster>-<node>-<port>` for single port, or `redis_fs_main` on full-node (when `redis_rm_data=true`); legacy `redis_fs_main=/data` is compat-mapped to `/data/redis` |
+| Packages   | Selected engine (`redis` or `valkey`) and `redis-exporter` (full-node removal when `redis_rm_pkg=true`)                         |
 
 
 ## See Also

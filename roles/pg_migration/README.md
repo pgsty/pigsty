@@ -62,25 +62,11 @@ roles/pg_migration/
 ### Tag Hierarchy
 
 ```text
-pg_migration
-├── check                      # Parameter validation
-├── dir                        # Create migration context
-├── manual                     # Generate migration manual
-└── script                     # Generate migration scripts
-    ├── activate               # Environment setup
-    ├── check-user             # User checks
-    ├── check-db               # Database checks
-    ├── check-hba              # HBA checks
-    ├── check-repl             # Replica identity checks
-    ├── check-misc             # Miscellaneous checks
-    ├── copy-schema            # Schema migration
-    ├── copy-seq               # Sequence synchronization
-    ├── copy-progress          # Progress monitoring
-    ├── copy-diff              # Data diff checking
-    ├── create-pub             # Publication creation
-    ├── drop-pub               # Publication removal
-    ├── create-sub             # Subscription creation
-    └── drop-sub               # Subscription removal
+(untagged full run via pgsql-migration.yml)
+├── check (always)             # Derive URLs and validate parameters
+├── dir                        # Create <context_dir>/<src_cls>.<src_db>/ context
+├── manual                     # Render README.md migration manual
+└── script                     # Render all migration & check scripts
 ```
 
 
@@ -119,39 +105,41 @@ resolution (`.pgpass`, environment/service settings, or explicit connection stri
 
 ## Generated Scripts
 
+All artifacts are generated under `<context_dir>/<src_cls>.<src_db>/` (with `data/`, `log/`, and `sql/` subdirectories created by the `dir` task).
+
 ### Environment Setup
 
-| Script     | Purpose                                 |
-|------------|-----------------------------------------|
-| `activate` | Set environment variables for migration |
+| Script     | Purpose                                                      |
+|------------|--------------------------------------------------------------|
+| `activate` | Export migration environment variables (`SRCPG`, `DSTPG`, …) |
 
 ### Pre-Flight Checks
 
-| Script       | Purpose                             |
-|--------------|-------------------------------------|
-| `check-user` | Verify users exist on both clusters |
-| `check-db`   | Verify database settings match      |
-| `check-hba`  | Verify HBA rules allow replication  |
-| `check-repl` | Verify replica identities are set   |
-| `check-misc` | Check for unsupported objects       |
+| Script       | Purpose                                                                                 |
+|--------------|-----------------------------------------------------------------------------------------|
+| `check-user` | Inspect users on `SRCPG`, emit `pg_users` YAML snippet, and save `data/pg_users.json`   |
+| `check-db`   | Inspect DB/extensions on `SRCPG`, emit `pg_databases` YAML, and save `data/pg_databases.json` |
+| `check-hba`  | Query `pg_hba_file_rules` and `/pg/data/pg_hba.conf` on `SRCPG`                         |
+| `check-repl` | Check table replica identities on `SRCPG` and generate `data/fix-replica-identity.sql`  |
+| `check-misc` | Check non-replicated/special objects (materialized views, etc.) on `SRCPG`              |
 
 ### Data Migration
 
-| Script          | Purpose                                |
-|-----------------|----------------------------------------|
-| `copy-schema`   | Copy schema from source to destination |
-| `copy-seq`      | Synchronize sequences after migration  |
-| `copy-progress` | Monitor logical replication progress   |
-| `copy-diff`     | Compare row counts between clusters    |
+| Script          | Purpose                                                               |
+|-----------------|-----------------------------------------------------------------------|
+| `copy-schema`   | Dump schema (`pg_dump -Oscx`) from `SRCPG` and apply to `DSTPG`       |
+| `copy-seq`      | Synchronize sequence values (with optional offset argument)           |
+| `copy-progress` | Monitor logical replication sync states on `DSTPG`                    |
+| `copy-diff`     | Compare both sequence values and table row counts between clusters    |
 
 ### Logical Replication
 
-| Script       | Purpose                            |
-|--------------|------------------------------------|
-| `create-pub` | Create publication on source       |
-| `drop-pub`   | Drop publication on source         |
-| `create-sub` | Create subscription on destination |
-| `drop-sub`   | Drop subscription on destination   |
+| Script       | Purpose                                                                      |
+|--------------|------------------------------------------------------------------------------|
+| `create-pub` | Create publication on `SRCPG` (`FOR TABLE ...`, excluding system/ext schemas) |
+| `drop-pub`   | Drop publication on `SRCPG`                                                  |
+| `create-sub` | Create subscription on `DSTPG`                                               |
+| `drop-sub`   | Disable and drop subscription on `DSTPG`                                     |
 
 
 ## Migration Workflow
@@ -192,14 +180,14 @@ resolution (`.pgpass`, environment/service settings, or explicit connection stri
 ### Detailed Steps
 
 1. **Generate Plan**: Run `pgsql-migration.yml` with task definition
-2. **Pre-Flight**: Execute check scripts to validate environment
-3. **Schema Copy**: Transfer schema without data
-4. **Publication**: Create publication on source for all tables
-5. **Subscription**: Create subscription on destination to replicate data
-6. **Initial Sync**: Wait for logical replication to catch up
-7. **Verify**: Compare row counts between source and destination
-8. **Switchover**: Stop source writes, sync sequences, redirect traffic
-9. **Cleanup**: Remove publication and subscription
+2. **Pre-Flight**: Execute `check-*` scripts on `SRCPG` and provision required users/DB/HBA on `DSTPG`
+3. **Schema Copy**: Transfer schema without ownership/ACLs (`copy-schema`)
+4. **Publication**: Create explicit table publication on source (`create-pub`)
+5. **Subscription**: Create subscription on destination to replicate data (`create-sub`)
+6. **Initial Sync**: Wait for logical replication tables to reach `r` (ready) state (`copy-progress`)
+7. **Verify**: Compare sequence values and row counts between source and destination (`copy-diff`)
+8. **Switchover**: Stop source writes, sync sequences (`copy-seq`), re-verify, and redirect traffic
+9. **Cleanup**: Remove subscription and publication (`drop-sub`, `drop-pub`)
 
 
 ## Limitations

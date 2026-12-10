@@ -64,7 +64,7 @@ docker (full role)
 │
 ├── docker_launch              # Start Docker service
 │
-├── docker_register            # Register to monitoring
+├── docker_register            # Register to monitoring [register]
 │   └── add_metrics            # Add Victoria targets
 │
 └── docker_image               # Load Docker images

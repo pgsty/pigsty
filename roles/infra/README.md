@@ -25,10 +25,11 @@ The `infra` role deploys the Pigsty infrastructure stack on admin nodes:
 
 ## Playbooks
 
-| Playbook       | Description                    |
-|----------------|--------------------------------|
-| `infra.yml`    | Full infrastructure deployment |
-| `infra-rm.yml` | Remove infrastructure          |
+| Playbook       | Description                        |
+|----------------|------------------------------------|
+| `deploy.yml`   | Full deployment (includes `infra`) |
+| `infra.yml`    | Full infrastructure deployment     |
+| `infra-rm.yml` | Remove infrastructure              |
 
 
 ## File Structure
@@ -77,11 +78,19 @@ infra (full role)
 ├── infra_user                 # Create infra group/users
 │
 ├── infra_dir                  # Create directories
+│   ├── infra_dir_data         # Create infra data dir (/data/infra)
+│   ├── infra_dir_link         # Create /infra -> /data/infra symlink
+│   └── infra_dir_create       # Create service data/conf directories
 │
 ├── infra_env                  # Environment setup
-│   ├── env_dir                # Environment directories
+│   ├── env_patroni            # Patroni CLI config
 │   ├── env_pg                 # PostgreSQL client environment
-│   └── env_var                # Environment variables
+│   │   ├── env_pgpass         # ~/.pgpass credentials
+│   │   └── env_pgscv          # ~/.pg_service.conf definitions
+│   ├── env_pgadmin            # pgAdmin server definitions
+│   ├── env_etcd               # etcdctl environment & certs
+│   ├── env_pglog              # pglog helper scripts
+│   └── env_var                # Profile environment variables
 │
 ├── infra_pkg                  # Install packages
 │
@@ -90,15 +99,28 @@ infra (full role)
 │   └── infra_cert_copy        # Copy certificates
 │
 ├── dns                        # Dnsmasq DNS server
+│   ├── dns_dir                # Create /etc/dnsmasq.d/pigsty
 │   ├── dns_config             # Generate config
 │   ├── dns_record             # DNS records
+│   ├── dns_selinux            # Restore SELinux context
 │   └── dns_launch             # Start service
 │
 ├── nginx                      # Nginx web server
-│   ├── nginx_config           # Generate config
-│   ├── nginx_cert             # SSL certificates
-│   ├── nginx_static           # Static files
+│   ├── nginx_dir              # Create Nginx & Lego directories
+│   ├── nginx_clean            # Wipe /etc/nginx/conf.d when requested
+│   ├── nginx_config           # Generate main & portal configs
+│   ├── nginx_firewall         # SELinux boolean for reverse proxy
+│   ├── nginx_cert             # SSL certificates signed by local CA
+│   │   ├── nginx_cert_check   # Check existing certificates
+│   │   ├── nginx_cert_issue   # Issue missing certificates
+│   │   └── nginx_cert_copy    # Copy certificates to /etc/nginx/conf.d/cert
+│   ├── nginx_static           # Static files & assets
+│   │   ├── nginx_ca           # Publish CA certificate (/ca.crt)
+│   │   ├── nginx_index        # Home portal page & assets
+│   │   └── nginx_pev          # PostgreSQL Explain Visualizer (PEV2)
 │   ├── nginx_launch           # Start service
+│   ├── nginx_reload           # Reload Nginx configuration
+│   ├── nginx_acme             # ACME / Lego certs [nginx_certbot]
 │   └── nginx_exporter         # Metrics exporter
 │
 ├── victoria                   # Victoria Metrics stack
@@ -128,12 +150,17 @@ infra (full role)
 │
 ├── grafana                    # Grafana
 │   ├── grafana_clean          # Clean old data
+│   ├── grafana_dir            # Ensure provisioning & dashboard dirs
 │   ├── grafana_config         # Generate config
-│   ├── grafana_plugin         # Install plugins
 │   ├── grafana_launch         # Start service
 │   └── grafana_provision      # Provision dashboards
+│       ├── dashboard_sync     # Copy dashboard JSONs
+│       └── dashboard_init     # Import dashboards & set home via grafana.py
 │
-└── infra_register             # Self-registration
+└── infra_register             # Self-registration [register]
+    ├── add_metrics            # Register infra scrape targets
+    ├── add_logs               # Register Nginx Vector log source
+    └── add_ds                 # Register Grafana datasources
 ```
 
 
@@ -166,12 +193,17 @@ that comes up after dnsmasq (overlay network, VIP), or several infra nodes list 
 
 ### Nginx
 
-| Variable         | Default  | Description  |
-|------------------|----------|--------------|
-| `nginx_enabled`  | `true`   | Enable Nginx |
-| `nginx_sslmode`  | `enable` | SSL mode     |
-| `nginx_port`     | `80`     | HTTP port    |
-| `nginx_ssl_port` | `443`    | HTTPS port   |
+| Variable                 | Default  | Description                                  |
+|--------------------------|----------|----------------------------------------------|
+| `nginx_enabled`          | `true`   | Enable Nginx                                 |
+| `nginx_sslmode`          | `enable` | SSL mode (`disable`/`enable`/`enforce`)      |
+| `nginx_port`             | `80`     | HTTP port                                    |
+| `nginx_ssl_port`         | `443`    | HTTPS port                                   |
+| `nginx_exporter_enabled` | `true`   | Enable `nginx_exporter`                      |
+| `nginx_exporter_port`    | `9113`   | Nginx exporter listen port                   |
+| `acme_sign`              | `false`  | Issue ACME certs via Lego during deployment  |
+| `acme_curve`             | `ec384`  | Lego private key type (e.g. `ec384`/`rsa2048`) |
+| `acme_options`           | `''`     | Extra CLI arguments passed to `lego`         |
 
 Portals with a public `domain` are enrolled in ACME by default (using the
 lowercased `domain` as the certificate group name, plus any public `domains`
@@ -307,6 +339,7 @@ Full parameter list: [INFRA Configuration](https://pigsty.io/docs/infra/param)
 |------------------|--------------|-----------------------|
 | Dnsmasq          | 53           | DNS service           |
 | Nginx            | 80/443       | HTTP/HTTPS            |
+| Nginx Exporter   | 9113         | Nginx metrics         |
 | VictoriaMetrics  | 8428         | Metrics database      |
 | VictoriaLogs     | 9428         | Log aggregation       |
 | VictoriaTraces   | 10428        | Distributed tracing   |
@@ -321,4 +354,5 @@ Full parameter list: [INFRA Configuration](https://pigsty.io/docs/infra/param)
 - `repo`: Software repository
 - `ca`: Certificate authority
 - `node`: Node provisioning
-- [INFRA Architecture](https://pigsty.io/docs/infra/arch): Architecture documentation
+- [INFRA Architecture](https://pigsty.io/docs/concept/arch/infra): Architecture documentation
+- [INFRA Configuration](https://pigsty.io/docs/infra/config): Configuration documentation

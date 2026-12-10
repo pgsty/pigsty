@@ -4,7 +4,7 @@
 
 | **Module**        | [NODE](https://pigsty.io/docs/node) |
 |-------------------|-------------------------------------|
-| **Docs**          | https://pigsty.io/docs/node/haproxy |
+| **Docs**          | https://pigsty.io/docs/node/param/#haproxy |
 | **Related Roles** | `node`, `pgsql`                     |
 
 
@@ -56,12 +56,12 @@ haproxy (full role)
 │
 ├── haproxy_install            # Install HAProxy
 │
-├── haproxy_config             # Configure HAProxy
+├── haproxy_config             # Render configs (& validate/reload if haproxy_reload=true)
 │   └── haproxy_firewall       # SELinux configuration
 │
 ├── haproxy_launch             # Start HAProxy service
 │
-└── haproxy_reload             # Reload configuration
+└── haproxy_reload             # Validate and reload configuration
 ```
 
 
@@ -79,7 +79,7 @@ haproxy (full role)
 
 | Variable                 | Default  | Description                    |
 |--------------------------|----------|--------------------------------|
-| `haproxy_auth_enabled`   | `true`   | Enable admin authentication    |
+| `haproxy_auth_enabled`   | `true`   | Reserved (stats basic auth is always on) |
 | `haproxy_admin_username` | `admin`  | Admin page username            |
 | `haproxy_admin_password` | `pigsty` | Admin page password            |
 | `haproxy_exporter_port`  | `9101`   | Admin/metrics port             |
@@ -170,6 +170,7 @@ haproxy_services:
 | `protocol`  | No       | `tcp`         | Protocol (tcp/http)            |
 | `balance`   | No       | `roundrobin`  | Load balance algorithm         |
 | `maxconn`   | No       | `10000`       | Max frontend connections       |
+| `default`   | No       | (see example) | `default-server` check/limit options |
 | `options`   | No       | `[]`          | Additional HAProxy options     |
 | `servers`   | Yes      | -             | Backend server list            |
 
@@ -211,7 +212,8 @@ servers:
 Update services without restarting:
 
 ```bash
-./node.yml -t haproxy_config,haproxy_reload
+./node.yml -t haproxy_config       # renders config and reloads when haproxy_reload=true
+./node.yml -t haproxy_reload       # validate & reload only
 bin/pgsql-svc <cls>
 ```
 
@@ -241,4 +243,4 @@ It loads `/etc/haproxy/haproxy.cfg` followed by `/etc/haproxy/conf.d`.
 
 - `node`: Node provisioning
 - `pgsql`: PostgreSQL cluster
-- [HAProxy Guide](https://pigsty.io/docs/node/haproxy): Configuration documentation
+- [HAProxy Parameters](https://pigsty.io/docs/node/param/#haproxy): Configuration documentation

@@ -46,11 +46,12 @@ bin/vault-rm                                              # entire cluster (prom
 bin/vault-rm 10.10.10.13                                  # shrink only: remove specific members by IP
 ```
 
-When permanently retiring a member from a VIP-enabled cluster, disable or remove its VAULT
-VRRP config first (e.g. `systemctl disable --now keepalived` on a dedicated node, or
-`bin/node-rm <ip>` before editing `pigsty.yml`), then edit `pigsty.yml` and run
-`./node.yml -l vault -t vip_refresh` on the surviving members so keepalived drops the
-retired peer.
+When permanently retiring a member, edit `pigsty.yml` and run
+`./vault.yml -l vault -t vault_config,vault_launch` on the surviving members so the
+OpenBao `retry_join` list drops the retired peer. On a VIP-enabled cluster, disable or
+remove the retired member's VRRP config first (e.g. `systemctl disable --now keepalived`
+on a dedicated node, or `bin/node-rm <ip>` before editing `pigsty.yml`), then also run
+`./node.yml -l vault -t vip_refresh` so keepalived drops the retired peer.
 
 
 ## Tags
@@ -63,7 +64,7 @@ vault-rm.yml tags
 ├── vault_pause          # Pause 5s for confirmation
 ├── vault_snapshot       # Verify 32-byte unseal.key on all members & fetch final snapshot (entire cluster only)
 ├── vault_leave          # Preflight verify & serialized raft remove-peer (partial only)
-├── vault_deregister     # Remove VictoriaMetrics targets
+├── vault_deregister     # Remove VictoriaMetrics targets [deregister, rm_metrics]
 ├── vault_svc            # Remove cron/metrics & stop OpenBao
 ├── vault_data           # Consumer/pause/snapshot or raft leave, stop OpenBao, remove data, config, TLS, key copies, snapshots
 └── vault_pkg            # Uninstall openbao package (vault_rm_pkg=true)
@@ -79,11 +80,15 @@ vault-rm.yml tags
 
 ## Variables
 
-| Variable          | Default | Description                           |
-|-------------------|---------|---------------------------------------|
-| `vault_safeguard` | `true`  | Prevent removal; override with `-e`   |
-| `vault_rm_data`   | `true`  | Remove data, config, and node keys    |
-| `vault_rm_pkg`    | `false` | Uninstall `openbao` package           |
+| Variable          | Default       | Description                                |
+|-------------------|---------------|--------------------------------------------|
+| `vault_seq`       | **required**  | Member sequence number                     |
+| `vault_cluster`   | `vault`       | Cluster name (target & cert prefix)        |
+| `vault_data`      | `/data/vault` | Raft storage and local snapshot root       |
+| `vault_port`      | `8200`        | API port (Raft cluster port is `port + 1`) |
+| `vault_safeguard` | `true`        | Prevent removal; override with `-e`        |
+| `vault_rm_data`   | `true`        | Remove data, config, and node keys         |
+| `vault_rm_pkg`    | `false`       | Uninstall `openbao` package                |
 
 
 ## Danger

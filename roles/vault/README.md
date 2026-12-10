@@ -28,10 +28,13 @@ This role deploys and operates the Vault server itself.
 
 ## Playbooks
 
-| Playbook       | Description                     |
-|----------------|---------------------------------|
-| `vault.yml`    | Deploy / update VAULT cluster   |
-| `vault-rm.yml` | Remove VAULT cluster or members |
+| Playbook / Wrapper | Description                               |
+|--------------------|-------------------------------------------|
+| `deploy.yml`       | Full deployment (optional `vault` play)   |
+| `vault.yml`        | Deploy / update VAULT cluster             |
+| `vault-rm.yml`     | Remove VAULT cluster or members           |
+| `bin/vault-add`    | CLI wrapper to deploy / append VAULT      |
+| `bin/vault-rm`     | CLI wrapper to shrink / remove VAULT      |
 
 ```bash
 ./vault.yml -l vault                                  # create or converge cluster
@@ -81,7 +84,7 @@ vault.yml tags
 ├── vault_init                 # One-time init on the smallest seq member
 ├── vault_provision            # secret/, transit/, approle/, backup token
 ├── vault_backup               # vault-backup script & daily crontab
-└── vault_register             # Register to monitoring (add_metrics)
+└── vault_register             # Register to monitoring [register, add_metrics]
 ```
 
 In `deploy.yml`, the whole VAULT play is tagged `vault`.
@@ -91,8 +94,8 @@ In `deploy.yml`, the whole VAULT play is tagged `vault`.
 
 | Variable                | Level    | Default        | Description                                                |
 |-------------------------|----------|----------------|------------------------------------------------------------|
-| `vault_seq`             | INSTANCE | **required**   | Instance number; instance name `vault-<seq>`               |
-| `vault_cluster`         | CLUSTER  | `vault`        | Cluster name for monitoring labels                         |
+| `vault_seq`             | INSTANCE | **required**   | Instance number; instance name `<vault_cluster>-<seq>`     |
+| `vault_cluster`         | CLUSTER  | `vault`        | Cluster name (OpenBao `cluster_name`, cert/target prefix, `cls` label) |
 | `vault_data`            | CLUSTER  | `/data/vault`  | Raft storage (`raft/`) and snapshots (`backup/`)           |
 | `vault_port`            | GLOBAL   | `8200`         | API port; Raft cluster port is `vault_port + 1`            |
 | `vault_domain`          | GLOBAL   | `vault.pigsty` | Service domain for cert SAN and all clients                |

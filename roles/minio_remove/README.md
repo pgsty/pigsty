@@ -10,8 +10,8 @@
 
 ## Overview
 
-The `minio_remove` role removes Silo instances. The destructive role requires
-an explicit `minio_type: silo` and does not infer the engine type:
+The `minio_remove` role removes Silo instances (`minio_type` defaults to `silo`,
+and any non-`silo` value is rejected):
 
 - Check safeguard protection
 - Pause for confirmation (3 seconds)
@@ -49,38 +49,40 @@ roles/minio_remove/
 ### Tag Hierarchy
 
 ```text
-minio_remove (full role)
+(untagged full run via minio-rm.yml)
 │
-├── minio-id                   # Calculate identity/data paths
+├── minio-id (always)          # Calculate identity/data paths
 │
-├── minio_safeguard            # Safeguard check (always)
+├── minio_safeguard (always)   # Safeguard check
 │
 ├── minio_pause                # Pause for confirmation (3s)
 │
-├── minio_deregister           # Deregister from monitoring
+├── minio_deregister           # Deregister from monitoring [deregister]
 │   ├── rm_metrics             # Remove Victoria targets
 │   └── rm_dns                 # Remove DNS records (dnsmasq & /etc/hosts)
 │
-├── minio_svc                  # Stop Silo service
+├── minio_svc                  # Stop Silo service [minio_stop, minio]
 │
 ├── minio_config               # Stop service and remove config/unit (if minio_rm_data)
 │
-├── minio_data                 # Stop service and remove data/config
+├── minio_data                 # Stop service and remove data/config (if minio_rm_data)
 │
-└── minio_pkg                  # Uninstall packages
+└── minio_pkg                  # Uninstall packages (if minio_rm_pkg)
 ```
 
 
 ## Key Variables
 
-| Variable          | Default | Description                    |
-|-------------------|---------|--------------------------------|
-| `minio_cluster`   | —       | Required cluster identifier    |
-| `minio_seq`       | —       | Required instance identifier   |
-| `minio_type`      | —       | Required engine selector: `silo` |
-| `minio_safeguard` | `false` | Prevent accidental removal     |
-| `minio_rm_data`   | `true`  | Remove data and config files   |
-| `minio_rm_pkg`    | `false` | Uninstall Silo and mcli packages |
+| Variable          | Default       | Description                      |
+|-------------------|---------------|----------------------------------|
+| `minio_cluster`   | —             | Required cluster identifier      |
+| `minio_seq`       | —             | Required instance identifier     |
+| `minio_type`      | `silo`        | Engine selector (`silo` only)    |
+| `minio_user`      | `minio`       | OS service account               |
+| `minio_data`      | `/data/minio` | Data directory expression        |
+| `minio_safeguard` | `false`       | Prevent accidental removal       |
+| `minio_rm_data`   | `true`        | Remove data and config files     |
+| `minio_rm_pkg`    | `false`       | Uninstall Silo and mcli packages |
 
 
 ## Safeguard Protection
@@ -106,8 +108,8 @@ Override with:
 | Monitoring   | `/infra/targets/minio/<cluster>-<seq>.yml` |
 | DNS          | `/etc/dnsmasq.d/pigsty/<cluster>-<seq>`, `/etc/hosts` entries |
 | Service      | `silo.service` (systemd)                   |
-| Config       | Silo environment, unit, and home directory |
-| Data         | All directories in `minio_data`            |
+| Config       | `/etc/default/{silo,minio}`, `{silo,minio}.service`, `/home/<minio_user>/.minio` (if `minio_rm_data`) |
+| Data         | All expanded directories in `minio_data` (if `minio_rm_data`) |
 | Logging      | via syslog                                 |
 | Packages     | `silo` and `mcli` (if enabled)             |
 
@@ -122,8 +124,6 @@ The role uses a graceful shutdown sequence:
 4. `kill -9` if still not terminated
 
 Configuration and the service unit are removed only when `minio_rm_data=true`.
-If the selected inventory does not carry the engine selector, pass
-`-e minio_type=silo` explicitly.
 
 
 ## See Also

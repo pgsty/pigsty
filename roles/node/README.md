@@ -65,9 +65,9 @@ roles/node/
 ```text
 node (full role)
 │
-├── node_name                  # Set hostname
+├── node_name                  # Set hostname & disable sudo fqdn lookup
 ├── node_hosts                 # Configure /etc/hosts
-├── node_resolv                # Configure /etc/resolv.conf
+├── node_resolv                # Configure /etc/resolv.conf & nsswitch
 │
 ├── node_sec                   # Security configuration
 │   ├── node_firewall          # Firewall setup
@@ -77,11 +77,11 @@ node (full role)
 │
 ├── node_repo / node_install   # Configure package repos
 │   ├── node_repo_remove       # Remove existing repos
-│   ├── node_repo_add          # Add upstream repos
+│   ├── node_repo_add          # Add upstream repos [node_repo_upstream]
 │   └── node_repo_cache        # Refresh package cache
 ├── node_pkg                   # Install packages
 │   ├── node_pkg_default       # Install default packages
-│   └── node_pkg_extra         # Install extra packages
+│   └── node_pkg_extra         # Install extra packages [node_install]
 ├── node_uv                    # Setup uv python venv
 │
 ├── node_feature               # CPU/kernel features
@@ -107,10 +107,10 @@ node (full role)
 ├── node_crontab               # Crontab entries
 │
 └── node_vip                   # VIP configuration (optional)
-    ├── vip_check              # Validate VIP parameters
-    ├── vip_config             # Keepalived config
+    ├── vip_check              # Validate VIP params & resolve interface (lookup also [vip_refresh])
+    ├── vip_config             # Keepalived config [vip_refresh]
     ├── vip_launch             # Start keepalived
-    └── vip_reload             # Reload keepalived
+    └── vip_reload             # Reload keepalived [vip_refresh]
 ```
 
 
@@ -171,7 +171,7 @@ Cloud's PyPI mirror for `uv` package downloads.
 | `node_admin_username`     | `dba`    | Admin username        |
 | `node_admin_uid`          | `88`     | Admin user UID/GID    |
 | `node_admin_sudo`         | `nopass` | Sudo privilege mode   |
-| `node_admin_ssh_exchange` | `false`  | Exchange SSH keys     |
+| `node_admin_ssh_exchange` | `false`  | Exchange admin SSH keys among play hosts |
 | `node_admin_pk_current`   | `true`   | Add current user key  |
 | `node_admin_pk_list`      | `[]`     | Extra SSH public keys |
 
@@ -180,12 +180,17 @@ Cloud's PyPI mirror for `uv` package downloads.
 - `all`: Full sudo with password required
 - `limit`: Limited commands without password (systemctl, journalctl, cat, less, tail, head)
 
+When `node_admin_enabled=true`, Pigsty generates an ECDSA P-384 SSH key pair (`~/.ssh/id_ecdsa`) for the admin user.
+
 ### Time
 
-| Variable           | Default | Description              |
-|--------------------|---------|--------------------------|
-| `node_timezone`    | `''`    | Timezone (empty to skip) |
-| `node_ntp_servers` | `[]`    | NTP servers              |
+| Variable                 | Default                         | Description                     |
+|--------------------------|---------------------------------|---------------------------------|
+| `node_timezone`          | `''`                            | Timezone (empty to skip)        |
+| `node_ntp_enabled`       | `true`                          | Enable Chrony NTP service       |
+| `node_ntp_servers`       | `['pool pool.ntp.org iburst']`  | NTP servers                     |
+| `node_crontab`           | `[]`                            | System `/etc/crontab` entries   |
+| `node_crontab_overwrite` | `true`                          | Overwrite vs append crontab     |
 
 ### Tuning
 
@@ -228,7 +233,7 @@ This role supports **RHEL/Rocky 8-10**, **Ubuntu 22/24/26**, and **Debian 12-13*
 
 Some features have OS-specific implementations:
 - **THP Disable**: Handled by tuned profiles (cross-platform)
-- **Static Network**: RHEL uses `/etc/sysconfig/`, Debian uses systemd-resolved
+- **DNS & Resolver**: Legacy EL `ifcfg-*` scripts set `PEERDNS=no` via `static_network.sh`; `node_resolv` writes `/etc/resolv.conf`; where `libnss-resolve` is installed (Debian 13) it strips `resolve` from `/etc/nsswitch.conf` so single-label names such as `pg-meta` go through `/etc/resolv.conf`. In `add` mode it keeps systemd-resolved's upstream servers from `/run/systemd/resolve/resolv.conf` but drops the `127.0.0.53/54` stub to avoid a dnsmasq forwarding loop
 - **Firewall**: RHEL uses firewalld, Debian/Ubuntu uses ufw
 
 

@@ -36,10 +36,11 @@ include the `cls` matcher if multiple clusters share the metrics backend.
 
 ## Playbooks
 
-| Playbook       | Description          |
-|----------------|----------------------|
-| `minio.yml`    | Deploy Silo cluster  |
-| `minio-rm.yml` | Remove Silo cluster  |
+| Playbook       | Description                         |
+|----------------|-------------------------------------|
+| `deploy.yml`   | Full deployment (optional `minio`)  |
+| `minio.yml`    | Deploy Silo cluster                 |
+| `minio-rm.yml` | Remove Silo cluster                 |
 
 
 ## File Structure
@@ -73,7 +74,7 @@ roles/minio/
 ```text
 minio (full role)
 │
-├── minio-id                   # Validate identity parameters
+├── minio-id (always)          # Validate identity parameters
 │
 ├── minio_install              # Install Silo
 │   ├── minio_os_user          # Create minio OS user
@@ -83,14 +84,19 @@ minio (full role)
 ├── minio_config               # Configure Silo
 │   ├── minio_conf             # Generate config files
 │   ├── minio_cert             # TLS certificates
+│   │   ├── minio_cert_issue   # Sign certificate on control node
+│   │   └── minio_cert_copy    # Copy certs to target node
 │   └── minio_dns              # DNS registration
+│       ├── minio_dns_local    # Write /etc/hosts entries on cluster nodes
+│       └── add_dns            # Register dnsmasq records [register]
 │
 ├── minio_launch               # Start Silo service
 │
-├── minio_register             # Register to monitoring
+├── minio_register             # Register to monitoring [register]
 │   └── add_metrics            # Add Victoria targets
 │
 └── minio_provision            # Provision resources
+    ├── minio_check            # Wait for `silo healthcheck ... cluster`
     ├── minio_alias            # Configure mcli alias
     ├── minio_bucket           # Create buckets
     └── minio_user             # Create users/policies
@@ -101,26 +107,30 @@ minio (full role)
 
 ### Identity (Required)
 
-| Variable        | Level            | Description                                        |
-|-----------------|------------------|----------------------------------------------------|
-| `minio_type`    | GLOBAL / CLUSTER | Engine selector; currently only `silo` is accepted |
-| `minio_cluster` | CLUSTER          | Silo cluster name                                  |
-| `minio_seq`     | INSTANCE         | Instance sequence number                           |
+| Variable        | Level            | Default      | Description                                        |
+|-----------------|------------------|--------------|----------------------------------------------------|
+| `minio_type`    | GLOBAL / CLUSTER | `silo`       | Engine selector; currently only `silo` is accepted |
+| `minio_cluster` | CLUSTER          | (required)   | Silo cluster name                                  |
+| `minio_seq`     | INSTANCE         | (required)   | Instance sequence number                           |
+| `minio_user`    | CLUSTER          | `minio`      | OS service account                                 |
 
 ### Network
 
-| Variable           | Default      | Description          |
-|--------------------|--------------|----------------------|
-| `minio_port`       | `9000`       | Silo S3 API port     |
-| `minio_admin_port` | `9001`       | Silo console port    |
-| `minio_domain`     | `sss.pigsty` | External domain name |
+| Variable           | Default                               | Description                        |
+|--------------------|---------------------------------------|------------------------------------|
+| `minio_port`       | `9000`                                | Silo S3 API port                   |
+| `minio_admin_port` | `9001`                                | Silo console port                  |
+| `minio_domain`     | `sss.pigsty`                          | External domain name               |
+| `minio_node`       | `'${minio_cluster}-${minio_seq}.pigsty'` | Node name / DNS / cert pattern  |
+| `minio_endpoint`   | (auto)                                | Override `mcli` endpoint URL       |
 
-### Storage
+### Storage & Runtime
 
-| Variable        | Default       | Description                                                   |
-|-----------------|---------------|---------------------------------------------------------------|
-| `minio_data`    | `/data/minio` | Filesystem directory (supports `{x...y}` for multiple drives) |
-| `minio_volumes` | (auto)        | Volume specification                                          |
+| Variable           | Default       | Description                                                   |
+|--------------------|---------------|---------------------------------------------------------------|
+| `minio_data`       | `/data/minio` | Filesystem directory (supports `{x...y}` for multiple drives) |
+| `minio_volumes`    | (auto)        | Volume specification                                          |
+| `minio_extra_vars` | `''`          | Extra environment lines appended to `/etc/default/silo`       |
 
 ### Security
 

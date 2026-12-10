@@ -61,7 +61,7 @@ roles/juice/
 
 ```text
 juice
-├── juice_id
+├── juice_id (always)
 ├── juice_install
 ├── juice_cache
 ├── juice_clean
@@ -70,7 +70,7 @@ juice
 │   ├── juice_config
 │   ├── juice_launch
 │   └── juice_dir
-└── juice_register
+└── juice_register             # [juice_clean, register, add_metrics]
 ```
 
 
@@ -132,7 +132,7 @@ An undefined, null or empty `juice_instances` skips the host; removal requires e
 ## Notes
 
 - `juicefs format` is throttled (`throttle: 1`) to avoid concurrent metadata initialization.
-- The instance name is the JuiceFS volume name: 3 to 63 characters of `[a-z0-9-]`.
+- The instance name is the JuiceFS volume name: 3 to 63 characters of `[a-z0-9-]`, and `path` must be a clean absolute POSIX path without whitespace.
 - Running instances are never restarted by the playbook. To apply changed mount options, run `-t juice_config,juice_launch` (renders the unit and reloads systemd), then `systemctl restart juicefs-<name>`.
 - Removal stops the service and unmounts. It never touches metadata, file data, or the local cache.
 - A failed stop retains the unit and environment file for diagnosis. Release mount users before retrying cleanup; no forced lazy unmount is performed.
