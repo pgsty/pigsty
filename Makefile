@@ -179,7 +179,7 @@ redeploy: repo-clean
 # init grafana
 grafana:
 	./infra.yml --tags=grafana
-	./pgsql.yml --tags=register_ds
+	./pgsql.yml --tags=add_ds
 
 # init vlogs & vector
 vv: vlogs vector
@@ -211,7 +211,7 @@ pgsql-add:
 	./infra.yml -t repo_build
 	./pgsql.yml
 pgsql-rm:
-	./pgsql-rm.yml -e pg_uninstall=true
+	./pgsql-rm.yml -e pg_rm_pkg=true
 pgsql-ext: repo-add
 	./infra.yml -t repo_build
 	./pgsql.yml -t pg_ext
@@ -432,37 +432,42 @@ cmdb:
 cso: copy-src-oss
 copy-src-oss:
 	scp "dist/${VERSION}/${SRC_PKG}" el9:~/pigsty.tgz
+	scp "dist/${VERSION}/${SRC_PKG}" el10:~/pigsty.tgz
 	scp "dist/${VERSION}/${SRC_PKG}" d12:~/pigsty.tgz
+	scp "dist/${VERSION}/${SRC_PKG}" d13:~/pigsty.tgz
+	scp "dist/${VERSION}/${SRC_PKG}" u22:~/pigsty.tgz
 	scp "dist/${VERSION}/${SRC_PKG}" u24:~/pigsty.tgz
 	scp "dist/${VERSION}/${SRC_PKG}" u26:~/pigsty.tgz
-	ssh -t el9 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
-	ssh -t d12 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
-	ssh -t u24 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
-	ssh -t u26 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
+	ssh -t el9  'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
+	ssh -t el10 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
+	ssh -t d12  'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
+	ssh -t d13  'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
+	ssh -t u22  'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
+	ssh -t u24  'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
+	ssh -t u26  'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
 copy-src-pro: copy-src-oss
-	scp "dist/${VERSION}/${SRC_PKG}" el8:~/pigsty.tgz
-	scp "dist/${VERSION}/${SRC_PKG}" u22:~/pigsty.tgz
-	ssh -t el8 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
-	ssh -t u22 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
 csr: copy-src-rpm
 copy-src-rpm:
-	scp "dist/${VERSION}/${SRC_PKG}" el8:~/pigsty.tgz
 	scp "dist/${VERSION}/${SRC_PKG}" el9:~/pigsty.tgz
-	ssh -t el8 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
-	ssh -t el9 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
-	ssh -t el8 'cd ~/pigsty && ./configure -i 10.10.10.8'
-	ssh -t el9 'cd ~/pigsty && ./configure -i 10.10.10.9'
+	scp "dist/${VERSION}/${SRC_PKG}" el10:~/pigsty.tgz
+	ssh -t el9  'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
+	ssh -t el10 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
+	ssh -t el9  'cd ~/pigsty && ./configure -i 10.10.10.9'
+	ssh -t el10 'cd ~/pigsty && ./configure -i 10.10.10.10'
 csd: copy-src-deb
 copy-src-deb:
 	scp "dist/${VERSION}/${SRC_PKG}" d12:~/pigsty.tgz
+	scp "dist/${VERSION}/${SRC_PKG}" d13:~/pigsty.tgz
 	scp "dist/${VERSION}/${SRC_PKG}" u22:~/pigsty.tgz
 	scp "dist/${VERSION}/${SRC_PKG}" u24:~/pigsty.tgz
 	scp "dist/${VERSION}/${SRC_PKG}" u26:~/pigsty.tgz
 	ssh -t  d12 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
+	ssh -t  d13 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
 	ssh -t  u22 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
 	ssh -t  u24 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
 	ssh -t  u26 'rm -rf ~/pigsty; tar -xf pigsty.tgz; rm -rf pigsty.tgz'
 	ssh -t  d12 'cd ~/pigsty && ./configure -i 10.10.10.12'
+	ssh -t  d13 'cd ~/pigsty && ./configure -i 10.10.10.13'
 	ssh -t  u22 'cd ~/pigsty && ./configure -i 10.10.10.22'
 	ssh -t  u24 'cd ~/pigsty && ./configure -i 10.10.10.24'
 	ssh -t  u26 'cd ~/pigsty && ./configure -i 10.10.10.26'

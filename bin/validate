@@ -338,7 +338,7 @@ def validate_pgsql_group(conf, cls):
             success = False
         elif not isinstance(hvars['pg_role'], str) or \
                 hvars['pg_role'] not in ['primary', 'replica', 'standby', 'offline', 'delayed']:
-            print("[ERRO] `all.children.%s.hosts.%s.pg_role` '%s' should be priamry, replica,..." % (
+            print("[ERRO] `all.children.%s.hosts.%s.pg_role` '%s' should be primary, replica,..." % (
                 cls, hname, hvars['pg_role']))
             success = False
 
@@ -405,6 +405,18 @@ def valid_role_membership(role):
         role[key] is None or isinstance(role[key], bool) for key in options)
 
 
+def valid_schema_entry(schema):
+    if isinstance(schema, str):
+        return bool(schema)
+    if not isinstance(schema, dict) or not isinstance(schema.get('name'), str) or not schema['name']:
+        return False
+    if schema.get('state', 'create') not in ('create', 'absent'):
+        return False
+    if 'owner' in schema and (not isinstance(schema['owner'], str) or not schema['owner']):
+        return False
+    return set(schema) <= {'name', 'owner', 'state'}
+
+
 def validate_type(v, t):
     if t == 'string' or t == 'str':
         return isinstance(v, str)
@@ -419,13 +431,15 @@ def validate_type(v, t):
     elif t == 'dict':
         return isinstance(v, dict)
     elif t == 'date':
-        return True if isinstance(v, str) and re.match(r'^\d{4}-\d{2}-\d{2}$', v) else False
+        return isinstance(v, str) and (v == 'infinity' or bool(re.match(r'^\d{4}-\d{2}-\d{2}$', v)))
     elif t == 'str[]' or t == 'string[]':
         return isinstance(v, list) and all(isinstance(i, str) for i in v)
     elif t == 'dict[]':
         return isinstance(v, list) and all(isinstance(i, dict) for i in v)
     elif t == 'role membership list':
         return isinstance(v, list) and all(valid_role_membership(role) for role in v)
+    elif t == 'schema list':
+        return isinstance(v, list) and all(valid_schema_entry(schema) for schema in v)
     elif t == 'service dest':
         return v in ('default', 'postgres', 'pgbouncer') or (is_int(v) and 1 <= v <= 65535)
     elif t.startswith('enum:'):
@@ -504,9 +518,11 @@ def validate_pgsql_user(gvars, cls):
 
 
 DB_FIELDS = {
-    'name': 'str', 'baseline': 'str', 'pgbouncer': 'bool', 'schemas': 'str[]', 'extensions': 'list', 'comment': 'str',
+    'name': 'str', 'baseline': 'str', 'pgbouncer': 'bool', 'schemas': 'schema list', 'extensions': 'list', 'comment': 'str',
     'owner': 'str', 'template': 'str', 'encoding': 'str', 'locale': 'str', 'lc_collate': 'str', 'lc_ctype': 'str',
+    'locale_provider': 'enum:libc,icu,builtin', 'icu_locale': 'str', 'icu_rules': 'str', 'builtin_locale': 'str',
     'tablespace': 'str', 'allowconn': 'bool', 'revokeconn': 'bool', 'register_datasource': 'bool', 'connlimit': 'int',
+    'is_template': 'bool', 'strategy': 'enum:FILE_COPY,WAL_LOG,file_copy,wal_log', 'state': 'enum:create,absent,recreate',
     'pool_auth_user': 'str', 'pool_mode': 'enum:transaction,session,statement',
     'pool_size': 'int', 'pool_size_min': 'int',
     'pool_reserve': 'int', 'pool_connlimit': 'int',

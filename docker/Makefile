@@ -4,7 +4,7 @@
 # Ctime     :   2025-01-27
 # Mtime     :   2026-11-12
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license
-# Copyright :   2018-2025  Ruohang Feng / Vonng (rh@vonng.com)
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
 #
 # Quick Start:
@@ -274,8 +274,8 @@ rebuild: clean build run
 # Phony Targets
 #--------------------------------------------------------------#
 .PHONY: default help \
-        up down start stop restart pull deploy launch \
-        exec ssh log status ps conf pass \
+        up down start stop restart pull c config d deploy launch \
+        e exec s sshi ssh log status ps conf pass \
         source build buildnc push \
         run rm clean purge \
         save load rmi \

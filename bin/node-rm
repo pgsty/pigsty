@@ -2,7 +2,7 @@
 set -uo pipefail
 #==============================================================#
 # File      :   node-rm
-# Desc      :   Remove PostgreSQL Cluster / Remove Replicas
+# Desc      :   Remove Node from Pigsty
 # Ctime     :   2021-12-29
 # Mtime     :   2022-12-29
 # Path      :   bin/node-rm
@@ -38,18 +38,18 @@ function log_line()  { printf "${__CM}[$*] =====================================
 #--------------------------------------------------------------#
 # Param
 #--------------------------------------------------------------#
-IP_LIST=""
-if (($# == 1)); then
-  SELECTOR=$1
-  IP_LIST=$1
-else
-  SELECTOR=""
-  for ((i=1; i<=$#; i++))
-  do
-    IP_LIST="${IP_LIST} ${!i}"
-    SELECTOR="${SELECTOR},${!i}"
-  done
+if (($# == 0)); then
+  log_error "node selector is empty"
+  log_hint "bin/node-rm <cls|ip|selector> ..."
+  exit 1
 fi
+IP_LIST=""
+SELECTOR=""
+for ((i=1; i<=$#; i++))
+do
+  IP_LIST="${IP_LIST:+${IP_LIST} }${!i}"
+  SELECTOR="${SELECTOR:+${SELECTOR},}${!i}"
+done
 
 
 #--------------------------------------------------------------#
@@ -58,7 +58,7 @@ fi
 log_line "EXECUTE"
 log_warn "MAKE SURE ALL MODULES ON THAT NODE WERE REMOVED!"
 log_warn "remove node  ${IP_LIST}  from pigsty"
-log_hint "$ ./node.yml -l '${SELECTOR}'"
+log_hint "$ ./node-rm.yml -l '${SELECTOR}'"
 
 "${PIGSTY_HOME}/node-rm.yml" -l "${SELECTOR}"
 
