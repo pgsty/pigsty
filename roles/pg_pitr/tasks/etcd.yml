@@ -15,8 +15,30 @@
     ETCDCTL_USER: "root:{{ etcd_root_password }}"
   vars:
     pg_meta_prefix: "{{ pg_namespace }}/{{ (pg_shard ~ '/' ~ pg_group) if pg_mode == 'citus' else pg_cluster }}"
-  shell: etcdctl del "{{ pg_meta_prefix }}/" --prefix=true
+  # Keep the last reset UUID outside Patroni's keyspace so retries can reuse it.
+  shell: |
+    set -e
+    receipt={{ ('/pigsty/pitr' ~ pg_meta_prefix) | quote }}
+    generation={{ pitr_handoff.stdout.split()[1] | quote }}
+    previous=$(etcdctl get "$receipt" --print-value-only)
+    if [[ "$previous" == "$generation" ]]; then echo REUSED; exit 0; fi
+    compare="version(\"$receipt\") = \"0\""
+    if [[ -n "$previous" ]]; then compare="value(\"$receipt\") = \"$previous\""; fi
+    etcdctl txn <<TXN
+    version("{{ pg_meta_prefix }}/leader") = "0"
+    $compare
+
+    del {{ pg_meta_prefix }}/ --prefix
+    put $receipt $generation
+
+    get {{ pg_meta_prefix }}/leader --keys-only
+
+    TXN
   args: { executable: /bin/bash }
-  ignore_errors: true
+  register: pitr_etcd_txn
+  until: pitr_etcd_txn.rc != 0 or pitr_etcd_txn.stdout == 'REUSED' or pitr_etcd_txn.stdout.startswith('SUCCESS')
+  changed_when: pitr_etcd_txn.stdout.startswith('SUCCESS')
+  retries: 60
+  delay: 2
   no_log: true
 ...

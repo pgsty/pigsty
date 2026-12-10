@@ -14,10 +14,24 @@
   become: true
   hosts: all
   gather_facts: no
+  any_errors_fatal: true
+  strategy: linear
   roles:
     - { role: node_id  ,tags: [id,node-id] } # get node identity (always)
     - { role: pg_id    ,tags: [id,pg-id]   } # get pgsql identity (always)  
     - { role: pg_pitr  ,tags: [pg_pitr] ,when: pg_pitr is defined and pg_pitr is mapping }
+
+# The primary publishes the backup in the first play. Each replica can now
+# restore, start Patroni and reach streaming without waiting for slower peers.
+- name: Join replicas to the recovered primary
+  hosts: all
+  become: true
+  gather_facts: no
+  strategy: free
+  tasks:
+    - import_role: { name: pg_pitr, tasks_from: replica }
+      when: pg_pitr is defined and pg_pitr is mapping and pg_role != 'primary' and not ansible_check_mode
+      tags: [ pg_pitr, up, start, replica ]
 
 #--------------------------------------------------------------#
 # Usage
@@ -26,28 +40,31 @@
 # 
 # pg_pitr:                        # define a PITR task
 #   cluster: "some_pg_cls_name"   # Source cluster name (stanza), defaults to pg_cluster
-#   type: default                 # Recovery target type: default, time, xid, name, lsn, immediate
+#   # Choose one target. Omit all for continuous WAL replay.
 #   time: "2025-01-01 10:00:00+00" # Recovery target time in UTC format (YYYY-MM-DD HH:MM:SS+00)
-#   name: "some_restore_point"    # Recovery target: named restore point, exclusive with time, xid, lsn
-#   xid:  "100000"                # Recovery target: transaction ID, exclusive with time, name, lsn
-#   lsn:  "0/3000000"             # Recovery target: log sequence number, exclusive with time, name, xid
+#   # name: "some_restore_point"    # Recovery target: named restore point, exclusive with time, xid, lsn
+#   # xid: "100000"                # Recovery target: transaction ID, exclusive with time, name, lsn
+#   # lsn: "0/3000000"             # Recovery target: log sequence number, exclusive with time, name, xid
+#   # type: immediate             # First consistent point in the selected backup
 #   set: latest                   # Backup set to restore from, 'latest' by default
 #   timeline: latest              # Target timeline, can be an integer, 'latest' by default
 #   exclusive: false              # Exclude the target point, default false
 #   action: pause                 # Post-recovery action: pause, promote, shutdown
+#   replica: preserve             # preserve until up, pre-restore with delta, or stream with basebackup
+#   repo_shared: false            # True for a POSIX repository already mounted on every member
 #   archive: true                 # Preserve archive settings? true by default
 #   db_include: []                # Include only these databases
 #   db_exclude: []                # Exclude these databases
-#   link_map: {}                  # Tablespace link mappings
+#   link_map: {}                  # PGDATA symlink mappings, for example pg_wal
 #   process: 4                    # Parallel restore processes (defaults to node_cpu)
 #   repo: {}                      # Repository to restore from (defaults to pgbackrest_repo[pgbackrest_method])
-#   backup: false                 # Backup existing data to /pg/data-backup before restore?
+#   backup: false                 # Move self-contained primary PGDATA to an unused <data>-backup path
 #   data: /pg/data                # where to restore the data
 #   port: 5432                    # listen port of the recovered instance
 #
 # Tutorial: https://pigsty.io/docs/pgsql/backup/restore
 #
-# pg_pitr: { }  # restore to the latest status (wal archive stream end)
+# pg_pitr: { }  # replay to the end of the continuously readable WAL
 # pg_pitr: { time: "2025-12-25 12:00:00+00" }
 # pg_pitr: { lsn: "0/4001C80" }
 # pg_pitr: { xid: "250000" }
@@ -70,17 +87,17 @@
 #   - stop             : # stop patroni and postgres service
 #     - stop_patroni   : # stop patroni service
 #     - stop_postgres  : # stop postgres service
-# pitr                 : # perform the PITR procedure
+# pitr                 : # restore primary and prepare opted-in replicas in parallel
 #   - config           : # generate pgbackrest config and restore script
 #   - backup           : # perform optional backup to original data
 #   - restore          : # run the pgbackrest restore command
-#   - recovery         : # start postgres and complete recovery
+#   - recovery         : # wait for PostgreSQL to reach the requested recovery target
 #   - verify           : # verify the recovered cluster control data
 # up:                  : # start postgres / patroni and resume ha
-#   - etcd             : # clean up etcd metadata before launching
+#   - etcd             : # clean up etcd metadata after verifying the recovery target
 #   - start            : # start patroni and postgres service
-#     - start_postgres : # start postgres service
-#     - start_patroni  : # start patroni service
+#     - primary        : # finish at the target, start Patroni and confirm a writable leader
+#     - replica        : # restore one new-timeline backup on replicas in parallel and verify streaming
 #   - resume           : # resume patroni auto failover
 #--------------------------------------------------------------#
 ...

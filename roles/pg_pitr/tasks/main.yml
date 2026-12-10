@@ -1,51 +1,44 @@
 ---
-#--------------------------------------------------------------#
-# PRINT PITR PLAN                                        [print]
-#--------------------------------------------------------------#
 - import_tasks: print.yml
   tags: [ print, always ]
 
-#--------------------------------------------------------------#
-# PAUSE PATRONI HA                                       [pause]
-#--------------------------------------------------------------#
+- name: require the cluster members participating in pitr
+  assert:
+    that:
+      - pg_cluster_members | difference(ansible_play_hosts_all) | length == 0
+      - pg_meta | selectattr('pg_pitr', 'defined') | selectattr('pg_pitr', 'mapping') | list | length == pg_cluster_size | int
+      - pitr_source_spec == hostvars[pg_primary_ip].pitr_source_spec
+    fail_msg: "Select the entire {{ pg_cluster }} cluster and use the same PITR source and target for all members."
+  tags: [ down, pause, stop, backup, restore, pgbackrest, recovery, pitr, up, etcd, pg_meta, start, primary, resume, replica ]
+
 - import_tasks: pause.yml
   tags: [ down, pause ]
 
-#--------------------------------------------------------------#
-# STOP SERVICES                                           [stop]
-#--------------------------------------------------------------#
-# stop_primary, stop_replica, stop_postgres
 - import_tasks: stop.yml
   tags: [ down, stop ]
 
-#--------------------------------------------------------------#
-# PERFORM PITR                                            [pitr]
-#--------------------------------------------------------------#
-# config, restore, recovery, verify
+- name: check patroni is stopped before restoring
+  command: systemctl show patroni --property=ActiveState --value
+  register: pitr_patroni_state
+  changed_when: false
+  failed_when: pitr_patroni_state.rc != 0 or pitr_patroni_state.stdout not in ['inactive', 'failed']
+  when: not ansible_check_mode
+  tags: [ pitr, backup, restore, pgbackrest, recovery ]
+
+- name: keep Patroni disabled during archive recovery
+  systemd: name=patroni enabled=no
+  when: patroni_enabled | bool
+  tags: [ pitr, backup, restore, pgbackrest, recovery ]
+
+- name: invalidate the previous recovery before changing the data
+  become_user: "{{ pg_dbsu }}"
+  command: flock -n /pg/tmp/pitr.lock rm -f /pg/tmp/pitr.state
+  args: { removes: /pg/tmp/pitr.state }
+  tags: down
+
 - import_tasks: pitr.yml
   tags: pitr
 
-#--------------------------------------------------------------#
-# REMOVE ETCD META                                        [etcd]
-#--------------------------------------------------------------#
-# remove the old cluster identifier from etcd
-- name: remove postgres metadata from etcd
-  tags: [ up, etcd, pg_meta ]
-  when:
-    - pg_role == 'primary'
-    - pg_cluster != ''
-    - pg_cluster != 'root'  # fail if you choose 'root' as cluster name
-    - groups['etcd'] is defined
-    - groups['etcd'] | length > 0
-    # - pg_pitr.cluster is defined
-    # - pg_pitr.cluster != pg_cluster
-  # wrapper owns tag selection; child always runs once included
-  include_tasks: { file: etcd.yml, apply: { tags: [ always ] } }
-
-#--------------------------------------------------------------#
-# START PRIMARY                                          [start]
-#--------------------------------------------------------------#
-# etcd start_primary start_replica
 - import_tasks: start.yml
-  tags: [ up, start ]
-...
+  when: pg_role == 'primary' and not ansible_check_mode
+  tags: up

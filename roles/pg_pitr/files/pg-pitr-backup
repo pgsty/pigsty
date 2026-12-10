@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Publish and consume a pgBackRest backup of one verified PITR generation."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+def run(*args):
+    return subprocess.check_output(args, universal_newlines=True).strip()
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def pgbackrest(args, *options):
+    return ["pgbackrest", "--config=" + args.config, "--stanza=" + args.stanza,
+            "--repo=1", *options]
+
+
+def metadata(args):
+    stanza, = json.loads(run(*pgbackrest(args, "--output=json", "info")))
+    return stanza
+
+
+def source_timeline(args):
+    stanza = metadata(args)
+    backup, = [b for b in stanza["backup"] if b["label"] == args.label]
+    require(backup["archive"]["start"], f"backup {args.label} has no starting WAL segment; select an online backup for PITR")
+    current = int(backup["archive"]["start"][:8], 16)
+    if args.target_timeline == "current" or (args.target_timeline == "latest" and args.immediate):
+        return current
+    if args.target_timeline != "latest":
+        base = 16 if args.target_timeline.startswith("0x") else 10
+        timeline = int(args.target_timeline, base)
+        require(0 < timeline <= 0xffffffff, "invalid PITR timeline")
+        return timeline
+    # pgBackRest resolves latest from this database history's .history files.
+    # Freeze the result before any recovering node can create another branch.
+    archive, = [a for a in stanza["archive"] if a["database"] == backup["database"]]
+    path = "archive/{}/{}".format(args.stanza, archive["id"])
+    names = run(*pgbackrest(args, "--filter=^[0-9A-F]{8}[.]history$", "repo-ls", path)).splitlines()
+    return max([current] + [int(name[:8], 16) for name in names])
+
+
+def backups_for(stanza, system_id):
+    db_ids = {db["id"] for db in stanza["db"] if str(db["system-id"]) == system_id}
+    return [b for b in stanza["backup"] if b["database"]["id"] in db_ids and not b.get("error")]
+
+
+def select_anchor(backups, generation, timeline):
+    matches = [b for b in backups if (b.get("annotation") or {}).get("pigsty-pitr") == generation]
+    require(len(matches) <= 1, "multiple backups carry this PITR generation")
+    if not matches:
+        return None
+    backup = matches[0]
+    require(backup["type"] == "incr" and backup["archive"]["start"][:8] == f"{timeline:08X}"
+            and backup["archive"]["stop"][:8] == f"{timeline:08X}" and backup["lsn"]["stop"],
+            "PITR backup does not belong to the recovered primary timeline")
+    return backup
+
+
+def primary_identity(args):
+    sql = """SELECT system_identifier, substring(pg_walfile_name(pg_current_wal_lsn()),1,8),
+                    pg_current_wal_flush_lsn(), current_setting('archive_mode')
+             FROM pg_control_system() WHERE NOT pg_is_in_recovery()
+             AND current_setting('transaction_read_only') = 'off'"""
+    result = run(args.bin / "psql", "-XAtqw", "-v", "ON_ERROR_STOP=1", "-h", args.socket,
+                 "-p", str(args.port), "-d", "postgres", "-c", sql)
+    system_id, timeline, lsn, archive = result.split("|")
+    return system_id, int(timeline, 16), lsn, archive
+
+
+def publish(args):
+    marker = args.data / "pigsty-pitr.generation"
+    require(marker.read_text().strip() == args.generation, "primary generation changed")
+    system_id, timeline, lsn, archive = primary_identity(args)
+    result = dict(generation=args.generation, system_id=system_id, timeline=timeline, lsn=lsn, label=None)
+    if args.basebackup or archive == "off":
+        return result
+    stanza = metadata(args)
+    receipt = Path("/pg/tmp/pitr-backup." + args.generation)
+    if stanza["status"]["code"] in (1, 2):  # No compatible incremental chain in the destination.
+        require(not receipt.exists(), "destination no longer contains the published PITR backup")
+        return result
+    require(stanza["status"]["code"] == 0, "destination backup repository is unavailable")
+    backups = backups_for(stanza, system_id)
+    if not backups or str(max(stanza["db"], key=lambda db: db["id"])["system-id"]) != system_id:
+        require(not receipt.exists(), "destination database history changed after publishing the PITR backup")
+        return result
+    backup = select_anchor(backups, args.generation, timeline)
+    if receipt.exists():
+        require(backup and receipt.read_text().strip() == backup["label"],
+                "previously published PITR backup is missing; check retention or use the streaming fallback")
+    if not backup:
+        # The annotation survives a controller crash after pgBackRest commits the
+        # backup, including the window before the controller receives its label.
+        subprocess.run(pgbackrest(args, "--type=incr", "--no-expire-auto", "--start-fast",
+                                  "--annotation=pigsty-pitr=" + args.generation, "backup"),
+                       stdout=sys.stderr, check=True)
+        backup = select_anchor(backups_for(metadata(args), system_id), args.generation, timeline)
+        require(backup, "pgBackRest did not publish the annotated incremental backup")
+    require(primary_identity(args)[:2] == (system_id, timeline) and marker.read_text().strip() == args.generation,
+            "primary changed while publishing PITR backup")
+    if not receipt.exists():
+        tmp = receipt.with_name(receipt.name + ".tmp")
+        tmp.write_text(backup["label"] + "\n")
+        tmp.replace(receipt)
+    result.update(label=backup["label"], lsn=backup["lsn"]["stop"])
+    return result
+
+
+def join(args):
+    anchor = json.loads(args.anchor)
+    generation = anchor["generation"]
+    marker = args.data / "pigsty-pitr.generation"
+    done = Path("/pg/tmp/pitr-replica.done")
+    backup = select_anchor(backups_for(metadata(args), anchor["system_id"]), generation, anchor["timeline"])
+    require(backup and backup["label"] == anchor["label"] and backup["lsn"]["stop"] == anchor["lsn"],
+            "replica cannot verify the exact new-timeline backup in its repository")
+    if done.exists() and marker.exists() and done.read_text() == marker.read_text() and marker.read_text().strip() == generation:
+        return
+    require(run("systemctl", "show", "patroni", "--property=ActiveState", "--value") in ("inactive", "failed"),
+            "stop replica Patroni before restoring")
+    status = subprocess.run([args.bin / "pg_ctl", "-D", args.data, "status"], stdout=subprocess.DEVNULL)
+    require(status.returncode in (3, 4), "replica PostgreSQL is running or its status is unknown")
+    options = ["--delta", "--type=standby", "--set=" + backup["label"],
+               "--target-timeline=" + str(anchor["timeline"])]
+    wal = args.data / "pg_wal"
+    if wal.is_symlink() and not re.search(r"^link-map=pg_wal=", Path(args.config).read_text(), re.M):
+        options.append("--link-map=pg_wal=" + str(wal.resolve(strict=True)))
+    args.data.mkdir(parents=True, exist_ok=True)
+    subprocess.run(pgbackrest(args, *options, "restore"), stdout=sys.stderr, check=True)
+    require(marker.read_text().strip() == generation and (args.data / "standby.signal").is_file()
+            and not (args.data / "recovery.signal").exists(), "restored PGDATA is not the verified standby")
+    dynamic = args.data / "patroni.dynamic.json"
+    if dynamic.exists():
+        dynamic.unlink()
+    tmp = done.with_suffix(".tmp")
+    tmp.write_text(generation + "\n")
+    tmp.replace(done)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("operation", choices=("timeline", "publish", "join"))
+    parser.add_argument("--config", required=True)
+    parser.add_argument("--stanza", required=True)
+    parser.add_argument("--data", type=Path, default=Path("/pg/data"))
+    parser.add_argument("--bin", type=Path, default=Path("/usr/pgsql/bin"))
+    parser.add_argument("--label")
+    parser.add_argument("--target-timeline", default="latest")
+    parser.add_argument("--immediate", action="store_true")
+    parser.add_argument("--socket", default="/var/run/postgresql")
+    parser.add_argument("--port", type=int, default=5432)
+    parser.add_argument("--generation")
+    parser.add_argument("--anchor")
+    parser.add_argument("--basebackup", action="store_true")
+    args = parser.parse_args()
+    os.umask(0o077)
+    if args.operation == "timeline":
+        print(source_timeline(args))
+        return
+    with open("/pg/tmp/pitr.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.operation == "publish":
+            print(json.dumps(publish(args)))
+        else:
+            join(args)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"PITR backup: {exc}")

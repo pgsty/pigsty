@@ -1,10 +1,9 @@
 {% macro abort(error) %}{{ None['[ERROR] ' ~ error][0] }}{% endmacro %}
 {% set p = pg_pitr                   | default({})           %}
-{% set pitr_repo       = p.repo      | default(pgbackrest_repo[pgbackrest_method]) %}
 {% set pitr_cluster    = p.cluster   | default(pg_cluster) | string %}
 {% set pitr_type       = p.type      | default('default')  | string %}
-{% set pitr_action     = p.action    | default('pause')    | string %}
-{% set pitr_set        = p.set       | default('latest')   | string %}
+{% set pitr_action     = p.action | default('pause') if pg_role == 'primary' else 'pause' %}
+{% set pitr_set = p.set | default('latest') | string if pg_role == 'primary' else 'latest' %}
 {% set pitr_timeline   = p.timeline  | default('latest')   | string %}
 {% set pitr_data       = p.data      | default(pg_data)    | string %}
 {% set cmd_args = [] %}
@@ -13,6 +12,9 @@
 {% if pitr_type not in ['default','immediate','time','lsn','xid','name'] %}
 {{ abort("invalid pg_pitr.type: " + pitr_type) }}
 {% endif %}
+{% if pitr_type in ['time','xid','lsn','name'] and pitr_type not in p %}
+{{ abort("missing pg_pitr." + pitr_type + " recovery target") }}
+{% endif %}
 {% if p.time is defined %}
 {% if p.lsn is defined or p.xid is defined or p.name is defined or p.type|default('time') != 'time' %}
 {{ abort("invalid pitr target provided!") }}
@@ -20,7 +22,7 @@
 {% set pitr_type = 'time' %}
 {% set pitr_target = p.time %}
 {% set cmd_args = cmd_args + ['--type=time'] %}
-{% set cmd_args = cmd_args + ['--target="' + p.time + '"'] %}
+{% set cmd_args = cmd_args + ['--target=' + p.time] %}
 {% endif %}
 {% if p.name is defined %}
 {% if p.lsn is defined or p.xid is defined or p.time is defined or p.type|default('name') != 'name' %}
@@ -28,7 +30,7 @@
 {% endif %}
 {% set pitr_type = 'name' %}
 {% set cmd_args = cmd_args + ['--type=name'] %}
-{% set cmd_args = cmd_args + ['--target="' + p.name + '"'] %}
+{% set cmd_args = cmd_args + ['--target=' + p.name] %}
 {% endif %}
 {% if p.xid is defined %}
 {% if p.lsn is defined or p.name is defined or p.time is defined or p.type|default('xid') != 'xid' %}
@@ -72,11 +74,11 @@
 {% set cmd_args = cmd_args + ['--target-action=' + pitr_action] %}
 {% endif %}
 {% endif %}
-{% if pitr_timeline|string != 'latest' %}
+{% if pg_role == 'primary' and pitr_type != 'immediate' and pitr_timeline|string != 'latest' %}
 {% set cmd_args = cmd_args + ['--target-timeline=' + pitr_timeline|string] %}
 {% endif %}
 {% if pitr_set != 'latest' %}
 {% set cmd_args = cmd_args + ['--set=' + pitr_set] %}
 {% endif %}
-{% set cmd_args = cmd_args + ['--force'] %}
-/usr/bin/pgbackrest {{ cmd_args|join(' ') }} restore
+{% set cmd_args = cmd_args + ['--delta'] %}
+/usr/bin/pgbackrest {{ cmd_args | map('quote') | join(' ') }} restore

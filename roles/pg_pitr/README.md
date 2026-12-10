@@ -4,7 +4,7 @@
 
 | **Module**        | [PGSQL](https://pigsty.io/docs/pgsql) |
 |-------------------|---------------------------------------|
-| **Docs**          | https://pigsty.io/docs/pgsql/pitr     |
+| **Docs**          | https://pigsty.io/docs/pgsql/backup/restore/ |
 | **Related Roles** | `pgsql`, `pg_id`, `node_id`           |
 
 
@@ -16,7 +16,7 @@ The `pg_pitr` role performs **Point-In-Time Recovery** (PITR) for PostgreSQL clu
 - Restore to a specific transaction ID (XID)
 - Restore to a specific Log Sequence Number (LSN)
 - Restore to a named restore point
-- Restore to the end of WAL archives (latest state)
+- Replay the continuous WAL available to PostgreSQL (default target)
 - Restore from one cluster's backup to another cluster
 
 **WARNING**: This is a **DANGEROUS** operation that will replace existing data. Always verify backups and test in non-production environments first.
@@ -44,7 +44,12 @@ roles/pg_pitr/
 │   ├── stop.yml              # [stop] Stop services
 │   ├── pitr.yml              # [pitr] Execute PITR restore
 │   ├── etcd.yml              # [etcd] Clean up DCS metadata
-│   └── start.yml             # [start] Start services
+│   ├── start.yml             # [start] Hand the verified primary to Patroni
+│   └── replica.yml           # [replica] Join replicas in parallel and verify streaming
+├── files/
+│   ├── pg-recovery           # Verify archive recovery and finish at the target
+│   ├── pg-pitr-backup        # Publish and consume one new-timeline incremental backup
+│   └── pg-clone-replica      # Streaming fallback for replicas without a compatible backup chain
 └── templates/
     ├── command               # pgBackRest restore command
     ├── pg-restore            # Restore wrapper script
@@ -67,7 +72,7 @@ pg_pitr (full role)
 │       ├── stop_patroni       # Stop Patroni
 │       └── stop_postgres      # Stop PostgreSQL
 │
-├── pitr                       # Execute PITR
+├── pitr                       # Restore the primary and prepare selected replicas
 │   ├── config                 # Generate pgBackRest config
 │   ├── backup                 # Backup existing data (optional)
 │   ├── restore                # Execute pgBackRest restore
@@ -80,25 +85,40 @@ pg_pitr (full role)
     └── start                  # Start services
         ├── primary            # Start the primary
         ├── resume             # Resume Patroni HA
-        └── replica            # Start replicas
+        └── replica            # Restore the verified standby backup in parallel
             └── clonefrom      # Disable clonefrom before launch
 ```
 
-The `etcd` / `pg_meta` step is included only on the declared primary and only
-when the canonical `etcd` inventory group exists and is non-empty. Otherwise,
-the startup phase skips DCS deletion and proceeds with service startup.
+Select the whole cluster and supply the same `pg_pitr` settings for each stage.
+`down` stops Patroni on every member and disables its automatic startup.
+`pitr` lets pgBackRest select the source backup on the inventory primary.
+With `pg_pitr.replica: delta`, replicas start checksum delta restores from
+that exact label while the primary is restoring. The play records the
+numeric source timeline before replay, including when the plan says
+`latest`. At an explicit target replicas pause and
+shut down. For the default target their restored files stay
+offline. Standalone recovery accepts local socket connections only.
+
+With `pg_pitr: {}`, PostgreSQL replays the WAL it can read in sequence.
+After the consistency point, a missing segment or archive read error can end
+recovery even when later segments exist. Specify an LSN or named restore
+point when the recovery must reach a known position.
+
+The driver checks PostgreSQL's target message and terminal state in a log
+unique to the physical restore UUID and startup attempt. The operator link
+`/pg/tmp/recovery.log` points to the current attempt. An unreachable target
+fails recovery and blocks handoff to Patroni. Correct the target and rerun `pitr`.
+The `up` stage requires a verified restore for the supplied plan and, for
+Patroni handoff, its configured data directory and port.
 
 ### Usage Examples
 
 ```bash
-# Execute only the restore phase (assumes services already stopped)
-./pgsql-pitr.yml -l pg-meta -e '{"pg_pitr": {...}}' -t pitr
-
-# Stop services only (for manual intervention)
-./pgsql-pitr.yml -l pg-meta -e '{"pg_pitr": {...}}' -t down
-
-# Start services after manual recovery
-./pgsql-pitr.yml -l pg-meta -e '{"pg_pitr": {...}}' -t up
+# Use the plan in pitr.yml for all three stages.
+./pgsql-pitr.yml -i pigsty.yml -l pg-meta -e @pitr.yml -t down
+./pgsql-pitr.yml -i pigsty.yml -l pg-meta -e @pitr.yml -t pitr
+# Inspect the target on the primary before handing it back to Patroni.
+./pgsql-pitr.yml -i pigsty.yml -l pg-meta -e @pitr.yml -t up
 ```
 
 
@@ -113,14 +133,12 @@ pg_pitr:
   # Source cluster (stanza name), defaults to pg_cluster
   cluster: "pg-meta"
 
-  # Recovery target type: default, time, xid, name, lsn, immediate
-  type: default
-
-  # Recovery targets (mutually exclusive)
+  # Choose one target. Omit the target for continuous WAL replay.
   time: "2025-01-01 10:00:00+00"  # UTC timestamp
-  xid: "100000"                    # Transaction ID
-  name: "restore_point_name"       # Named restore point
-  lsn: "0/3000000"                 # Log Sequence Number
+  # xid: "100000"                  # Transaction ID
+  # name: "restore_point_name"     # Named restore point
+  # lsn: "0/3000000"               # Log Sequence Number
+  # type: immediate                # First consistent point
 
   # Backup set to restore from
   set: latest                      # 'latest' or specific backup label
@@ -131,8 +149,14 @@ pg_pitr:
   # Exclude the target point?
   exclusive: false
 
-  # Post-recovery action: pause, promote, shutdown
+  # Primary post-recovery action: pause, promote, shutdown
   action: pause
+
+  # Prepare replicas early with delta, retain their data until up with
+  # preserve (default), or request a streaming clone with basebackup
+  replica: preserve
+  # Set true only for a POSIX repository mounted at the same path on every node
+  repo_shared: false
 
   # Preserve archive settings after recovery? (set false for exploratory PITR)
   archive: true
@@ -141,7 +165,7 @@ pg_pitr:
   db_include: []                   # Include only these databases
   db_exclude: []                   # Exclude these databases
 
-  # Tablespace mappings
+  # PGDATA symlink mappings, for example pg_wal
   link_map: {}
 
   # Parallel restore processes (defaults to CPU count)
@@ -162,7 +186,7 @@ pg_pitr:
 
 | Type        | Description              | Example                  |
 |-------------|--------------------------|--------------------------|
-| `default`   | Latest consistent point  | End of WAL stream        |
+| `default`   | End of readable WAL      | `pg_pitr: {}`            |
 | `time`      | Specific timestamp (UTC) | `2025-12-25 12:00:00+00` |
 | `xid`       | Transaction ID           | `250000`                 |
 | `name`      | Named restore point      | `before_migration`       |
@@ -198,18 +222,18 @@ pg_pitr:
    ├── Backup Existing       [backup] (optional)
    │   └── Move <data> to <data>-backup
    ├── Restore Data          [restore]
-   │   └── pgbackrest restore
+   │   └── Restore the chosen label in parallel on participating nodes
    ├── Start Recovery        [recovery]
    │   └── Start PostgreSQL in recovery mode
    └── Verify                [verify]
        └── Check pg_controldata
 
 4. Startup Phase             [up]
-   ├── Clean DCS             [etcd, primary + non-empty etcd group]
-   │   └── Remove old cluster metadata
-   └── Start Services        [start]
-       ├── Start PostgreSQL
-       └── Start Patroni
+   ├── Finish recovery at the target (resume a target pause or restart a target shutdown)
+   ├── Clean old DCS metadata on the primary when the etcd group is populated
+   ├── Start Patroni and verify leadership and read-write transactions
+   ├── Take one incremental backup on the recovered primary for all replicas
+   └── Restore the exact label in standby mode in parallel and verify WAL replay
 ```
 
 ### Data Safety
@@ -220,6 +244,42 @@ The role can optionally backup existing data before restore:
 pg_pitr:
   backup: true  # Moves the restore destination to <data>-backup
 ```
+
+This option moves a self-contained primary data directory. The role requires
+the `<data>-backup` path to be free. Back up external WAL and tablespaces
+separately before restoring such a layout. Replica policy can be set
+per member while keeping the target fields identical. Selecting `delta`
+overwrites that replica's old files during `pitr`, even if the target later
+proves unreachable. Select `preserve` on a member to keep its old PGDATA up
+to handoff. Exploratory restores to an alternate path/port or with
+`archive: false` also defer replica preparation.
+
+`up` finishes recovery on the primary and checks Patroni leadership. It
+then takes one incremental backup in the **destination** stanza, annotated
+with the restore UUID. Each replica verifies the label, system identifier,
+timeline and backup stop LSN, restores with `--delta --type=standby`, and
+starts Patroni. The play waits for read-only recovery, a streaming receiver
+on the new timeline and replay through the backup stop LSN. Retries reuse
+the annotated backup and completed replica restores.
+
+Object storage is accessed directly. For a node-local POSIX repository
+replicas use pgBackRest SSH transport to the primary as the database OS
+user. Set `repo_shared: true` for a shared mount. An unavailable configured
+repository fails the operation. A disabled archive, a missing compatible
+destination backup chain, or an explicit `replica: basebackup` uses a
+streaming base backup from the recovered primary. A single-node recovery
+does not need a replica backup.
+
+For a cross-cluster restore, `pg_pitr.cluster` and `pg_pitr.repo` select
+the source. Ongoing archiving uses the destination stanza and repository in
+`/etc/pgbackrest/pgbackrest.conf`. If the old destination stanza belongs
+to a different system identifier, configure a fresh destination repository
+path and create its stanza. Verify archiving with `pgbackrest --stanza=TARGET
+check` and take a full backup on the recovered primary.
+
+If a streaming clone is interrupted and leaves an unrecognised partial
+PGDATA, inspect the failed replica and provide an empty clone destination
+before retrying `up`. Completed replicas reuse their existing data.
 
 
 ## Troubleshooting

@@ -1,109 +1,127 @@
 ---
-#--------------------------------------------------------------#
-# Launch patroni primary                               [primary]
-#--------------------------------------------------------------#
-- name: launch patroni primary
-  tags: primary
-  any_errors_fatal: true
-  when: pg_role == 'primary'
+- name: prepare the verified primary for Patroni
+  tags: [ start, primary, etcd, pg_meta ]
+  become_user: "{{ pg_dbsu }}"
   block:
+    - name: check the restore matches the Patroni data directory and port
+      shell: test {{ pitr_data | quote }} -ef {{ pg_data | quote }} && test {{ pitr_port | string | quote }} = {{ pg_port | string | quote }}
+      changed_when: false
 
-    - name: shutdown postgres primary manually
-      ignore_errors: true
-      become_user: "{{ pg_dbsu }}"
+    - name: read the primary handoff state
+      command: "{{ pitr_driver }} status"
+      register: pitr_handoff
+      changed_when: false
+      failed_when: >-
+        pitr_handoff.rc != 0 or (pitr_restored.stdout_lines is defined and
+        pitr_handoff.stdout.split()[-1] != pitr_restored.stdout_lines[-1].split()[-1])
+
+    - name: confirm old replicas are stopped before handing over leadership
+      delegate_to: "{{ item }}"
+      become_user: "{{ hostvars[item].pg_dbsu | default(pg_dbsu) }}"
+      loop: "{{ pg_cluster_replicas }}"
+      when: pitr_handoff.stdout.split() | first != 'patroni'
       shell: |
-        rm -rf "{{ pg_data }}/patroni.dynamic.json"
-        "{{ pg_bin_dir }}/pg_ctl" stop -D "{{ pg_data }}" || /bin/true
-      args: { executable: /bin/bash }
+        case "$(systemctl show patroni --property=ActiveState --value)" in inactive|failed) ;; *) exit 1 ;; esac
+        if test -d {{ hostvars[item].pg_data | default(pg_data) | quote }}; then
+          {{ hostvars[item].pg_bin_dir | default(pg_bin_dir) | quote }}/pg_ctl status -D {{ hostvars[item].pg_data | default(pg_data) | quote }} && exit 1
+          test "$?" -eq 3
+        fi
+      changed_when: false
+
+    - name: finish archive recovery at the verified target
+      command: "{{ pitr_driver }} finish {{ pitr_handoff.stdout.split()[1] }}"
+      async: 86400
+      poll: 5
+      register: pitr_finish
+      changed_when: pitr_finish.stdout | length > 0
+
+    - name: check the verified handoff is still current
+      command: "{{ pitr_driver }} status"
+      register: pitr_ready
+      changed_when: false
+      failed_when: pitr_ready.rc != 0 or pitr_ready.stdout.split()[-1] != pitr_handoff.stdout.split()[1]
+
+- name: remove old postgres metadata from etcd
+  tags: [ etcd, pg_meta, start, primary ]
+  when:
+    - pitr_ready.stdout.split() | first == 'prepared'
+    - groups['etcd'] | default([]) | length > 0
+  include_tasks: { file: etcd.yml, apply: { tags: [ always ] } }
+
+- name: start Patroni on the recovered primary
+  tags: [ start, primary ]
+  block:
+    - name: record Patroni handoff before starting the service
+      command: "{{ pitr_driver }} handoff {{ pitr_handoff.stdout.split()[1] }}"
+      become_user: "{{ pg_dbsu }}"
+      when: pitr_ready.stdout.split() | first == 'prepared'
 
     - name: launch patroni primary
-      systemd: name=patroni state=restarted enabled=yes daemon_reload=yes
+      systemd: name=patroni state=started enabled=yes
 
-    - name: wait for patroni primary
-      wait_for: host={{ inventory_hostname }} port={{ patroni_port }} state=started timeout=60
-
-    - name: check postgres primary ready
+- name: verify Patroni owns the recovered primary
+  tags: [ start, primary, resume, replica ]
+  block:
+    - name: read recovery generation
+      command: "{{ pitr_driver }} status"
       become_user: "{{ pg_dbsu }}"
-      shell: |
-        {{ pg_bin_dir }}/pg_isready -t 5 -p {{ pg_port }}
-      register: result
-      retries: 12
-      until: result.rc == 0
-      delay: 5
+      register: pitr_primary_state
+      changed_when: false
+      failed_when: pitr_primary_state.rc != 0 or pitr_primary_state.stdout.split() | first != 'patroni'
 
+    - name: wait for the writable Patroni leader
+      uri:
+        url: "{{ 'https' if patroni_ssl_enabled | default(false) | bool else 'http' }}://{{ inventory_hostname }}:{{ patroni_port }}/primary"
+        ca_path: "{{ '/pg/cert/ca.crt' if patroni_ssl_enabled | default(false) | bool else omit }}"
+        use_proxy: false
+      register: pitr_leader
+      until: pitr_leader.status == 200
+      retries: 60
+      delay: 2
 
+    - name: check PostgreSQL accepts read-write transactions
+      become_user: "{{ pg_dbsu }}"
+      command: >-
+        {{ pg_bin_dir }}/psql -XAtqw -h {{ pg_localhost | default('/var/run/postgresql') | quote }} -p {{ pg_port }} -d postgres
+        -c "SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only') = 'off'"
+      register: pitr_writable
+      changed_when: false
+      failed_when: pitr_writable.rc != 0 or pitr_writable.stdout != 't'
 
-#--------------------------------------------------------------#
-# Resume Patroni HA                                     [resume]
-#--------------------------------------------------------------#
+    - name: record the verified primary for replica rebuilds
+      set_fact:
+        pitr_generation: "{{ pitr_primary_state.stdout.split()[1] }}"
+
+- name: publish one backup for all replicas
+  tags: [ start, replica ]
+  when: pg_cluster_size | int > 1
+  block:
+    - name: find or take the incremental backup of this recovered primary
+      become_user: "{{ pg_dbsu }}"
+      command: >-
+        /pg/bin/pg-pitr-backup publish --config /etc/pgbackrest/pgbackrest.conf --stanza {{ pg_cluster | quote }}
+        --data {{ pg_data | quote }} --bin {{ pg_bin_dir | quote }} --port {{ pg_port }}
+        --socket {{ pg_localhost | default('/var/run/postgresql') | quote }} --generation {{ pitr_generation | quote }}
+        {{ '--basebackup' if (not pg_pitr.archive | default(true) | bool or not pgbackrest_enabled | bool or
+        pg_meta | rejectattr('pg_role', 'equalto', 'primary') | map(attribute='pg_pitr.replica', default='preserve') | unique | list == ['basebackup']) else '' }}
+      async: 86400
+      poll: 3
+      register: pitr_published
+      changed_when: "'new backup label =' in pitr_published.stderr"
+
+    - name: record the backup identity for parallel replica restores
+      set_fact:
+        pitr_anchor: "{{ pitr_published.stdout | from_json }}"
+
 - name: resume patroni ha
   become_user: "{{ pg_dbsu }}"
-  tags: [ up, resume ]
-  ignore_errors: true
+  tags: [ start, resume ]
   shell: |
-    {% if pg_mode|default('pgsql') == 'citus' %} 
-    OUTPUT=$(/usr/bin/patronictl -c /etc/patroni/patroni.yml resume {{ pg_shard }} --group {{ pg_group }} 2>&1)
-    RET=$?
-    {% else %}
-    OUTPUT=$(/usr/bin/patronictl -c /etc/patroni/patroni.yml resume {{ pg_cluster }} 2>&1)
-    RET=$?
-    {% endif %}
-    if [ $RET -eq 0 ]; then
-        echo "Patroni resume successfully."
-        exit 0
+    if output=$(patronictl -c /etc/patroni/patroni.yml resume {{ pg_shard if pg_mode == 'citus' else pg_cluster }} {{ '--group ' ~ pg_group if pg_mode == 'citus' else '' }} 2>&1); then
+      echo "$output"
     else
-        if echo "$OUTPUT" | grep -qi 'is not paused'; then
-            echo "Patroni already resumed"
-            exit 0
-        else
-            echo "Failed to resume patroni $RET, please check the logs."
-            echo "$OUTPUT"
-            exit 1
-        fi
+      echo "$output"; echo "$output" | grep -qi 'is not paused'
     fi
-
-
-
-#--------------------------------------------------------------#
-# Launch patroni replica                               [replica]
-#--------------------------------------------------------------#
-- name: launch patroni replicas
-  tags: replica
-  any_errors_fatal: true
-  when: pg_role != 'primary'
-  throttle: 1
-  block:
-
-    - name: shutdown postgres replica manually
-      ignore_errors: true
-      become_user: "{{ pg_dbsu }}"
-      shell: |
-        rm -rf "{{ pg_data }}/patroni.dynamic.json"
-        "{{ pg_bin_dir }}/pg_ctl" stop -D "{{ pg_data }}" || /bin/true
-      args: { executable: /bin/bash }
-
-    - name: disable clonefrom before launching patroni replica
-      tags: clonefrom
-      replace:
-        path: /etc/patroni/patroni.yml
-        regexp: 'clonefrom:\s*true'
-        replace: 'clonefrom: false'
-
-    - name: launch patroni replica
-      systemd: name=patroni state=restarted enabled=yes daemon_reload=yes
-
-    - name: wait for patroni replica
-      wait_for: host={{ inventory_hostname }} port={{ patroni_port }} state=started timeout=30
-
-    - name: wait for postgres replica
-      wait_for: host={{ inventory_hostname }} port={{ pg_port }} state=started timeout=86400
-
-    - name: check postgres replica ready
-      become_user: "{{ pg_dbsu }}"
-      shell: |
-        {{ pg_bin_dir }}/pg_isready -t 5 -p {{ pg_port }}
-      register: result
-      retries: 6
-      until: result.rc == 0
-      delay: 5
+  register: pitr_resume
+  changed_when: "'is not paused' not in (pitr_resume.stdout | lower)"
 ...

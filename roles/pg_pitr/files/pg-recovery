@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# Drive pgBackRest archive recovery and the subsequent Patroni handoff.
+# Arguments are supplied by the pg_pitr role. Run as the database OS user.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+data=$1 port=$2 bin=$3 plan=$4 action=$5 operation=$6
+state=/pg/tmp/pitr.state
+log=/pg/tmp/recovery.log
+attempt=''
+timeline=''
+
+fail() { echo "PITR: $* (see $log)" >&2; exit 1; }
+running() { "$bin/pg_ctl" -D "$data" status >/dev/null 2>&1; }
+sql() { "$bin/psql" -XAtqw -v ON_ERROR_STOP=1 -h /pg/tmp -p "$port" -d postgres -c "$1"; }
+logged() { grep -Eq "^[0-9]+@LOG:  $1" "$log"; }
+
+# A failed verification must also fence a postmaster that unexpectedly left
+# recovery. Only call this after starting or resuming this restore.
+fail_replay() {
+    if running; then
+        "$bin/pg_ctl" -D "$data" -m fast stop || fail "could not stop unverified PostgreSQL: $*"
+    fi
+    fail "$@"
+}
+
+exec 9>/pg/tmp/pitr.lock
+flock -n 9 || fail "another PITR operation is running"
+
+# Store the plan and clone generation outside PGDATA, atomically across separate plays.
+save() {
+    phase=$1
+    local tmp
+    tmp=$(mktemp "${state}.XXXXXX")
+    printf '%s %s %s %s %s\n' "$plan" "$phase" "$generation" "${attempt:--}" "${timeline:--}" > "$tmp"
+    mv -f -- "$tmp" "$state"
+}
+
+start_replay() {
+    [[ -f "$data/recovery.signal" && ! -e "$data/standby.signal" ]] || fail "expected an archive restore in $data"
+    if running; then fail "PostgreSQL is already running on $data"; fi
+    # Publish an empty log belonging to this start before marking it in progress.
+    # recovery.log is only an operator convenience, never a source of evidence.
+    attempt=$(cat /proc/sys/kernel/random/uuid)
+    log="/pg/tmp/recovery.$generation.$attempt.log"
+    (set -o noclobber; : > "$log")
+    ln -sfn -- "$log" /pg/tmp/recovery.log
+    save "$1"
+    # One unrotated, English log per start. The private socket identifies this
+    # postmaster while the usual sockets remain available for staged inspection.
+    local i opts="-c port=$port -c listen_addresses='' -c unix_socket_directories=/pg/tmp,/var/run/postgresql,/tmp -c hot_standby=on"
+    opts+=" -c logging_collector=off -c log_destination=stderr -c lc_messages=C"
+    opts+=" -c log_min_messages=log -c log_error_verbosity=default -c log_line_prefix=%p@"
+    if [[ -n "$timeline" ]]; then opts+=" -c recovery_target_timeline=$timeline"; fi
+    if [[ "$action" == park ]]; then
+        opts+=" -c unix_socket_directories=/pg/tmp -c archive_mode=off -c recovery_target_action=pause"
+    fi
+    "$bin/pg_ctl" -D "$data" -l "$log" -o "$opts ${2:-}" -W start 9>&-
+    # -W returns before the postmaster creates its pid file.
+    for ((i=0; i<30; i++)); do
+        if running || logged 'database system is shut down'; then break; fi
+        sleep 1
+    done
+}
+
+wait_target() {
+    local expected=$1 result
+    while true; do
+        if ! running; then
+            if [[ "$expected" == shutdown ]] && logged 'recovery stopping ' && logged 'shutdown at recovery target'; then
+                save shutdown
+                return
+            fi
+            # A previous finish may have promoted and stopped before recording the result.
+            if [[ "$phase" == finishing && "$expected" == promote && ! -e "$data/recovery.signal" && ! -e "$data/standby.signal" ]] &&
+               logged 'recovery stopping ' && logged 'archive recovery complete' &&
+               "$bin/pg_controldata" "$data" | grep -E '^Database cluster state:[[:space:]]+shut down$' >/dev/null; then
+                save promoted
+                return
+            fi
+            fail "PostgreSQL exited before completing the requested recovery"
+        fi
+        result=$(sql "SELECT CASE WHEN NOT pg_is_in_recovery() THEN 'promoted' ELSE pg_get_wal_replay_pause_state() END" 2>/dev/null) || result=''
+        case "$result" in
+            paused)
+                if [[ "$expected" != pause ]] || ! logged 'recovery stopping '; then
+                    fail_replay "WAL replay paused before the requested target"
+                fi
+                save paused
+                return ;;
+            promoted)
+                [[ "$expected" == latest || "$expected" == promote ]] || fail_replay "unexpected promotion during $expected recovery"
+                if [[ "$expected" != latest ]] && ! logged 'recovery stopping '; then
+                    fail_replay "PostgreSQL left recovery without reaching the requested target"
+                fi
+                if [[ "$expected" == latest ]] && logged 'received promote request'; then
+                    fail_replay "archive replay was promoted before end of WAL"
+                fi
+                if [[ -e "$data/recovery.signal" ]] || ! logged 'archive recovery complete'; then
+                    fail_replay "incomplete archive recovery"
+                fi
+                save promoted
+                return ;;
+            '')
+                # PostgreSQL can pause for parameter changes before hot standby accepts SQL.
+                if tail -n 40 "$log" | grep -E '^[0-9]+@LOG:  recovery has paused' >/dev/null; then
+                    fail_replay "WAL replay paused before the requested target"
+                fi ;;
+        esac
+        sleep 2
+    done
+}
+
+if [[ "$operation" == restore ]]; then
+    shift 6
+    case "$(systemctl show patroni --property=ActiveState --value)" in
+        inactive|failed) ;;
+        *) fail "stop Patroni before restoring" ;;
+    esac
+    rm -f -- "$state"
+    if running; then "$bin/pg_ctl" -D "$data" -m fast stop; fi
+    mkdir -p -- "$data"
+    # Delta restore uses checksums and retains an existing separate WAL volume.
+    if [[ -L "$data/pg_wal" ]] && ! grep -Eq '^link-map=pg_wal=' /pg/conf/pitr.conf; then
+        set -- "$@" "--link-map=pg_wal=$(realpath -e "$data/pg_wal")"
+    fi
+    "$@"
+    [[ -f "$data/recovery.signal" && ! -e "$data/standby.signal" ]] || fail "pgBackRest did not configure archive recovery in $data"
+    generation=$(cat /proc/sys/kernel/random/uuid)
+    printf '%s\n' "$generation" > "$data/pigsty-pitr.generation"
+    save restored
+    echo "PITR restored $generation"
+    exit 0
+fi
+[[ -s "$state" ]] || fail "no completed pgBackRest restore"
+read -r saved_plan phase generation attempt timeline < "$state" || fail "invalid recovery state"
+if [[ "$attempt" == - ]]; then attempt=''; fi
+if [[ "$timeline" == - ]]; then timeline=''; fi
+[[ -z "$timeline" || "$timeline" =~ ^[1-9][0-9]*$ ]] || fail "invalid source timeline"
+[[ "$saved_plan" == "$plan" ]] || fail "the requested plan differs from the restored plan"
+if [[ -n "$attempt" ]]; then
+    [[ "$generation" =~ ^[0-9a-f-]{36}$ && "$attempt" =~ ^[0-9a-f-]{36}$ ]] || fail "invalid recovery generation or attempt"
+    log="/pg/tmp/recovery.$generation.$attempt.log"
+    [[ -f "$log" || "$phase" == prepared || "$phase" == patroni ]] || fail "missing log for this recovery attempt"
+elif [[ "$phase" != restored && "$phase" != prepared && "$phase" != patroni && "$phase" != staged ]]; then
+    fail "recovery evidence has no attempt ID; repeat the physical restore"
+fi
+if [[ "$operation" == finish || "$operation" == handoff ]]; then
+    [[ "${7:-}" == "$generation" ]] || fail "another restore replaced the verified data"
+fi
+[[ -f "$data/pigsty-pitr.generation" && "$(< "$data/pigsty-pitr.generation")" == "$generation" ]] || fail "PGDATA differs from the recorded restore"
+
+case "$operation" in
+    pin)
+        [[ "$phase" == restored && "${7:-}" =~ ^[1-9][0-9]*$ && "${8:-}" == "$generation" ]] || fail "cannot pin timeline for this restore"
+        timeline=$7
+        save restored ;;
+    recover)
+        [[ "${7:-}" != pinned || -n "$timeline" ]] || fail "repeat the restore stage to pin its source timeline"
+        if [[ "$action" == defer && "$phase" == restored ]]; then save staged; exit 0; fi
+        if [[ "$action" == park || "$action" == defer ]] && [[ "$phase" == staged ]]; then exit 0; fi
+        if [[ "$phase" == restored ]] || { [[ "$phase" == replaying && ! -s "$log" ]] && ! running; }; then
+            start_replay replaying
+        fi
+        if [[ "$action" == park ]]; then
+            if [[ "$phase" == replaying ]]; then wait_target pause; fi
+            [[ "$phase" == paused ]] || fail "cannot park replica from state $phase"
+            if running; then "$bin/pg_ctl" -D "$data" -m fast stop; fi
+            save staged
+            exit 0
+        fi
+        case "$phase:$action" in
+            replaying:*|shutdown:shutdown|paused:pause|promoted:promote|promoted:latest) ;;
+            *) fail "cannot replay from state $phase" ;;
+        esac
+        wait_target "$action" ;;
+    finish)
+        [[ "$action" != park && "$action" != defer ]] || fail "a replica cannot be promoted"
+        case "$phase" in
+            prepared|patroni) exit 0 ;;
+            paused|shutdown|finishing)
+                save finishing
+                if running; then
+                    # A target pause ends recovery on resume, at this exact WAL record.
+                    if [[ "$(sql "SELECT CASE WHEN pg_is_in_recovery() THEN pg_get_wal_replay_pause_state() END" 2>/dev/null)" == paused ]]; then
+                        logged 'recovery stopping ' || fail "paused before the target"
+                        sql 'SELECT pg_wal_replay_resume()' >/dev/null
+                    fi
+                elif [[ -e "$data/recovery.signal" ]]; then
+                    start_replay finishing '-c recovery_target_action=promote'
+                fi
+                wait_target promote ;;
+            promoted) ;;
+            *) fail "recovery target has not been verified (state $phase)" ;;
+        esac
+        [[ ! -e "$data/recovery.signal" && ! -e "$data/standby.signal" ]] || fail "data directory is still in recovery"
+        if running; then
+            [[ "$(sql 'SELECT pg_is_in_recovery()')" == f ]] || fail "primary is still in recovery"
+            "$bin/pg_ctl" stop -D "$data" -m fast
+        fi
+        rm -f -- "$data/patroni.dynamic.json"
+        save prepared
+        echo "Prepared verified primary for Patroni" ;;
+    handoff)
+        [[ "$phase" == prepared || "$phase" == patroni ]] || fail "primary is not ready for Patroni"
+        save patroni ;;
+    status) printf '%s %s\n' "$phase" "$generation" ;;
+    *) fail "unknown operation $operation" ;;
+esac

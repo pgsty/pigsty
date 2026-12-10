@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Clone explicitly from the verified primary, including after a system-ID change.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+data=$1 bin=$2 primary=$3 port=$4 user=$5 generation=$6
+layout=/pg/tmp/pitr-replica.waldir
+fail() { echo "PITR replica: $*" >&2; exit 1; }
+
+exec 9>/pg/tmp/pitr.lock
+flock -n 9 || fail "another replica clone is running"
+if [[ -f /pg/tmp/pitr-replica.done && "$(< /pg/tmp/pitr-replica.done)" == "$generation" ]] &&
+   cmp -s /pg/tmp/pitr-replica.done "$data/pigsty-pitr.generation"; then
+    exit 0
+fi
+
+# Probe the physical replication connection before discarding any data.
+"$bin/psql" -XAtqw "host=$primary port=$port user=$user dbname=replication replication=true" -c IDENTIFY_SYSTEM >/dev/null
+if "$bin/pg_ctl" -D "$data" status >/dev/null 2>&1; then
+    "$bin/pg_ctl" -D "$data" -m fast stop
+fi
+mkdir -p -- "$data"
+cd -P -- "$data"
+[[ "$PWD" != / ]] || fail "invalid PGDATA"
+if [[ ! -L pg_wal ]] && mountpoint -q pg_wal; then fail "streaming clone requires a separate empty WAL destination for mounted pg_wal"; fi
+
+waldir=''
+if [[ -L pg_wal ]]; then
+    waldir=$(realpath -e pg_wal)
+    printf '%s\n' "$waldir" > "$layout"
+elif [[ -f "$layout" ]]; then
+    IFS= read -r waldir < "$layout"
+fi
+
+# Keep the PGDATA directory (it may be a mount or a link). Only remove
+# this version's PostgreSQL files from external tablespaces.
+if [[ -n "$(find . -maxdepth 1 -mindepth 1 -print -quit)" ]]; then
+    control=$("$bin/pg_controldata" .) || fail "refusing to empty an unrecognised data directory: $PWD"
+    catalog=$(awk '/^Catalog version number:/ {print $NF}' <<< "$control")
+    version=$(cat PG_VERSION)
+    [[ "$catalog" =~ ^[0-9]+$ && "$version" =~ ^[0-9]+$ ]] || fail "invalid control data in $PWD"
+    for link in pg_tblspc/*; do
+        [[ -L "$link" ]] || continue
+        tablespace=$(realpath -e "$link")
+        [[ "$tablespace" != / ]] || fail "invalid tablespace $link"
+        rm -rf -- "$tablespace/PG_${version}_${catalog}"
+    done
+    find . -xdev -mindepth 1 -delete
+fi
+
+wal_args=()
+if [[ -n "$waldir" ]]; then
+    [[ -d "$waldir" && "$waldir" != / ]] || fail "invalid WAL directory"
+    # Retain unrelated files in external storage. pg_basebackup will refuse a
+    # non-empty destination rather than overwrite them.
+    find "$waldir" -regextype posix-extended -maxdepth 1 -type f \
+        -regex '.*/([0-9A-F]{24}(\.partial|\.[0-9A-F]{8}\.backup)?|[0-9A-F]{8}\.history)' -delete
+    for dir in archive_status summaries; do
+        if [[ -d "$waldir/$dir" ]]; then
+            find "$waldir/$dir" -maxdepth 1 -type f \( -name '*.ready' -o -name '*.done' -o -name '*.summary' \) -delete
+            rmdir -- "$waldir/$dir"
+        fi
+    done
+    wal_args+=(--waldir="$waldir")
+fi
+"$bin/pg_basebackup" -D "$data" -h "$primary" -p "$port" -U "$user" -w -R -X stream -c fast "${wal_args[@]}"
+[[ -f pigsty-pitr.generation && "$(< pigsty-pitr.generation)" == "$generation" ]] || fail "base backup did not come from the verified restore"
+printf '%s\n' "$generation" > /pg/tmp/pitr-replica.done.tmp
+mv -f /pg/tmp/pitr-replica.done.tmp /pg/tmp/pitr-replica.done
+rm -f -- "$layout"
