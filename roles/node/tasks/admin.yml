@@ -67,8 +67,22 @@
   when: node_admin_enabled
   block:
     # admin user , group, privileges
+    - name: check legacy admin rsa key
+      stat: path=/home/{{ node_admin_username }}/.ssh/id_rsa.pub follow=yes
+      register: _node_admin_rsa_pub
+
     - name: create os user admin
-      user: name={{ node_admin_username }} uid={{ node_admin_uid }} home=/home/{{ node_admin_username }} shell=/bin/bash groups=admin generate_ssh_key=yes
+      user:
+        name: "{{ node_admin_username }}"
+        uid: "{{ node_admin_uid }}"
+        home: /home/{{ node_admin_username }}
+        shell: /bin/bash
+        groups: admin
+        generate_ssh_key: yes
+        ssh_key_file: "{{ '.ssh/id_rsa' if (_node_admin_rsa_pub.stat.isreg | default(false)) else '.ssh/id_ecdsa' }}"
+        ssh_key_type: ecdsa
+        ssh_key_bits: 384
+      register: _node_admin_user
 
     - name: grant current admin user admin group
       when: node_user is defined and node_user != '' and node_user != 'root' and node_user != node_admin_username
@@ -95,27 +109,23 @@
     - name: touch admin user ssh config
       copy: src=ssh.config dest=/home/{{ node_admin_username }}/.ssh/config mode=0600 owner={{ node_admin_username }} group=admin
 
-    - name: set ssh config no host checking
-      lineinfile:
-        path: /home/{{ node_admin_username }}/.ssh/config
-        regexp: '^StrictHostKeyChecking='
-        line: StrictHostKeyChecking=no
-
-    # admin ssh exchange among cluster
-    - name: fetch admin public keys
-      shell: cat /home/{{ node_admin_username }}/.ssh/id_rsa.pub
-      args: { executable: /bin/bash }
-      register: admin_ssh_keys
-
-    # for all hosts, copy their admin ssh public key to each other
+    # authorize all play hosts' admin ssh public keys on each node locally
     - name: exchange all admin ssh keys
-      when: node_admin_ssh_exchange|bool
-      authorized_key: user={{ node_admin_username }} key="{{ item[0] }}"
+      when:
+        - node_admin_ssh_exchange | bool
+        - not ansible_check_mode or _node_admin_user.uid is defined
+        - _node_admin_ssh_keys | trim | length > 0
+      vars:
+        _node_admin_ssh_keys: |
+          {% for host in ansible_play_hosts %}
+          {% set key = (hostvars[host]._node_admin_user | default({})).ssh_public_key | default('', true) %}
+          {% if key %}{{ key }}
+          {% endif %}
+          {% endfor %}
+      authorized_key:
+        user: "{{ node_admin_username }}"
+        key: "{{ _node_admin_ssh_keys }}"
       ignore_errors: true
-      delegate_to: "{{ item[1] }}"
-      with_nested:
-        - "{{ [admin_ssh_keys.stdout] }}"
-        - "{{ ansible_play_hosts }}"
 
     # add additional public keys
     - name: add admin public keys
