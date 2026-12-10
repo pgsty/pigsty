@@ -1,62 +1,96 @@
 ---
 #==============================================================#
 # File      :   oss.yml
-# Desc      :   Pigsty 3-node building env (PG18)
+# Desc      :   Pigsty 7-node building env (PG18)
 # Ctime     :   2024-10-22
-# Mtime     :   2026-05-01
+# Mtime     :   2026-12-10
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
 
 all:
+  children:
+    el9:  { hosts: { 10.10.10.9:  { nodename: el9  ,ansible_host: el9  ,pg_cluster: el9  ,vm_image: el9  }}}
+    el10: { hosts: { 10.10.10.10: { nodename: el10 ,ansible_host: el10 ,pg_cluster: el10 ,vm_image: el10 }}}
+    d12:  { hosts: { 10.10.10.12: { nodename: d12  ,ansible_host: d12  ,pg_cluster: d12  ,vm_image: d12  }}}
+    d13:  { hosts: { 10.10.10.13: { nodename: d13  ,ansible_host: d13  ,pg_cluster: d13  ,vm_image: d13  }}}
+    u22:  { hosts: { 10.10.10.22: { nodename: u22  ,ansible_host: u22  ,pg_cluster: u22  ,vm_image: u22  }}}
+    u24:  { hosts: { 10.10.10.24: { nodename: u24  ,ansible_host: u24  ,pg_cluster: u24  ,vm_image: u24  }}}
+    u26:  { hosts: { 10.10.10.26: { nodename: u26  ,ansible_host: u26  ,pg_cluster: u26  ,vm_image: u26  }}}
+    etcd: { hosts: { 10.10.10.26:  { etcd_seq: 1 }}, vars: { etcd_cluster: etcd    }}
+    infra:
+      hosts:
+        10.10.10.9:  { infra_seq: 1, admin_ip: 10.10.10.9  }
+        10.10.10.10: { infra_seq: 2, admin_ip: 10.10.10.10 }
+        10.10.10.12: { infra_seq: 3, admin_ip: 10.10.10.12 }
+        10.10.10.13: { infra_seq: 4, admin_ip: 10.10.10.13 }
+        10.10.10.22: { infra_seq: 5, admin_ip: 10.10.10.22 }
+        10.10.10.24: { infra_seq: 6, admin_ip: 10.10.10.24 }
+        10.10.10.26: { infra_seq: 7, admin_ip: 10.10.10.26 }
+      vars: { node_tune: oltp }
+
   vars:
     version: v4.7.0
     admin_ip: 10.10.10.26
-    region: china
+    region: default
     vm_cpu: 2
     vm_mem: 4096
     proxy_env:
-      no_proxy: "localhost,127.0.0.1,10.0.0.0/8,192.168.0.0/16,*.pigsty,*.aliyun.com,mirrors.*,*.myqcloud.com,*.tsinghua.edu.cn,*.pigsty.cc"
+      no_proxy: "localhost,127.0.0.1,10.0.0.0/8,192.168.0.0/16,*.pigsty,*.aliyun.com,mirrors.*,*.myqcloud.com,*.tsinghua.edu.cn,*.pigsty.cc,m0.vonng.com"
 
-    # building spec
-    pg_version: 18
-    repo_modules: infra,node,pgsql
-    repo_packages: [ node-bootstrap, infra-package, infra-addons, node-package1, node-package2, node-package3, pgsql-utility, extra-modules ]
-    pg_extensions: [ pg18-time ,pg18-gis ,pg18-rag ,pg18-fts ,pg18-olap, pg18-feat ,pg18-lang ,pg18-type ,pg18-util ,pg18-func ,pg18-admin ,pg18-stat ,pg18-sec ,pg18-fdw ,pg18-sim ,pg18-etl]
-
-    # OSS
-    cache_pkg_dir: 'dist/${version}'
-    repo_extra_packages: [pg18-core ,pg18-time ,pg18-gis ,pg18-rag ,pg18-fts ,pg18-olap ,pg18-feat ,pg18-lang ,pg18-type ,pg18-util ,pg18-func ,pg18-admin ,pg18-stat ,pg18-sec ,pg18-fdw ,pg18-sim ,pg18-etl]
-
-    # PRO
     #cache_pkg_dir: 'dist/${version}/pro'
     #repo_extra_packages: [
+    #  pg19-main,pg19-time,pg19-gis,pg19-rag,pg19-fts,pg19-olap,pg19-feat,pg19-lang,pg19-type,pg19-util,pg19-func,pg19-admin,pg19-stat,pg19-sec,pg19-fdw,pg19-sim,pg19-etl,
     #  pg18-main,pg18-time,pg18-gis,pg18-rag,pg18-fts,pg18-olap,pg18-feat,pg18-lang,pg18-type,pg18-util,pg18-func,pg18-admin,pg18-stat,pg18-sec,pg18-fdw,pg18-sim,pg18-etl,
     #  pg17-main,pg17-time,pg17-gis,pg17-rag,pg17-fts,pg17-olap,pg17-feat,pg17-lang,pg17-type,pg17-util,pg17-func,pg17-admin,pg17-stat,pg17-sec,pg17-fdw,pg17-sim,pg17-etl,
     #  pg16-main,pg16-time,pg16-gis,pg16-rag,pg16-fts,pg16-olap,pg16-feat,pg16-lang,pg16-type,pg16-util,pg16-func,pg16-admin,pg16-stat,pg16-sec,pg16-fdw,pg16-sim,pg16-etl,
     #  pg15-main,pg15-time,pg15-gis,pg15-rag,pg15-fts,pg15-olap,pg15-feat,pg15-lang,pg15-type,pg15-util,pg15-func,pg15-admin,pg15-stat,pg15-sec,pg15-fdw,pg15-sim,pg15-etl,
-    #  pg14-main,pg14-time,pg14-gis,pg14-rag,pg14-fts,pg14-olap,pg14-feat,pg14-lang,pg14-type,pg14-util,pg14-func,pg14-admin,pg14-stat,pg14-sec,pg14-fdw,pg14-sim,pg14-etl,
     #  infra-extra, kafka-stack, java-runtime
     #]
 
-  children:
-    el9:  { hosts: { 10.10.10.9:  { nodename: el9  ,pg_cluster: el9  ,pg_seq: 1 ,pg_role: primary ,vm_mem: 4096 ,vm_image: el9  }}}
-    el10: { hosts: { 10.10.10.10: { nodename: el10 ,pg_cluster: el10 ,pg_seq: 1 ,pg_role: primary ,vm_mem: 4096 ,vm_image: el10 }}}
-    d12:  { hosts: { 10.10.10.12: { nodename: d12  ,pg_cluster: d12  ,pg_seq: 1 ,pg_role: primary ,vm_mem: 4096 ,vm_image: d12  }}}
-    d13:  { hosts: { 10.10.10.13: { nodename: d13  ,pg_cluster: d13  ,pg_seq: 1 ,pg_role: primary ,vm_mem: 4096 ,vm_image: d13  }}}
-    u22:  { hosts: { 10.10.10.22: { nodename: u22  ,pg_cluster: u22  ,pg_seq: 1 ,pg_role: primary ,vm_mem: 4096 ,vm_image: u22  }}}
-    u24:  { hosts: { 10.10.10.24: { nodename: u24  ,pg_cluster: u24  ,pg_seq: 1 ,pg_role: primary ,vm_mem: 4096 ,vm_image: u24  }}}
-    u26:  { hosts: { 10.10.10.26: { nodename: u26  ,pg_cluster: u26  ,pg_seq: 1 ,pg_role: primary ,vm_mem: 4096 ,vm_image: u26  }}}
-    etcd: { hosts: { 10.10.10.26:  { etcd_seq: 1 }}, vars: { etcd_cluster: etcd    }}
-    infra:
-      hosts:
-        10.10.10.9:  { infra_seq: 1, admin_ip: 10.10.10.9  ,ansible_host: el9  }
-        10.10.10.10: { infra_seq: 2, admin_ip: 10.10.10.10 ,ansible_host: el10 }
-        10.10.10.12: { infra_seq: 3, admin_ip: 10.10.10.12 ,ansible_host: d12  }
-        10.10.10.13: { infra_seq: 4, admin_ip: 10.10.10.13 ,ansible_host: d13  }
-        10.10.10.22: { infra_seq: 5, admin_ip: 10.10.10.22 ,ansible_host: u22  }
-        10.10.10.24: { infra_seq: 6, admin_ip: 10.10.10.24 ,ansible_host: u24  }
-        10.10.10.26: { infra_seq: 7, admin_ip: 10.10.10.26 ,ansible_host: u26  }
-      vars: { node_tune: oltp }
+    # building spec
+    pg_version: 18
+    cache_pkg_dir: 'dist/${version}'
+    node_id_from_pg: false
+    pg_role: primary
+    pg_seq: 1
+    repo_modules: infra,node,pgsql
+    repo_packages: [ node-bootstrap, infra-package, infra-addons, node-package1, node-package2, node-package3, pgsql-utility, extra-modules ]
+    repo_extra_packages: [pg18-core ,pg18-time ,pg18-gis ,pg18-rag ,pg18-fts ,pg18-olap ,pg18-feat ,pg18-lang ,pg18-type ,pg18-util ,pg18-func ,pg18-admin ,pg18-stat ,pg18-sec ,pg18-fdw ,pg18-sim ,pg18-etl]
+    pg_extensions:                 [ pg18-time ,pg18-gis ,pg18-rag ,pg18-fts ,pg18-olap, pg18-feat ,pg18-lang ,pg18-type ,pg18-util ,pg18-func ,pg18-admin ,pg18-stat ,pg18-sec ,pg18-fdw ,pg18-sim ,pg18-etl]
+
+    # pigsty & pgdg repos are pulled from m0.vonng.com (192.168.0.10) mirror, os repos use tencent mirrors
+    repo_upstream:
+      - { name: pigsty-local ,description: 'Pigsty Local'       ,module: local   ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://${admin_ip}/pigsty' } ,meta: { skip_if_unavailable: 1 ,priority: 1 ,module_hotfixes: 1 }} # used by intranet nodes
+      - { name: pigsty-infra ,description: 'Pigsty INFRA'       ,module: infra   ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://m0.vonng.com/yum/infra/$basearch' } ,meta: { priority: 20 ,module_hotfixes: 1 }}
+      - { name: pigsty-pgsql ,description: 'Pigsty PGSQL'       ,module: pgsql   ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://m0.vonng.com/yum/pgsql/el$releasever.$basearch' } ,meta: { priority: 10 ,module_hotfixes: 1 }}
+      - { name: baseos       ,description: 'EL 8+ BaseOS'       ,module: node    ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/rocky/$releasever/BaseOS/$basearch/os/'     }}
+      - { name: appstream    ,description: 'EL 8+ AppStream'    ,module: node    ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/rocky/$releasever/AppStream/$basearch/os/'  } ,meta: { excludepkgs: 'postgresql* libpq*' }}
+      - { name: extras       ,description: 'EL 8+ Extras'       ,module: node    ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/rocky/$releasever/extras/$basearch/os/'     }}
+      - { name: powertools   ,description: 'EL 8 PowerTools'    ,module: node    ,releases: [8     ]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/rocky/$releasever/PowerTools/$basearch/os/' }}
+      - { name: crb          ,description: 'EL 9 CRB'           ,module: node    ,releases: [  9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/rocky/$releasever/CRB/$basearch/os/'        }}
+      - { name: epel         ,description: 'EL 8+ EPEL'         ,module: node    ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/epel/$releasever/Everything/$basearch/'     } ,meta: { excludepkgs: 'pgbouncer' }}
+      - { name: pgdg-common  ,description: 'PostgreSQL Common'  ,module: pgsql   ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://m0.vonng.com/yum/pgdg/common/redhat/rhel-$releasever-$basearch' } ,meta: { priority: 40 ,module_hotfixes: 1 }}
+      - { name: pgdg15       ,description: 'PostgreSQL 15'      ,module: pgsql   ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://m0.vonng.com/yum/pgdg/15/redhat/rhel-$releasever-$basearch'     } ,meta: { priority: 40 ,module_hotfixes: 1 }}
+      - { name: pgdg16       ,description: 'PostgreSQL 16'      ,module: pgsql   ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://m0.vonng.com/yum/pgdg/16/redhat/rhel-$releasever-$basearch'     } ,meta: { priority: 40 ,module_hotfixes: 1 }}
+      - { name: pgdg17       ,description: 'PostgreSQL 17'      ,module: pgsql   ,releases: [8,9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://m0.vonng.com/yum/pgdg/17/redhat/rhel-$releasever-$basearch'     } ,meta: { priority: 40 ,module_hotfixes: 1 }}
+      - { name: pgdg18       ,description: 'PostgreSQL 18'      ,module: pgsql   ,releases: [ 8,9,10 ]            ,arch: [ x86_64, aarch64 ] ,baseurl: { default: 'http://m0.vonng.com/yum/pgdg/18/redhat/rhel-$releasever-$basearch' } ,meta: { priority: 40 ,module_hotfixes: 1 } }
+      - { name: pgdg19       ,description: 'PostgreSQL 19'      ,module: pgsql   ,releases: [  9,10]            ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://m0.vonng.com/yum/pgdg/19/redhat/rhel-$releasever-$basearch'     } ,meta: { priority: 40 ,module_hotfixes: 1 }}
+
+      - { name: pigsty-local ,description: 'Pigsty Local'       ,module: local   ,releases: [11,12,13,22,24,26] ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://${admin_ip}/pigsty ./' }}
+      - { name: pigsty-pgsql ,description: 'Pigsty PgSQL'       ,module: pgsql   ,releases: [11,12,13,22,24,26] ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://m0.vonng.com/apt/pgsql/${distro_codename} ${distro_codename} main' }}
+      - { name: pigsty-infra ,description: 'Pigsty Infra'       ,module: infra   ,releases: [11,12,13,22,24,26] ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://m0.vonng.com/apt/infra/ generic main' }}
+      - { name: base         ,description: 'Debian Basic'       ,module: node    ,releases: [11,12,13         ] ,arch: [x86_64, aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/debian/ ${distro_codename} main non-free-firmware'                              }}
+      - { name: updates      ,description: 'Debian Updates'     ,module: node    ,releases: [11,12,13         ] ,arch: [x86_64, aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/debian/ ${distro_codename}-updates main non-free-firmware'                      }}
+      - { name: security     ,description: 'Debian Security'    ,module: node    ,releases: [11,12,13         ] ,arch: [x86_64, aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/debian-security/ ${distro_codename}-security main non-free-firmware'            }}
+      - { name: base         ,description: 'Ubuntu Basic'       ,module: node    ,releases: [         22,24,26] ,arch: [x86_64         ] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/ubuntu/ ${distro_codename}           main restricted universe multiverse'       }}
+      - { name: updates      ,description: 'Ubuntu Updates'     ,module: node    ,releases: [         22,24,26] ,arch: [x86_64         ] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/ubuntu/ ${distro_codename}-updates   main restricted universe multiverse'       }}
+      - { name: backports    ,description: 'Ubuntu Backports'   ,module: node    ,releases: [         22,24,26] ,arch: [x86_64         ] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/ubuntu/ ${distro_codename}-backports main restricted universe multiverse'       }}
+      - { name: security     ,description: 'Ubuntu Security'    ,module: node    ,releases: [         22,24,26] ,arch: [x86_64         ] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/ubuntu/ ${distro_codename}-security  main restricted universe multiverse'       }}
+      - { name: base         ,description: 'Ubuntu Basic'       ,module: node    ,releases: [         22,24,26] ,arch: [        aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/ubuntu-ports/ ${distro_codename}           main restricted universe multiverse' }}
+      - { name: updates      ,description: 'Ubuntu Updates'     ,module: node    ,releases: [         22,24,26] ,arch: [        aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/ubuntu-ports/ ${distro_codename}-updates   main restricted universe multiverse' }}
+      - { name: backports    ,description: 'Ubuntu Backports'   ,module: node    ,releases: [         22,24,26] ,arch: [        aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/ubuntu-ports/ ${distro_codename}-backports main restricted universe multiverse' }}
+      - { name: security     ,description: 'Ubuntu Security'    ,module: node    ,releases: [         22,24,26] ,arch: [        aarch64] ,baseurl: { default: 'https://mirrors.cloud.tencent.com/ubuntu-ports/ ${distro_codename}-security  main restricted universe multiverse' }}
+      - { name: pgdg         ,description: 'PGDG'               ,module: pgsql   ,releases: [11,12,13,22,24,26] ,arch: [x86_64, aarch64] ,baseurl: { default: 'http://m0.vonng.com/apt/pgdg/ ${distro_codename}-pgdg main' }}
 
 ...
