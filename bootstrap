@@ -265,7 +265,7 @@ function can_nopass_ssh(){
     local current_user=$(whoami)
     local user=${1-${current_user}}
     local ipaddr=${2-'127.0.0.1'}
-    if ssh -oBatchMode=yes -o "StrictHostKeyChecking no" ${user}@${ipaddr} 'ls' 1>/dev/null 2>/dev/null; then
+    if ssh -n -oBatchMode=yes -o "StrictHostKeyChecking no" ${user}@${ipaddr} 'ls' 1>/dev/null 2>/dev/null; then
         return 0
     else
         return 1
@@ -273,14 +273,17 @@ function can_nopass_ssh(){
 }
 
 function fix_nopass_ssh(){
-    [[ ! -d ~/.ssh ]] && mkdir -p ~/.ssh && chmod 0700 ~/.ssh;                      # make sure ssh dir exists
-    [[ ! -f ~/.ssh/id_rsa ]] && ssh-keygen -b 2048 -t rsa -f ~/.ssh/id_rsa -q -N '' # gen ssh key if not exists
-    touch ~/.ssh/authorized_keys && chmod 0700 ~/.ssh/{authorized_keys,id_rsa}
-    local publicKey=$(cat ~/.ssh/id_rsa.pub 2>/dev/null)
-    if ! grep -q "${publicKey}" ~/.ssh/authorized_keys; then
-        cat ~/.ssh/id_rsa.pub >> ~/.ssh/authorized_keys
-    fi
-    return $(can_nopass_ssh)
+    local key=~/.ssh/id_ecdsa k
+    mkdir -p ~/.ssh && chmod 0700 ~/.ssh
+    for k in ~/.ssh/id_ecdsa ~/.ssh/id_ed25519 ~/.ssh/id_rsa; do
+        [[ -f "$k" && -s "${k}.pub" ]] && ssh-keygen -y -P '' -f "$k" >/dev/null 2>&1 && key="$k" && break
+    done
+    [[ ! -f "$key" ]] && ssh-keygen -q -t ecdsa -b 384 -N '' -f "$key"
+    [[ -f "$key" && -s "${key}.pub" ]] || return 1
+    touch ~/.ssh/authorized_keys
+    chmod 0600 ~/.ssh/authorized_keys "$key" && chmod 0644 "${key}.pub"
+    grep -Fq "$(awk '{print $1, $2}' "${key}.pub")" ~/.ssh/authorized_keys || printf '\n%s\n' "$(< "${key}.pub")" >> ~/.ssh/authorized_keys
+    can_nopass_ssh
 }
 
 function check_ssh(){
