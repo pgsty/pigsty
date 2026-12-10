@@ -170,7 +170,7 @@ Cloud's PyPI mirror for `uv` package downloads.
 | `node_admin_username`     | `dba`    | Admin username        |
 | `node_admin_uid`          | `88`     | Admin user UID/GID    |
 | `node_admin_sudo`         | `nopass` | Sudo privilege mode   |
-| `node_admin_ssh_exchange` | `true`   | Exchange SSH keys     |
+| `node_admin_ssh_exchange` | `false`  | Exchange SSH keys     |
 | `node_admin_pk_current`   | `true`   | Add current user key  |
 | `node_admin_pk_list`      | `[]`     | Extra SSH public keys |
 
