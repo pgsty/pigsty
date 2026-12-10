@@ -182,7 +182,11 @@ are skipped by default unless `acme` is explicitly set (for example, against a
 private ACME CA via `acme_options`). Set `acme: false` (or `''`) on a portal to
 exclude a public-looking domain from ACME, or give several portals the same
 `acme` group name to share a SAN certificate (`acme: true` remains accepted).
-For multiple infra nodes, select the issuing node for the first request:
+Certificates are issued via local HTTP-01 challenges and stored per host in
+`/var/lib/lego`. When `infra` has multiple nodes, target the node reachable at
+the portal's DNS address; if several nodes serve the same domain behind a VIP
+or load balancer, distribute the issued certificate via `cert` and `key` (or
+sync `/var/lib/lego` across nodes):
 
 ```bash
 ./infra.yml -i pigsty.yml -l 10.10.10.10 --list-hosts

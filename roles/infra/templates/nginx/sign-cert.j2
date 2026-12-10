@@ -45,15 +45,6 @@ elif ! flock -w 60 9; then
     exit 1
 fi
 
-if (( ! RENEW_ONLY )); then
-    rm -f /etc/letsencrypt/renewal-hooks/deploy/10-reload-nginx
-    for unit in certbot.timer certbot-renew.timer; do
-        if systemctl is-active --quiet "$unit" 2>/dev/null || systemctl is-enabled --quiet "$unit" 2>/dev/null; then
-            systemctl disable --now "$unit" >/dev/null 2>&1 || true
-        fi
-    done
-fi
-
 {% if nginx_acme_portal.groups %}
 check_lego_v5() {
     local version
@@ -124,4 +115,14 @@ fi
 link_mode=--reload
 if (( RENEW_ONLY )); then link_mode=--renew; fi
 /bin/bash /etc/nginx/link-cert "$link_mode" "${issued[@]}" || rc=1
+{% if nginx_acme_portal.groups %}
+if (( ! RENEW_ONLY && rc == 0 )); then
+    rm -f /etc/letsencrypt/renewal-hooks/deploy/10-reload-nginx
+    for unit in certbot.timer certbot-renew.timer; do
+        if systemctl is-active --quiet "$unit" 2>/dev/null || systemctl is-enabled --quiet "$unit" 2>/dev/null; then
+            systemctl disable --now "$unit" >/dev/null 2>&1 || true
+        fi
+    done
+fi
+{% endif %}
 exit "$rc"
