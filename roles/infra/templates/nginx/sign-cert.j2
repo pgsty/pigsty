@@ -110,10 +110,16 @@ issue_group() {
 
 rc=0
 issued=()
+{% if nginx_acme_portal.groups %}
 {% for name, domains in nginx_acme_portal.groups.items() %}
 issue_group {{ name | quote }}{% for dns in domains %} -d {{ dns | quote }}{% endfor %}
 
 {% endfor %}
+{% else %}
+if (( ! RENEW_ONLY )); then
+    echo "[SKIP] no public ACME portal domains configured"
+fi
+{% endif %}
 # The inherited descriptor keeps issuance and deployment under the same flock.
 link_mode=--reload
 if (( RENEW_ONLY )); then link_mode=--renew; fi

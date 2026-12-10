@@ -136,12 +136,12 @@ Then expose dify web service via Pigsty's Nginx server:
 
 Don't forget to add `dify.pigsty` to your DNS or local `/etc/hosts` / `C:\Windows\System32\drivers\etc\hosts` to access via domain name.
 
-If you are using a public domain, configure `acme: true` on the `dify` portal entry and run `make cert` to issue a free [Let's Encrypt HTTPS certificate](https://pigsty.io/docs/infra/admin/cert):
+If you are using a public domain, set `domain` on the `dify` portal entry and run `make cert` to issue a free [Let's Encrypt HTTPS certificate](https://pigsty.io/docs/infra/admin/cert):
 
 ```yaml
 infra_portal:
   #...
-  dify : { domain: dify.pigsty.cc ,endpoint: "10.10.10.10:5001", websocket: true , acme: true }
+  dify : { domain: dify.pigsty.cc ,endpoint: "10.10.10.10:5001", websocket: true }
 ```
 
 ```bash

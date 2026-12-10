@@ -173,9 +173,16 @@ that comes up after dnsmasq (overlay network, VIP), or several infra nodes list 
 | `nginx_port`     | `80`     | HTTP port    |
 | `nginx_ssl_port` | `443`    | HTTPS port   |
 
-Set a portal's `acme: true` to sign for its domain and aliases. Give several
-portals the same `acme` name to share a SAN certificate. For multiple infra
-nodes, select the issuing node for the first request:
+Portals with a public `domain` are enrolled in ACME by default (using the
+lowercased `domain` as the certificate group name, plus any public `domains`
+aliases). Pigsty's internal `*.pigsty` domains are always skipped and keep the
+self-signed Pigsty CA certificate; other non-public names (such as `.local`,
+`.internal`, `.localhost`, `.test`, single-label hostnames, and IP literals)
+are skipped by default unless `acme` is explicitly set (for example, against a
+private ACME CA via `acme_options`). Set `acme: false` (or `''`) on a portal to
+exclude a public-looking domain from ACME, or give several portals the same
+`acme` group name to share a SAN certificate (`acme: true` remains accepted).
+For multiple infra nodes, select the issuing node for the first request:
 
 ```bash
 ./infra.yml -i pigsty.yml -l 10.10.10.10 --list-hosts

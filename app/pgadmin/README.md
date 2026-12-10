@@ -109,9 +109,8 @@ all:
   vars:
     infra_portal:
       pgadmin:
-        domain: adm.pigsty                             # CHANGE DOMAIN
+        domain: adm.pigsty                             # CHANGE DOMAIN (run `make cert` for public ACME HTTPS)
         endpoint: "10.10.10.10:8885"                   # CHANGE ENDPOINT
-        acme: true                                     # if using real domain & https (apply via `make cert`)
 ```
 
 Then run `app.yml` and `infra.yml` playbook to take effect:
