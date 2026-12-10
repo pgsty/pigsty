@@ -89,7 +89,13 @@
       tags: pgbouncer_restart
       systemd: name=pgbouncer state=restarted enabled=yes daemon_reload=yes
     - name: wait for pgbouncer service online
-      wait_for: host=127.0.0.1 port={{ pgbouncer_port|default(6432) }} state=started timeout=10
+      become_user: "{{ pg_dbsu }}"
+      command: &pgbouncer_isready "{{ pg_bin_dir }}/pg_isready -h /run/postgresql -p {{ pgbouncer_port }} -d pgbouncer"
+      register: pgbouncer_ready
+      until: pgbouncer_ready is succeeded
+      retries: 10
+      delay: 1
+      changed_when: false
 
 
 #--------------------------------------------------------------#
@@ -104,7 +110,7 @@
       systemd: name=pgbouncer state=reloaded enabled=yes daemon_reload=yes
     - name: check pgbouncer ready
       become_user: "{{ pg_dbsu }}"
-      shell: |
-        {{ pg_bin_dir }}/pg_isready -h /var/run/postgresql -p {{ pgbouncer_port }}
+      command: *pgbouncer_isready
+      changed_when: false
 
 ...

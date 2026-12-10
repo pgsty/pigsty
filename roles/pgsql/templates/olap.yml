@@ -26,7 +26,8 @@
 {% set pg_allow_list = ( [admin_ip] + pg_cluster_members|default([]) + groups["infra"]|default([]) )|sort|unique %}
 {% set _vip = (pg_vip_address|default('', true)|string).split('/')[0]|trim %}
 {% set pg_vip_ip = _vip if (pg_vip_enabled|default(false)|bool and _vip != '' and not _vip.startswith('127.0.0')) else '' %}
-{% set pg_listen_address = ((pg_listen|default('0.0.0.0', true)|string | replace('${ip}', inventory_hostname|string) | replace('${lo}', '127.0.0.1') | replace('${vip}', pg_vip_ip)).split(',') | map('trim') | reject('equalto', '') | unique | join(',')) or '127.0.0.1' %}
+{% set _raw_listen = pg_listen if (pg_listen is defined and pg_listen is not none) else '0.0.0.0' %}
+{% set pg_listen_address = ((_raw_listen|string | replace('${ip}', inventory_hostname|string) | replace('${lo}', '127.0.0.1') | replace('${vip}', pg_vip_ip)).split(',') | map('trim') | reject('equalto', '') | unique | join(',')) or '127.0.0.1' %}
 {% set pg_effective_io_method = pg_io_method if pg_io_method|default('auto') != 'auto' else ('io_uring' if (os_package|default('rpm') == 'deb' or os_version|default(9)|int >= 10) else 'worker') %}
 {% set pg_ssl_groups_val = (pg_ssl_groups|trim) if (pg_ssl_groups is defined and pg_ssl_groups is string) else '' %}
 {% set pg_ssl_auto_pqtls = pg_ssl_groups_val == 'auto' and pg_mode|default('pgsql') in ['pgsql', 'citus'] and 'ssl_groups' not in (pg_parameters|default({}, true)) and 'ssl_ecdh_curve' not in (pg_parameters|default({}, true)) and ((os_vendor|default('') in ['rhel', 'rocky', 'almalinux', 'centos', 'ol'] and (os_version|default(0)|int >= 11 or os_version_full|default('', true)|string is match('^(9[.]([7-9]|[1-9][0-9]+)|10[.][1-9][0-9]*)([.].*)?$'))) or (os_vendor|default('') == 'debian' and os_version|default(0)|int >= 13) or (os_vendor|default('') == 'ubuntu' and os_version|default(0)|int >= 26)) %}
