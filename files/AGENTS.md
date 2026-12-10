@@ -60,7 +60,7 @@ These operations delete data or the means to recover it:
 
 ## Documentation index
 
-Use the documentation in the operator's language. The links below point to the English site. The same paths on `pigsty.cc` open the Chinese pages. [English documentation](https://pigsty.io/docs/) · [中文文档](https://pigsty.cc/docs/)
+Use the documentation in the operator's language. The `pigsty.io` links below point to the English site (the same paths on `pigsty.cc` open the Chinese pages); standalone tool manuals (`*.pgsty.com`) use `/zh/docs/` for Chinese. [English documentation](https://pigsty.io/docs/) · [中文文档](https://pigsty.cc/docs/)
 
 | Task | Documentation |
 | --- | --- |
@@ -71,9 +71,9 @@ Use the documentation in the operator's language. The links below point to the E
 | Configure PostgreSQL access | [Cluster definition](https://pigsty.io/docs/pgsql/config/cluster/) · [Users](https://pigsty.io/docs/pgsql/config/user/) · [Databases](https://pigsty.io/docs/pgsql/config/db/) · [HBA rules](https://pigsty.io/docs/pgsql/config/hba/) · [Privileges](https://pigsty.io/docs/pgsql/config/acl/) · [Client services](https://pigsty.io/docs/pgsql/service/) |
 | Operate PostgreSQL | [Administration](https://pigsty.io/docs/pgsql/admin/) · [Patroni](https://pigsty.io/docs/pgsql/admin/patroni/) · [Upgrades](https://pigsty.io/docs/pgsql/admin/upgrade/) · [Security](https://pigsty.io/docs/pgsql/security/) · [Monitoring](https://pigsty.io/docs/pgsql/monitor/) · [Parameters](https://pigsty.io/docs/pgsql/param/) · [Tuning](https://pigsty.io/docs/pgsql/template/) |
 | Investigate an outage or recover data | [HA and failure modes](https://pigsty.io/docs/concept/ha/) · [Backup policy](https://pigsty.io/docs/pgsql/backup/policy/) · [Backup repositories](https://pigsty.io/docs/pgsql/backup/repository/) · [Point-in-time restore](https://pigsty.io/docs/pgsql/backup/restore/) · [Migration](https://pigsty.io/docs/pgsql/migration/) |
-| Install extensions or select a kernel | [Extension catalog](https://pigsty.io/ext/list/) · [Extension management](https://pigsty.io/docs/pgsql/ext/) · [PostgreSQL kernels](https://pigsty.io/docs/pgsql/kernel/) · [Package repositories](https://pigsty.io/docs/repo/) · [pig CLI](https://pigsty.io/docs/pig/) |
+| Install extensions or select a kernel | [Extension catalog](https://pigsty.io/ext/list/) · [Extension management](https://pigsty.io/docs/pgsql/ext/) · [PostgreSQL kernels](https://pigsty.io/docs/pgsql/kernel/) · [Package repositories](https://pigsty.io/docs/repo/) · [pig CLI](https://pig.pgsty.com/docs/) |
 | Operate infrastructure and secrets | [INFRA monitoring and proxy services](https://pigsty.io/docs/infra/) · [NODE provisioning](https://pigsty.io/docs/node/) · [ETCD consensus store](https://pigsty.io/docs/etcd/) · [VAULT key management](https://pigsty.io/docs/vault/) |
 | Operate data services | [MINIO object storage (Silo)](https://pigsty.io/docs/minio/) · [Redis](https://pigsty.io/docs/redis/) · [Kafka](https://pigsty.io/docs/kafka/) · [MySQL](https://pigsty.io/docs/mysql/) |
-| Run applications and optional modules | [Docker](https://pigsty.io/docs/docker/) · [Application templates](https://pigsty.io/docs/app/) · [JuiceFS](https://pigsty.io/docs/juice/) · [VIBE coding environment](https://pigsty.io/docs/vibe/) · [PostgreSQL exporter](https://pigsty.io/docs/pg_exporter/) · [Piglet](https://pigsty.io/docs/piglet/) · [Pilot modules](https://pigsty.io/docs/pilot/) |
+| Run applications and optional modules | [Docker](https://pigsty.io/docs/docker/) · [Application templates](https://pigsty.io/docs/app/) · [JuiceFS](https://pigsty.io/docs/juice/) · [VIBE coding environment](https://pigsty.io/docs/vibe/) · [PostgreSQL exporter](https://exp.pgsty.com/docs/) · [Piglet](https://pigsty.io/docs/piglet/) · [Pilot modules](https://pigsty.io/docs/pilot/) |
 
 For the VIBE development module shipped with this installation, see `roles/vibe/README.md` for supported tools, configuration and playbook tags.

@@ -26,7 +26,7 @@ Check configuration in [`.env`](.env), then launch wiki.js with
 cd app/wiki ; make up
 ```
 
-Check http://10.10.10.10 or http://wiki.pigsty and following the wizard.
+Check http://10.10.10.10:9002 or http://wiki.pigsty and follow the wizard.
 
 Public demo: http://wiki.pigsty.cc , username: `admin@pigsty.cc` , password: `pigsty.wiki`
 
@@ -35,7 +35,7 @@ Public demo: http://wiki.pigsty.cc , username: `admin@pigsty.cc` , password: `pi
 
 ```yaml
 # postgres://dbuser_wiki:DBUser.Wiki@10.10.10.10:5432/wiki
-- { name: wiki, owner: dbuser_wiki, revokeconn: true , comment: wiki the api gateway database }
+- { name: wiki, owner: dbuser_wiki, revokeconn: true , comment: wiki meta database }
 - { name: dbuser_wiki, password: DBUser.Wiki , pgbouncer: true , roles: [ dbrole_admin ] }
 ```
 
@@ -69,11 +69,11 @@ services:
 * Default Port for wiki: 9002
 
 ```yaml
-# add to nginx_upstream
-- { name: wiki  , domain: wiki.pigsty.cc , endpoint: "127.0.0.1:9002"   }
+# add to infra_portal in pigsty.yml
+infra_portal:
+  wiki : { domain: wiki.pigsty , endpoint: "127.0.0.1:9002" }
 ```
 
 ```bash
-./infra.yml -t nginx_config
-ansible all -b -a 'nginx -s reload'
+./infra.yml -t nginx
 ```

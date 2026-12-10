@@ -7,7 +7,7 @@ AI No-code Database, Productivity Super Boost
 The database designed for every team: generating, automating, collaborating with AI
 
 ```bash
-curl -fsSL https://repo.pigsty.io/get | bash; cd ~/pigsty
+curl -fsSL https://repo.pigsty.io/get | bash
 cd ~/pigsty
 ./bootstrap               # prepare local repo & ansible
 ./configure -c app/teable # IMPORTANT: CHANGE CREDENTIALS!!

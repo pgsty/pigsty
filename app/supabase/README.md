@@ -37,8 +37,8 @@ The [Supabase inventory](../../conf/supabase.yml) selects PostgreSQL 18 and conf
 First, download & [install](https://pigsty.io/docs/setup/install) pigsty as usual, with the `supabase` config template:
 
 ```bash
- curl -fsSL https://repo.pigsty.io/get | bash
- cd pigsty
+curl -fsSL https://repo.pigsty.io/get | bash
+cd ~/pigsty
 ./configure -c supabase  # use the supabase config template (IMPORTANT: CHANGE PASSWORDS!)
 ./deploy.yml             # install Pigsty, create HA PostgreSQL and Silo clusters
 ```
@@ -114,7 +114,7 @@ Back up PostgreSQL, object storage, and application volumes before upgrading.
 **Back up the database first: Storage migrations in this update are one-way.**
 Storage `v1.89.12` migrates the `storage` schema when it starts; after that,
 going back to Storage `v1.74.0` makes every upload fail. Confirm a recent
-recoverable PostgreSQL backup (`pb info`) before recreating the containers. If
+recoverable PostgreSQL backup (`pig pb info`) before recreating the containers. If
 the instance ever ran Storage `v1.72.0`-`v1.72.3` (Pigsty did not ship those;
 only possible with a manually pinned image), apply the fix from
 [storage#1394](https://github.com/supabase/storage/issues/1394) first.

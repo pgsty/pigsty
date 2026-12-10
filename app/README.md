@@ -88,6 +88,12 @@ immich    : { domain: photo.pigsty ,endpoint: "127.0.0.1:2283" ,websocket: true 
 maybe     : { domain: maybe.pigsty ,endpoint: "127.0.0.1:5002" ,websocket: true }
 jumpserver: { domain: jump.pigsty  ,endpoint: "127.0.0.1:8080" ,websocket: true }
 discourse : { domain: ask.pigsty   ,endpoint: "unix:/data/app/discourse/shared/nginx.http.sock" ,websocket: true }
+electric  : { domain: elec.pigsty  ,endpoint: "127.0.0.1:8002" ,websocket: true }
+hindsight : { domain: hs.pigsty    ,endpoint: "127.0.0.1:9999" }
+insforge  : { domain: isf.pigsty   ,endpoint: "127.0.0.1:7130" ,websocket: true }
+mattermost: { domain: mm.pigsty    ,endpoint: "127.0.0.1:8065" ,websocket: true }
+registry  : { domain: d.pigsty     ,endpoint: "127.0.0.1:5000"   }
+teable    : { domain: tea.pigsty   ,endpoint: "127.0.0.1:8890" ,websocket: true }
 ```
 
 **Pull Image**
@@ -112,7 +118,7 @@ docker pull odoo:19.0
 docker pull nocodb/nocodb:latest
 docker pull ghcr.io/immich-app/immich-server:v3
 docker pull ghcr.io/immich-app/immich-machine-learning:v3
-docker pull docker.io/valkey/valkey:9@sha256:c123e3715db63d06d4ad6964884037aa0d5d4d703939b9929954112889708e1d
+docker pull docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
 docker pull ghcr.io/maybe-finance/maybe:stable
 docker pull redis:7-alpine
 docker pull docker.io/pgsty/silo:latest
@@ -147,7 +153,7 @@ docker save odoo:19.0                         | gzip -9 -c > /tmp/docker/odoo.tg
 docker save nocodb/nocodb:latest              | gzip -9 -c > /tmp/docker/nocodb.tgz
 docker save ghcr.io/immich-app/immich-server:v3           | gzip -9 -c > /tmp/docker/immich-server.tgz
 docker save ghcr.io/immich-app/immich-machine-learning:v3 | gzip -9 -c > /tmp/docker/immich-machine-learning.tgz
-docker save docker.io/valkey/valkey:9@sha256:c123e3715db63d06d4ad6964884037aa0d5d4d703939b9929954112889708e1d                     | gzip -9 -c > /tmp/docker/valkey.tgz
+docker save docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd                     | gzip -9 -c > /tmp/docker/valkey.tgz
 docker save ghcr.io/maybe-finance/maybe:stable           | gzip -9 -c > /tmp/docker/maybe.tgz
 docker save redis:7-alpine                                | gzip -9 -c > /tmp/docker/redis.tgz
 docker save docker.io/pgsty/silo:latest                   | gzip -9 -c > /tmp/docker/silo.tgz
@@ -221,8 +227,8 @@ docker pull grafana/grafana-oss                         # latest   # 286MB
 **Make Cache for Software**
 
 ```bash
-docker save quay.io/keycloak/keycloak tootsuite/mastodon cptactionhank/atlassian-confluence cptactionhank/atlassian-jira-software quay.io/jupyter/scipy-notebook gitlab/gitlab-ee grafana/grafana-oss | gzip -c - > docker.tgz
-cat /tmp/docker.tgz | gzip -d -c - | docker load  
+docker save quay.io/keycloak/keycloak:18.0.0 tootsuite/mastodon cptactionhank/atlassian-confluence:7.7.3 cptactionhank/atlassian-jira-software:8.1.0 quay.io/jupyter/scipy-notebook gitlab/gitlab-ee grafana/grafana-oss | gzip -c - > /tmp/docker.tgz
+cat /tmp/docker.tgz | gzip -d -c - | docker load
 ```
 
 

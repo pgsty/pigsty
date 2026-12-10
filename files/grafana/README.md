@@ -75,7 +75,7 @@ PGCAT (Catalog Analysis) dashboards:
 | `node-instance` | Single node detailed metrics |
 | `node-disk`     | Disk I/O and storage         |
 | `node-haproxy`  | HAProxy load balancer        |
-| `node-vip`      | Virtual IP (vip-manager)     |
+| `node-vip`      | VIP (Keepalived/vip-manager) |
 | `node-vector`   | Vector log collector         |
 | `node-alert`    | Node alerting dashboard      |
 | `node-juice`    | JuiceFS client metrics       |
@@ -190,11 +190,13 @@ make dc   # dashboard clean - Remove dashboards from Grafana
 
 Dashboards use the following Grafana data sources:
 
-| UID             | Name       | Type            | Description                   |
-|-----------------|------------|-----------------|-------------------------------|
-| `ds-prometheus` | Prometheus | VictoriaMetrics | Time-series metrics (default) |
-| `ds-meta`       | Meta       | PostgreSQL      | CMDB metadata queries         |
-| `ds-vlogs`      | Logs       | VictoriaLogs    | Log queries                   |
+| UID             | Name    | Type                             | Description                   |
+|-----------------|---------|----------------------------------|-------------------------------|
+| `ds-prometheus` | Metrics | VictoriaMetrics (Prometheus)     | Time-series metrics (default) |
+| `ds-meta`       | Meta    | PostgreSQL                       | CMDB metadata queries         |
+| `ds-vlogs`      | Logs    | VictoriaLogs                     | Log queries                   |
+| `ds-vtraces`    | Traces  | VictoriaTraces (Jaeger)          | Distributed trace queries     |
+| `ds-static`     | Static  | `marcusolsson-static-datasource` | Static UI / catalog data      |
 
 
 ## Customization

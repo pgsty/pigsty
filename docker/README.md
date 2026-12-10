@@ -138,8 +138,8 @@ If you prefer `docker run` over `docker compose`:
 
 ```bash
 mkdir -p ./data
-docker run -d --privileged --name pigsty \
-  -p 2222:22 -p 8080:80 -p 5432:5432 \
+docker run -d --privileged --name pigsty --hostname pigsty \
+  -p 2222:22 -p 8080:80 -p 8443:443 -p 5432:5432 \
   -v ./data:/data \
   pgsty/pigsty:v4.7.0
 

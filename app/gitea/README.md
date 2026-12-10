@@ -57,7 +57,7 @@ make load    # load gitea image from /tmp/docker/gitea.tgz
 gitea use its internal sqlite database by default, You can use external PostgreSQL for higher durability.
 
 ```yaml
-# postgres://dbuser_gitea:DBUser.gitea@10.10.10.10:5432/gitea
+# postgres://dbuser_gitea:DBUser.Gitea@10.10.10.10:5432/gitea
 pg_users: [ { name: dbuser_gitea    ,password: DBUser.Gitea    ,pgbouncer: true ,roles: [ dbrole_admin ]    ,comment: admin user for gitea service } ]
 pg_databases: [ { name: gitea    ,owner: dbuser_gitea    ,revokeconn: true ,comment: gitea meta database } ]
 ```

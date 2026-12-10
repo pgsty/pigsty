@@ -1,6 +1,6 @@
 # PG Exporter
 
-This is an example of running pg_exporter inside docker
+This is an example of running `pg_exporter` inside Docker. Documentation: https://exp.pgsty.com/docs/
 
 Which expose meta sample database on (10.10.10.10) on local port 9632. 
 
@@ -29,8 +29,8 @@ make stop       # stop pg_exporter container
 make clean      # remove pg_exporter container
 make pull       # pull latest pg_exporter image
 make rmi        # remove pg_exporter image
-make save       # save pg_exporter image to /tmp/pg_exporter.tgz
-make load       # load pg_exporter image from /tmp
+make save       # save pg_exporter image to /tmp/docker/pg_exporter.tgz
+make load       # load pg_exporter image from /tmp/docker/pg_exporter.tgz
 ```
 
 

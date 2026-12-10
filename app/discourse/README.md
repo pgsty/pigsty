@@ -77,7 +77,8 @@ make rebuild                       # stop, rebuild/migrate, then start
 make clean                         # remove the container, preserve files and PostgreSQL
 ```
 
-The defaults pin both `DISCOURSE_DOCKER_REF` and `DISCOURSE_VERSION` to exact
+The defaults pin both `DISCOURSE_DOCKER_REF` (`0ba1841d589e77df3bc923774abca2720a320ec2`) and
+`DISCOURSE_VERSION` (`f00f07d62728d646642cd2185cc077ad84a60fa8`) to exact
 commits verified together. The Launcher selects the base image and its Ruby
 version; a floating application branch can outgrow that runtime. Update and
 verify both refs together, including the required PostgreSQL major version.

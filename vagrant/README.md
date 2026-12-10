@@ -35,8 +35,8 @@ make simu12     # create 20-node simulation env with Debian 12 base image
 You can also launch pigsty building env with these alias, base image will not be substituted:
 
 ```bash
-make oss        # 4-node oss building environment
-make pro        # 6-node pro building environment
+make oss        # 7-node oss building environment
+make pro        # 7-node pro building environment
 make rpm        # 2-node el9/el10 building env
 make deb        # 5-node debian12/13 + ubuntu22/24/26 building env
 make all        # 7-node building env with all base images
@@ -55,7 +55,7 @@ make all        # 7-node building env with all base images
 | [trio.rb](spec/trio.rb) | 3 node  |    1c2G x 3     |       Three Nodes       |         |
 | [full.rb](spec/full.rb) | 4 node  | 2c4g + 1c2g x 3 |  Full-Featured 4 Node   | Sandbox |
 | [simu.rb](spec/simu.rb) | 20 node |      misc       |   Prod Env Simulation   | Simubox |
-|  [all.rb](spec/all.rb)  | 7 node  |    2c2g x 7     | 7-Node All Building Env |         |
+|  [all.rb](spec/all.rb)  | 7 node  |    2c4g x 7     | 7-Node All Building Env |         |
 
 Each spec file contains a `Specs` variable describe VM nodes. For example, the [`full.rb`](spec/full.rb) contains:
 
@@ -107,7 +107,7 @@ node.
 
 ```bash
 Specs = [
-  { "name" => "meta" , "ip" => "10.10.10.10", "cpu" => "8" , "mem" => "16384" , "image" => "cloud-image/ubuntu-24.04" },
+  { "name" => "meta" , "ip" => "10.10.10.10", "cpu" => "4" , "mem" => "8192" , "image" => "cloud-image/ubuntu-24.04", "box_version" => "20260926.0.0" },
 ]
 ```
 
@@ -134,7 +134,7 @@ make halt    # shutdown VMs (down,dw)
 make clean   # destroy VMs (clean/del/destroy)
 make status  # show VM status (st)
 make pause   # pause VMs (suspend,pause)
-make resume  # pause VMs (resume)
+make resume  # resume VMs (resume)
 make nuke    # destroy all vm & volumes with virsh (if using libvirt) 
 ```
 

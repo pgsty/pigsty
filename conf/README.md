@@ -49,14 +49,14 @@ Pigsty will use the `meta.yml` single node config template if you do not specify
 These are 1-node config template, which can be used to install pigsty on a single node:
 
 * [meta.yml](meta.yml) : **DEFAULT**,  1-node PostgreSQL online installation
-* [pg19.yml](pg19.yml) : PostgreSQL 19 with PostGIS and pgvector
-* [rich.yml](rich.yml) : feature-rich config with local repo, minio, and more examples
+* [pg19.yml](pg19.yml) : PostgreSQL 19 with PostGIS and pgvector (EL9/10 & Debian/Ubuntu; not available on EL8)
+* [rich.yml](rich.yml) : feature-rich config with local repo, minio, and more examples (15~18)
 * [slim.yml](slim.yml) : install postgres directly without monitoring and infra
-* [fat.yml](fat.yml) : extreme feature-rich config with all extensions installed!
+* [fat.yml](fat.yml) : extreme feature-rich config with local package cache for PG 15~18 extensions
 * [infra.yml](infra.yml) : only install the infra components without postgres
-* [vibe.yml](vibe.yml) : 1-node vibe coding devbox with pgsql and various tools
+* [vibe.yml](vibe.yml) : 1-node vibe coding devbox with pgsql and various tools (15~18)
 * [fork/mongo.yml](fork/mongo.yml) : 1-node PostgreSQL Mongo mode with DocumentDB + FerretDB APP (16~19, up to 18 on EL8)
-* [docker.yml](docker.yml) : 1-node docker coding environment
+* [docker.yml](docker.yml) : 1-node docker coding environment (15~18)
 
 **Templates for exotic DBMS and kernels:**
 
@@ -64,7 +64,7 @@ These are 1-node config template, which can be used to install pigsty on a singl
 * [fork/mssql.yml](fork/mssql.yml) : Babelfish with SQL Server wire compatibility (PG 18 by default, also supports PG 17)
 * [fork/polar.yml](fork/polar.yml) : PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 * [fork/ivory.yml](fork/ivory.yml) : IvorySQL 6.0 (PG 19) with Oracle SQL and PL/SQL compatibility. Use `-v 18` for IvorySQL 5.6.
-* [fork/halo.yml](fork/halo.yml) : OpenHalo Kernel for MySQL Compatibility (19)
+* [fork/halo.yml](fork/halo.yml) : OpenHalo Kernel for MySQL Compatibility (`pg_mode: mysql`, PG 19; not available on EL8)
 * [fork/pgtde.yml](fork/pgtde.yml) : Percona PostgreSQL Server with TDE (PG 19 by default, use `-v 18` on EL8)
 * [fork/oriole.yml](fork/oriole.yml) : OrioleDB Kernel for OLTP Enhancement (16/17/18)
 * [fork/agens.yml](fork/agens.yml) : AgensGraph kernel for Graph DB workloads (18)
@@ -120,12 +120,12 @@ In addition to the main templates, Pigsty provides a set of demo templates for d
 * [demo/bare.yml](demo/bare.yml) : minimal barebone 1-node starter config.
 * [demo/el.yml](demo/el.yml) : four-node EL 8/9/10 sandbox reference configuration.
 * [demo/debian.yml](demo/debian.yml) : four-node Debian/Ubuntu sandbox reference configuration.
-* [demo/kernel.yml](demo/kernel.yml) : 10-node kernel matrix demo with one config file.
+* [demo/kernel.yml](demo/kernel.yml) : 10-node kernel matrix demo with one config file (PG 17~19; EL9/10 & Debian/Ubuntu).
 * [demo/remote.yml](demo/remote.yml) : example config for monitoring a remote pgsql cluster or RDS PG.
 * [demo/redis.yml](demo/redis.yml) : example config for redis clusters
 * [demo/minio.yml](demo/minio.yml) : example config for a 4-node Silo cluster
 * [demo/kafka.yml](demo/kafka.yml) : example config for Kafka KRaft clusters
-* [demo/vault.yml](demo/vault.yml) : example config for a 3-member VAULT (OpenBao) cluster with L2 VIP
+* [demo/vault.yml](demo/vault.yml) : 4-node example config (1 infra + 3-member VAULT / OpenBao Raft cluster with L2 VIP)
 * [demo/saas.yml](demo/saas.yml) : feature-rich 1-node application template with a broad extension cache.
 * [demo/wool.yml](demo/wool.yml) : low-cost Aliyun ECS demo template.
 * [demo/demo.yml](demo/demo.yml) : config file for the pigsty [public demo](https://demo.pigsty.io)
@@ -138,4 +138,3 @@ In addition to the main templates, Pigsty provides a set of demo templates for d
 These config templates are used for development and testing purposes.
 
 * [build/oss.yml](build/oss.yml) : building config for EL 9, 10, Debian 12/13, and Ubuntu 22.04/24.04/26.04 OSS.
-* [build/dev.yml](build/dev.yml) : 7-node local build development config.

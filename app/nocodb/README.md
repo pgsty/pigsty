@@ -21,8 +21,8 @@ make stop       # stop nocodb container
 make clean      # remove nocodb container
 make pull       # pull latest nocodb image
 make rmi        # remove nocodb image
-make save       # save nocodb image to /tmp/nocodb.tgz
-make load       # load nocodb image from /tmp
+make save       # save nocodb image to /tmp/docker/nocodb.tgz
+make load       # load nocodb image from /tmp/docker/nocodb.tgz
 ```
 
 

@@ -316,7 +316,7 @@ All security groups/firewalls are configured to allow all traffic from anywhere 
 1. Restrict inbound rules to your IP or CIDR blocks
 2. Use SSH keys only, disable password authentication
 3. Enable cloud provider's security features (WAF, DDoS protection, etc.)
-4. Review Pigsty's [security documentation](https://pigsty.io/docs/security/)
+4. Review Pigsty's [security documentation](https://pigsty.io/docs/deploy/security/)
 
 
 
@@ -385,6 +385,7 @@ tofu init
 * [spec/aliyun.tf](spec/aliyun.tf) - Aliyun single node (all distros, amd64/arm64)
 * [spec/aliyun-s3.tf](spec/aliyun-s3.tf) - Aliyun single node with OSS/S3 bucket for PITR
 * [spec/aliyun-full.tf](spec/aliyun-full.tf) - Aliyun 4-node sandbox
-* [spec/aliyun-pro.tf](spec/aliyun-pro.tf) - Aliyun multi-distro build environment
+* [spec/aliyun-oss.tf](spec/aliyun-oss.tf) - Aliyun 6-node open-source multi-distro build environment
+* [spec/aliyun-pro.tf](spec/aliyun-pro.tf) - Aliyun 7-node PRO multi-distro build environment
 * [spec/qcloud.tf](spec/qcloud.tf) - Tencent Cloud single node
 * [spec/aws-cn.tf](spec/aws-cn.tf) - AWS China region

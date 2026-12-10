@@ -11,6 +11,8 @@ The Innovation Engine for GenAI Applications, Dify is an open-source LLM app dev
   updates from `apps.dify.conf`, and carries the required defaults in
   `docker-compose.yml`; it does not use upstream's `envs/` directory.
 - The [Dify inventory](../../conf/app/dify.yml) selects PostgreSQL 18.
+- Startup checked on 2026-11-30: the API and Socket.IO handshake passed for
+  Dify v1.20.0 on amd64 with Pigsty PostgreSQL 18.7.
 - Historical validation: Dify v1.17.0 on 2026-08-27, Ubuntu 24.04 arm64,
   Pigsty PostgreSQL 18.6 and pgvector 0.8.6:
   schema head `a4f8d2c9e1b0`, setup/login, collaboration handshake, an actual
@@ -150,17 +152,34 @@ make cert     # update nginx config and obtain/deploy ACME certificate
 
 ## Upgrade Notes
 
-### From 1.17.x to 1.19.0
+### From 1.19.0 to 1.20.0
 
-Dify 1.19.0 includes the 1.18.0 changes. Read the upgrade guides in both the
-[1.18.0](https://github.com/langgenius/dify/releases/tag/1.18.0) and
-[1.19.0](https://github.com/langgenius/dify/releases/tag/1.19.0) release notes.
+- **Coordinated image bump.** API, worker, Beat, web, Agent backend, and local
+  sandbox move to [Dify 1.20.0](https://github.com/langgenius/dify/releases/tag/1.20.0),
+  and `plugin_daemon` moves to `0.6.15-local` (the code `sandbox` remains `0.2.15`).
+  The retired `EXPERIMENTAL_ENABLE_VINEXT` setting is removed from `.env`, and
+  DeepEval telemetry is disabled by default.
+- **Upgrade procedure.** Verify a recent Pigsty PostgreSQL backup and back up
+  `/data/dify`, `/opt/dify/.env`, `/opt/dify/volumes`, and the two Agent sandbox
+  named volumes. Stage files with `./app.yml -l dify -t app_install,app_config`,
+  optionally pre-pull images in `/opt/dify`, stop the running stack with
+  `docker compose stop -t -1`, then rerun `./app.yml -l dify` to deploy `1.20.0`
+  and `0.6.15-local`. When upgrading directly from `1.17.x` or `1.18.x`, review
+  all 1.18/1.19 breaking changes below first.
+
+### From 1.17.x to 1.19.0 (and 1.20.0)
+
+Dify 1.19.0 (and the current 1.20.0 template) includes the 1.18.0 changes. Read the upgrade guides in the
+[1.18.0](https://github.com/langgenius/dify/releases/tag/1.18.0),
+[1.19.0](https://github.com/langgenius/dify/releases/tag/1.19.0), and
+[1.20.0](https://github.com/langgenius/dify/releases/tag/1.20.0) release notes.
 
 - **Back up, then upgrade all components together.** Verify a recent Pigsty
   PostgreSQL backup and back up `/data/dify`, `/opt/dify/.env`,
   `/opt/dify/volumes`, and the two Agent sandbox named volumes. API, worker,
-  Beat, web, Agent backend, and local sandbox must all run 1.19.0 with plugin
-  daemon 0.6.14-local: the Agent backend rejects the old run protocol, and older
+  Beat, web, Agent backend, and local sandbox must all run the same coordinated
+  stack version (`1.20.0` with plugin daemon `0.6.15-local` in the current
+  template; `1.19.0` used `0.6.14-local`): the Agent backend rejects the old run protocol, and older
   Agent runtimes cannot read session snapshots saved by 1.18+. Historical
   Agent-specific AskHuman forms no longer resume. Use a maintenance window:
   optionally stage the files with `./app.yml -l dify -t app_install,app_config`
