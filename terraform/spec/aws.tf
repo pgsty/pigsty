@@ -95,7 +95,7 @@ provider "aws" {
 #===========================================================#
 # SSH Key Pair
 #===========================================================#
-# Generate SSH key: ssh-keygen -t ed25519 -f ~/.ssh/pigsty-key -N ''
+# Generate SSH key: ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa -N ''
 resource "aws_key_pair" "pigsty_key" {
   key_name   = "pigsty-key"
   public_key = file("~/.ssh/id_rsa.pub")  # or use your own key path

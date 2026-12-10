@@ -294,10 +294,10 @@ Get token from: https://cloud.linode.com/profile/tokens
 
 ## SSH Key Setup
 
-All templates expect an SSH public key at `~/.ssh/id_rsa.pub`. Generate one if needed:
+Templates using SSH key authentication expect a public key at `~/.ssh/id_rsa.pub` (legacy `aws-cn.tf` uses `~/.aws/pigsty-key.pub`). RSA-4096 works across AWS EC2, Azure, GCP, and other cloud key-import APIs. Generate one if needed:
 
 ```bash
-ssh-keygen -t ed25519 -f ~/.ssh/id_rsa -N ''
+ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa -N ''
 ```
 
 To use a different key, edit the template:

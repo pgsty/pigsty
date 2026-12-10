@@ -130,7 +130,7 @@ resource "aws_route_table_association" "pigsty_assoc" {
 #===============================#
 ## SSH KEY (REPLACE THIS!!!!)
 #===============================#
-# ssh-keygen -t rsa -N '' -f ~/.aws/pigsty-key
+# ssh-keygen -t rsa -b 4096 -N '' -f ~/.aws/pigsty-key
 
 # https://search.opentofu.org/provider/hashicorp/aws/latest/docs/resources/key_pair
 resource "aws_key_pair" "pigsty_key" {
