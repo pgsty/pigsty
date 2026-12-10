@@ -12,7 +12,8 @@ umask 022
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 # {{ ansible_managed }}
 #==============================================================#
-{% set opts = nginx_acme_arguments.stdout | default('{"argv":[],"hmac":null}') | from_json %}
+{% import 'acme-portal.j2' as acme with context -%}
+{{ acme.check -}}
 RENEW_ONLY=0
 if [[ "${1:-}" == --renew ]]; then
     RENEW_ONLY=1
@@ -21,40 +22,31 @@ fi
 
 LEGO_PATH=/var/lib/lego
 WEBROOT={{ (nginx_home | default('/www') ~ '/acme') | quote }}
-KEY_TYPE={{ ('' if acme_curve is none else acme_curve) | string | trim | upper | quote }}
+KEY_TYPE={{ (acme_curve | default('ec384', true)) | string | trim | upper | quote }}
 case "$KEY_TYPE" in
     ''|DEFAULT|384|P384|P-384|SECP384R1) KEY_TYPE=EC384 ;;
     256|P256|P-256|PRIME256V1|SECP256R1) KEY_TYPE=EC256 ;;
     RSA) KEY_TYPE=RSA2048 ;;
     2048|3072|4096|8192) KEY_TYPE="RSA$KEY_TYPE" ;;
 esac
-EXTRA_OPTS=({% for arg in opts.argv %} {{ arg | quote }}{% endfor %} "$@")
-{% if opts.hmac is not none %}
-export LEGO_EAB_HMAC={{ opts.hmac | quote }}
+EXTRA_OPTS=({% for arg in acme.argv %} {{ arg | quote }}{% endfor %} "$@")
+{% if acme.hmac is not none %}
+export LEGO_EAB_HMAC={{ acme.hmac | quote }}
 {% endif %}
+
 install -d -m 0700 "$LEGO_PATH"
 install -d -o root -g nginx -m 0755 "$WEBROOT"
 exec 9>"$LEGO_PATH/.lock"
 if (( RENEW_ONLY )); then
-    if ! flock -n 9; then
-        echo "[SKIP] another certificate operation is running"
-        exit 0
-    fi
+    flock -n 9 || { echo "[SKIP] another certificate operation is running"; exit 0; }
 elif ! flock -w 60 9; then
     echo "[ERROR] another certificate operation is running" >&2
     exit 1
 fi
 
-{% if nginx_acme_portal.groups %}
-check_lego_v5() {
-    local version
-    version=$(/usr/bin/lego --version 2>&1) &&
-        [[ "$version" =~ lego[[:space:]]+version[[:space:]]+v?([0-9]+)\. ]] &&
-        (( 10#${BASH_REMATCH[1]} >= 5 )) && return 0
-    echo "[ERROR] install lego v5+ before signing" >&2
-    return 1
-}
-
+rc=0
+issued=()
+{% if acme.groups %}
 matches_key_type() {
     local pub info
     pub=$(openssl x509 -in "$1" -noout -pubkey) || return 1
@@ -74,17 +66,20 @@ matches_key_type() {
 
 checked=0
 issue_group() {
-    local name=$1 crt="$LEGO_PATH/certificates/$1.crt"
+    local name=$1 crt="$LEGO_PATH/certificates/$1.crt" ver args=()
     shift
     if (( RENEW_ONLY )) && [[ ! -f "$crt" ]]; then
         printf '[SKIP] %s has not been initially issued yet\n' "$name"
         return 0
     fi
     if (( ! checked )); then
-        check_lego_v5 || exit 1
+        ver=$(/usr/bin/lego --version 2>&1 || true)
+        if [[ ! "$ver" =~ lego[[:space:]]+version[[:space:]]+v?([5-9]|[1-9][0-9]+)\. ]]; then
+            echo "[ERROR] install lego v5+ before signing" >&2
+            exit 1
+        fi
         checked=1
     fi
-    local args=()
     if [[ -f "$crt" ]] && ! matches_key_type "$crt"; then
         args+=(--renew-force)
     fi
@@ -97,12 +92,8 @@ issue_group() {
         rc=1
     fi
 }
-{% endif %}
 
-rc=0
-issued=()
-{% if nginx_acme_portal.groups %}
-{% for name, domains in nginx_acme_portal.groups.items() %}
+{% for name, domains in acme.groups.items() %}
 issue_group {{ name | quote }}{% for dns in domains %} -d {{ dns | quote }}{% endfor %}
 
 {% endfor %}
@@ -111,11 +102,11 @@ if (( ! RENEW_ONLY )); then
     echo "[SKIP] no public ACME portal domains configured"
 fi
 {% endif %}
-# The inherited descriptor keeps issuance and deployment under the same flock.
+
 link_mode=--reload
 if (( RENEW_ONLY )); then link_mode=--renew; fi
 /bin/bash /etc/nginx/link-cert "$link_mode" "${issued[@]}" || rc=1
-{% if nginx_acme_portal.groups %}
+{% if acme.groups %}
 if (( ! RENEW_ONLY && rc == 0 )); then
     rm -f /etc/letsencrypt/renewal-hooks/deploy/10-reload-nginx
     for unit in certbot.timer certbot-renew.timer; do

@@ -1,4 +1,4 @@
-{# Build both scripts' input in one pass; site keys also become filenames. #}
+{# Shared portal certificate groups and ACME CLI options for sign-cert and link-cert. #}
 {% set sites = {} %}
 {% set seen = {} %}
 {% set groups = {} %}
@@ -8,67 +8,135 @@
 ] %}
 {% set http01_re = '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\Z' %}
 {% set public_fqdn_re = '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,58}[a-z0-9])\\Z' %}
-{% macro invalid(message) -%}{{ {}.invalid | mandatory(message) }}{%- endmacro %}
+{% set err = namespace(ok=true, check='') %}
+{% macro invalid(message) -%}{% if err.ok %}{% set err.ok = false %}{% set err.check = {}.invalid | mandatory(message) %}{% endif %}{%- endmacro %}
 {% for name, site in (infra_portal | default({}, true)).items() %}
-  {% if site is not mapping %}{{ invalid('invalid portal: ' ~ name) }}{% endif %}
-  {% if site.domain is defined and site.domain and 'cert' not in site and 'key' not in site %}
+  {% if site is not mapping %}
+    {% set _ = invalid('invalid portal: ' ~ name) %}
+  {% elif site.domain is defined and site.domain and 'cert' not in site and 'key' not in site %}
     {% set domain = site.domain %}
     {% if domain is not string or domain is search('[/\\x00-\\x1f]') %}
-      {{ invalid('invalid certificate destination for ' ~ name) }}
-    {% endif %}
-    {% set domain_key = domain | lower %}
-    {% set is_pigsty = domain_key == 'pigsty' or domain_key.endswith('.pigsty') %}
-    {% set group = '' %}
-    {% set group_names = [] %}
-    {% if not is_pigsty %}
-      {% set acme = site['acme'] if site.get('acme') is not none else site.get('certbot') %}
-      {% set explicit = acme is sameas true or (acme is string and acme != '') %}
-      {% if acme is sameas false or acme == '' %}
+      {% set _ = invalid('invalid certificate destination for ' ~ name) %}
+    {% else %}
+      {% set domain_key = domain | lower %}
+      {% set is_pigsty = domain_key == 'pigsty' or domain_key.endswith('.pigsty') %}
+      {% set group = '' %}
+      {% set group_names = [] %}
+      {% if not is_pigsty %}
+        {% set acme = site['acme'] if site.get('acme') is not none else site.get('certbot') %}
+        {% set explicit = acme is sameas true or (acme is string and acme != '') %}
         {% set raw_group = '' %}
-      {% elif acme is none or acme is sameas true %}
-        {% set raw_group = domain_key %}
-      {% elif acme is string %}
-        {% set raw_group = acme %}
-      {% else %}
-        {{ invalid('invalid or conflicting certificate group for ' ~ domain) }}
-      {% endif %}
-      {% if raw_group and (raw_group is not match('^[A-Za-z0-9][A-Za-z0-9_.-]*\\Z') or '..' in raw_group) %}
-        {% if explicit %}{{ invalid('invalid certificate name for ' ~ name) }}{% endif %}
-        {% set raw_group = '' %}
-      {% endif %}
-      {% set is_public = (domain_key | length <= 253) and (domain_key is match(public_fqdn_re)) and (domain_key.rsplit('.', 1)[-1] not in internal_tlds) %}
-      {% if raw_group and (explicit or is_public) %}
-        {% set aliases = site.domains | default([], true) %}
-        {% if aliases is string or aliases is mapping or aliases is not sequence %}
-          {{ invalid('domains must be a list for ' ~ name) }}
+        {% if acme is sameas false or acme == '' %}
+          {% set raw_group = '' %}
+        {% elif acme is none or acme is sameas true %}
+          {% set raw_group = domain_key %}
+        {% elif acme is string %}
+          {% set raw_group = acme %}
+        {% else %}
+          {% set _ = invalid('invalid or conflicting certificate group for ' ~ domain) %}
         {% endif %}
-        {% for dns in aliases %}
-          {% if dns is not string %}{{ invalid('invalid HTTP-01 name for ' ~ name) }}{% endif %}
-        {% endfor %}
-        {% set group = raw_group %}
-        {% for dns in [domain] + aliases %}
-          {% set d = dns | lower %}
-          {% set d_pigsty = d == 'pigsty' or d.endswith('.pigsty') %}
-          {% if not d_pigsty %}
-            {% if explicit and ((d | length > 253) or (d is not match(http01_re))) %}
-              {{ invalid('invalid HTTP-01 name for ' ~ name) }}
-            {% endif %}
-            {% set d_public = (d | length <= 253) and (d is match(public_fqdn_re)) and (d.rsplit('.', 1)[-1] not in internal_tlds) %}
-            {% if explicit or d_public %}
-              {% set _ = group_names.append(d) %}
+        {% if raw_group and (raw_group is not match('^[A-Za-z0-9][A-Za-z0-9_.-]*\\Z') or '..' in raw_group) %}
+          {% if explicit %}{% set _ = invalid('invalid certificate name for ' ~ name) %}{% endif %}
+          {% set raw_group = '' %}
+        {% endif %}
+        {% set is_public = (domain_key | length <= 253) and (domain_key is match(public_fqdn_re)) and (domain_key.rsplit('.', 1)[-1] not in internal_tlds) %}
+        {% if raw_group and (explicit or is_public) %}
+          {% set aliases = site.domains | default([], true) %}
+          {% if aliases is string or aliases is mapping or aliases is not sequence %}
+            {% set _ = invalid('domains must be a list for ' ~ name) %}
+          {% else %}
+            {% set alias_ok = namespace(valid=true) %}
+            {% for dns in aliases %}
+              {% if dns is not string %}
+                {% set alias_ok.valid = false %}
+                {% set _ = invalid('invalid HTTP-01 name for ' ~ name) %}
+              {% endif %}
+            {% endfor %}
+            {% if alias_ok.valid %}
+              {% set group = raw_group %}
+              {% for dns in [domain] + (aliases | list) %}
+                {% set d = dns | lower %}
+                {% set d_pigsty = d == 'pigsty' or d.endswith('.pigsty') %}
+                {% if not d_pigsty %}
+                  {% if explicit and ((d | length > 253) or (d is not match(http01_re))) %}
+                    {% set _ = invalid('invalid HTTP-01 name for ' ~ name) %}
+                  {% endif %}
+                  {% set d_public = (d | length <= 253) and (d is match(public_fqdn_re)) and (d.rsplit('.', 1)[-1] not in internal_tlds) %}
+                  {% if explicit or d_public %}
+                    {% set _ = group_names.append(d) %}
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
             {% endif %}
           {% endif %}
-        {% endfor %}
+        {% endif %}
       {% endif %}
-    {% endif %}
-    {% if domain_key in seen and (seen[domain_key] != group or domain not in sites) %}
-      {{ invalid('invalid or conflicting certificate group for ' ~ domain) }}
-    {% endif %}
-    {% set _ = seen.update({domain_key: group}) %}
-    {% set _ = sites.update({domain: group}) %}
-    {% if group %}
-      {% set _ = groups.update({group: (groups.get(group, []) + group_names) | unique | list}) %}
+      {% if domain_key in seen and (seen[domain_key] != group or domain not in sites) %}
+        {% set _ = invalid('invalid or conflicting certificate group for ' ~ domain) %}
+      {% endif %}
+      {% set _ = seen.update({domain_key: group}) %}
+      {% set _ = sites.update({domain: group}) %}
+      {% if group %}
+        {% set _ = groups.update({group: (groups.get(group, []) + group_names) | unique | list}) %}
+      {% endif %}
     {% endif %}
   {% endif %}
 {% endfor %}
-{{ {'sites': sites, 'groups': groups} | to_json }}
+{% set opt = namespace(tokens=[], cur='', active=false, quote='', esc=false, argv=[], hmac=none, take_hmac=false) %}
+{% if acme_options is defined and acme_options is not none and acme_options is not string %}
+  {% set _ = invalid('acme_options must be a string') %}
+{% else %}
+  {% for ch in (acme_options | default('', true)) %}
+    {% if opt.esc %}
+      {% if opt.quote == '"' and ch not in ['"', '\\'] %}
+        {% set opt.cur = opt.cur ~ '\\' ~ ch %}
+      {% else %}
+        {% set opt.cur = opt.cur ~ ch %}
+      {% endif %}
+      {% set opt.esc = false %}
+    {% elif opt.quote == "'" %}
+      {% if ch == "'" %}{% set opt.quote = '' %}{% else %}{% set opt.cur = opt.cur ~ ch %}{% endif %}
+    {% elif opt.quote == '"' %}
+      {% if ch == '"' %}{% set opt.quote = '' %}
+      {% elif ch == '\\' %}{% set opt.esc = true %}
+      {% else %}{% set opt.cur = opt.cur ~ ch %}{% endif %}
+    {% elif ch in ["'", '"'] %}
+      {% set opt.quote = ch %}
+      {% set opt.active = true %}
+    {% elif ch == '\\' %}
+      {% set opt.esc = true %}
+      {% set opt.active = true %}
+    {% elif ch in [' ', '\t', '\n', '\r'] %}
+      {% if opt.active %}
+        {% set _ = opt.tokens.append(opt.cur) %}
+        {% set opt.cur = '' %}
+        {% set opt.active = false %}
+      {% endif %}
+    {% else %}
+      {% set opt.cur = opt.cur ~ ch %}
+      {% set opt.active = true %}
+    {% endif %}
+  {% endfor %}
+  {% if opt.quote or opt.esc %}{% set _ = invalid('invalid acme_options: unclosed quote or escape') %}{% endif %}
+  {% if opt.active %}{% set _ = opt.tokens.append(opt.cur) %}{% endif %}
+  {% for arg in opt.tokens %}
+    {% if opt.take_hmac %}
+      {% if arg == '' %}{% set _ = invalid('--eab.hmac requires a value') %}{% endif %}
+      {% set opt.hmac = arg %}
+      {% set opt.take_hmac = false %}
+    {% elif arg in ['--key-type', '-k'] or arg.startswith('--key-type=') or arg.startswith('-k=') %}
+      {% set _ = invalid('set acme_curve instead of --key-type or -k') %}
+    {% elif arg == '--eab.hmac' %}
+      {% set opt.take_hmac = true %}
+    {% elif arg.startswith('--eab.hmac=') %}
+      {% if arg == '--eab.hmac=' %}{% set _ = invalid('--eab.hmac requires a value') %}{% endif %}
+      {% set opt.hmac = arg[11:] %}
+    {% else %}
+      {% set _ = opt.argv.append(arg) %}
+    {% endif %}
+  {% endfor %}
+  {% if opt.take_hmac %}{% set _ = invalid('--eab.hmac requires a value') %}{% endif %}
+{% endif %}
+{% set argv = opt.argv %}
+{% set hmac = opt.hmac %}
+{% set check = err.check %}

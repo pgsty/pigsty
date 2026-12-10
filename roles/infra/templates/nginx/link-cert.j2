@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
-# {{ ansible_managed }}
-# Deploy Pigsty portal certificates under the same lock as the ACME client.
 set -euo pipefail
 export LC_ALL=C
 umask 077
-
+#==============================================================#
+# File      :   link-cert
+# Desc      :   deploy Pigsty portal certificates for nginx
+# Ctime     :   2025-03-29
+# Mtime     :   2026-12-10
+# Path      :   /etc/nginx/link-cert
+# License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+# {{ ansible_managed }}
+#==============================================================#
+{% import 'acme-portal.j2' as acme with context -%}
+{{ acme.check -}}
 mode=${1:-}
 case "$mode" in
-    --start-if-changed|--reload|--force-reload|--renew) shift ;;
+    --reload|--force-reload|--renew) shift ;;
     '') ;;
-    *) echo "usage: link-cert [--reload [issued-group ...]|--renew [issued-group ...]|--force-reload|--start-if-changed]" >&2; exit 2 ;;
+    *) echo "usage: link-cert [--reload [issued-group ...]|--renew [issued-group ...]|--force-reload]" >&2; exit 2 ;;
 esac
 declare -A issued=()
 for group in "$@"; do issued["$group"]=1; done
@@ -27,8 +36,29 @@ rm -rf -- "$txn"
 
 changed_domains=()
 reloading=0
-attributes=0
 status=0
+
+worker_pids() {
+    { ps --ppid "$1" -o pid=,args= || true; } | awk '$2 == "nginx:" && $3 == "worker" && $4 == "process" && NF == 4 {print $1}'
+}
+
+reload_nginx() {
+    if [[ ${1:-} != --tested ]]; then /usr/sbin/nginx -t; fi
+    local master previous current pid attempt
+    master=$(systemctl show nginx --property=MainPID --value)
+    [[ "$master" =~ ^[1-9][0-9]*$ ]]
+    previous=$(worker_pids "$master")
+    systemctl reload nginx
+    for ((attempt=0; attempt<100; attempt++)); do
+        current=$(worker_pids "$master")
+        for pid in $current; do
+            if ! grep -Fxq "$pid" <<< "$previous"; then return 0; fi
+        done
+        sleep 0.1
+    done
+    echo "[ERROR] nginx master did not start a new worker after reload" >&2
+    return 1
+}
 
 rollback() {
     local domain ext
@@ -43,7 +73,7 @@ rollback() {
     done
     rm -rf -- "$txn"
     if (( reloading )) && systemctl is-active --quiet nginx; then
-        /bin/bash /etc/nginx/reload-nginx || return 1
+        reload_nginx || return 1
     fi
 }
 
@@ -70,25 +100,7 @@ valid_pair() {
 }
 
 same_file() {
-    local source_hash target_hash
-    [[ -f "$1" && -f "$2" ]] &&
-        source_hash=$(sha256sum < "$1") && target_hash=$(sha256sum < "$2") &&
-        [[ "$source_hash" == "$target_hash" ]]
-}
-
-fix_attributes() {
-    local path=$1 perm=$2
-    if [[ "$(stat -c '%U:%G:%a' "$path")" != "root:nginx:$perm" ]]; then
-        chown root:nginx "$path"
-        chmod "$perm" "$path"
-        attributes=1
-    fi
-    if command -v selinuxenabled >/dev/null && selinuxenabled; then
-        if ! matchpathcon -V "$path" >/dev/null; then
-            restorecon "$path"
-            attributes=1
-        fi
-    fi
+    [[ -f "$1" && -f "$2" ]] && [[ "$(sha256sum < "$1")" == "$(sha256sum < "$2")" ]]
 }
 
 deploy_pair() {
@@ -97,8 +109,6 @@ deploy_pair() {
     if [[ "$kind" == copy ]]; then
         if [[ ! -L "$dst_crt" && ! -L "$dst_key" ]] &&
             same_file "$src_crt" "$dst_crt" && same_file "$src_key" "$dst_key"; then
-            fix_attributes "$dst_crt" 644
-            fix_attributes "$dst_key" 640
             return
         fi
     elif [[ "$(readlink "$dst_crt" || true)" == "$src_crt" && "$(readlink "$dst_key" || true)" == "$src_key" ]]; then
@@ -127,9 +137,7 @@ deploy_pair() {
 
 reconcile() {
     local domain=$1 group=$2 candidate="$state/certificates/$2" live="/etc/letsencrypt/live/$2"
-    # pigsty.{crt,key} are the bootstrap sources themselves.
     [[ "$domain" != pigsty ]] || return 0
-    # Unattended timer renewals only reconcile ACME-managed portals.
     [[ -n "$group" || "$mode" != --renew ]] || return 0
     if [[ -n "$group" ]]; then
         if valid_pair "$candidate.crt" "$candidate.key" "$domain"; then
@@ -149,29 +157,23 @@ reconcile() {
     deploy_pair "$domain" link "$certs/pigsty.crt" "$certs/pigsty.key"
 }
 
-{% for domain, group in nginx_acme_portal.sites.items() %}
+{% for domain, group in acme.sites.items() %}
 reconcile {{ domain | quote }} {{ group | quote }}
 {% endfor %}
 
 if [[ -d "$txn" ]]; then
-    if systemctl is-active --quiet nginx; then
+    if [[ -n "$mode" ]] && systemctl is-active --quiet nginx; then
         /usr/sbin/nginx -t
         reloading=1
-        /bin/bash /etc/nginx/reload-nginx --tested
-    elif [[ "$mode" == --start-if-changed ]]; then
-        # Let the service create its PID file in the nginx SELinux domain.
-        systemctl start nginx
+        reload_nginx --tested
+        echo "[CHANGED] [DEPLOYED] nginx certificate files replaced"
     else
-        # Standalone renewal on a stopped server validates without starting it.
-        systemd-run --quiet --wait --pipe /usr/sbin/nginx -t
+        echo "[CHANGED] nginx certificate files replaced"
     fi
     rm -rf -- "$txn"
-    echo "[CHANGED] [DEPLOYED] nginx certificate files replaced"
 elif [[ "$mode" == --force-reload ]] && systemctl is-active --quiet nginx; then
-    /bin/bash /etc/nginx/reload-nginx
-    echo "[CHANGED] [DEPLOYED] nginx bootstrap certificate reloaded"
-elif (( attributes )); then
-    echo "[CHANGED] nginx certificate attributes repaired"
+    reload_nginx
+    echo "[CHANGED] [DEPLOYED] nginx configuration reloaded"
 else
     echo "[OK] nginx certificates unchanged"
 fi

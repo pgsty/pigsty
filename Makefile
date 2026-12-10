@@ -192,7 +192,7 @@ vector:
 nginx:
 	./infra.yml -t nginx
 cert:
-	./infra.yml $(ANSIBLE_ARGS) -t nginx_config,nginx_cert_copy,nginx_reload,nginx_acme --skip-tags nginx_clean,nginx_firewall -e acme_sign=true
+	./infra.yml -t nginx_config,nginx_reload,nginx_acme -e acme_sign=true
 
 # init docker
 docker:

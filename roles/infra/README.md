@@ -183,14 +183,14 @@ private ACME CA via `acme_options`). Set `acme: false` (or `''`) on a portal to
 exclude a public-looking domain from ACME, or give several portals the same
 `acme` group name to share a SAN certificate (`acme: true` remains accepted).
 Certificates are issued via local HTTP-01 challenges and stored per host in
-`/var/lib/lego`. When `infra` has multiple nodes, target the node reachable at
-the portal's DNS address; if several nodes serve the same domain behind a VIP
-or load balancer, distribute the issued certificate via `cert` and `key` (or
-sync `/var/lib/lego` across nodes):
+`/var/lib/lego`. Run `make cert` on a single-node deployment; when `infra` has
+multiple nodes, target the node reachable at the portal's DNS address (if
+several nodes serve the same domain behind a VIP or load balancer, distribute
+the issued certificate via `cert` and `key` or sync `/var/lib/lego`):
 
 ```bash
 ./infra.yml -i pigsty.yml -l 10.10.10.10 --list-hosts
-make cert ANSIBLE_ARGS="-i pigsty.yml -l 10.10.10.10"
+./infra.yml -i pigsty.yml -l 10.10.10.10 -t nginx_config,nginx_reload,nginx_acme -e acme_sign=true
 ```
 
 Set `acme_sign: true` to request certificates during deployment. Its default
@@ -204,9 +204,11 @@ Use `acme_curve` for the key type. The signing script is readable only by root.
 Existing inventories can keep the portal field `certbot` and the `certbot_sign`
 switch. The new fields take precedence when set, including `acme: false` and
 `acme_options: ''`. A site with its own `cert` or `key` is skipped. Use the
-`nginx_acme` tag for ACME tasks (`nginx_certbot` remains available). Run
-`make cert` once on the issuing node to switch existing Certbot portals to
-`lego.timer` renewal, and translate any legacy `certbot_options` to `acme_options`.
+`nginx_acme` tag for ACME tasks (`nginx_certbot` remains available). Ensure
+`lego` v5+ is installed, translate any legacy `certbot_options` to
+`acme_options`, and run `make cert` (or the `-l` playbook command above on
+multi-node deployments) once on the issuing node to switch existing Certbot
+portals to `lego.timer` renewal.
 
 
 ### Victoria Metrics
