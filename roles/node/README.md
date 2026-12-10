@@ -42,6 +42,7 @@ roles/node/
 │   └── main.yml              # Role dependencies
 ├── tasks/
 │   ├── main.yml              # Entry point
+│   ├── name.yml              # [node_name] Hostname & sudo config
 │   ├── dns.yml               # [node_hosts, node_resolv] DNS config
 │   ├── sec.yml               # [node_sec] Security settings
 │   ├── cert.yml              # [node_ca] CA certificates
