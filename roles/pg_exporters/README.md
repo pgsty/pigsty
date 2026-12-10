@@ -61,7 +61,7 @@ roles/pg_exporters/
 
 ```text
 exporter (from pgsql-monitor.yml)
-├── pg_exporters                   # Write Victoria targets (units only via `exporter`)
+├── pg_exporters                   # Deploy remote pg_exporter units & Victoria targets
 └── pg_register / register         # Register to monitoring
     ├── add_metrics                # Register to Victoria Metrics (/infra/targets/pgrds/)
     └── add_ds                     # Register to Grafana datasources
@@ -73,7 +73,7 @@ exporter (from pgsql-monitor.yml)
 # Deploy remote exporters AND register metrics + Grafana datasources
 ./pgsql-monitor.yml
 
-# Write Victoria targets only (exporter units are deployed by the full run / -t exporter)
+# Deploy exporter units & Victoria targets only (skips add_ds)
 ./pgsql-monitor.yml -t pg_exporters
 
 # Register Victoria targets & Grafana datasources only

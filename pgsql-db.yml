@@ -120,7 +120,7 @@
     #----------------------------------------------------------#
     # create or drop database according to database definition
     # when db_def.state == 'absent', the database will be dropped
-    - include_tasks: roles/pgsql/tasks/database.yml
+    - include_tasks: { file: roles/pgsql/tasks/database.yml, apply: { tags: [ postgres ] } }
       tags: postgres
       when: pg_role == 'primary'
       vars: { database: "{{ db_def }}" }
@@ -130,7 +130,7 @@
     # Create Grafana Datasource                        [grafana]
     #----------------------------------------------------------#
     # register grafana database as grafana datasource (skip if state=absent)
-    - include_tasks: roles/pg_monitor/tasks/register_grafana.yml
+    - include_tasks: { file: roles/pg_monitor/tasks/register_grafana.yml, apply: { tags: [ register, grafana, add_ds ] } }
       ignore_errors: true
       tags: [ register, grafana, add_ds ]
       when: db_def.state is not defined or db_def.state != 'absent'
@@ -140,7 +140,7 @@
     # Remove Grafana Datasource                     [unregister]
     #----------------------------------------------------------#
     # unregister grafana database datasource (only when state=absent)
-    - include_tasks: roles/pg_remove/tasks/grafana.yml
+    - include_tasks: { file: roles/pg_remove/tasks/grafana.yml, apply: { tags: [ unregister, grafana, rm_ds ] } }
       ignore_errors: true
       tags: [ unregister, grafana, rm_ds ]
       when: db_def.state is defined and db_def.state == 'absent'
