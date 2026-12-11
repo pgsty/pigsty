@@ -276,6 +276,10 @@ bootstrap:
       use_slots: true
       use_pg_rewind: true
       remove_data_directory_on_rewind_failure: true
+{% if pgbackrest_enabled|bool and pgbackrest_method != 'local' and hostvars[pg_primary_ip].pg_upstream is not defined %}
+      recovery_conf:
+        restore_command: '/usr/bin/pgbackrest --stanza={{ pg_cluster }} archive-get "%f" "%p"'
+{% endif %}
 
       parameters:
         #------------------------------------------------------#

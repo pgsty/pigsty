@@ -313,6 +313,15 @@ pg_rto_plan:  # [ttl, loop, retry, start, margin, inter, fastinter, downinter, r
 | `pgbackrest_repo`        | `{...}` | Repository configuration              |
 | `pgbackrest_init_backup` | `true`  | Take initial full backup on bootstrap |
 
+The built-in Patroni templates set `restore_command` at bootstrap when pgBackRest is enabled, `pgbackrest_method` selects a non-`local` repository, and the inventory primary has no `pg_upstream`. Replicas fetch missing WAL from the cluster's stanza, which must be readable by every member.
+
+For an existing cluster, set the command in Patroni's dynamic configuration. On a member of `pg-test`, run the following as the database OS user, then check `SHOW restore_command` on a replica. For Citus, pass the shard scope and `--group <n>` to `edit-config` and use the group's `pg_cluster` as the stanza.
+
+```bash
+patronictl -c /etc/patroni/patroni.yml edit-config pg-test \
+  --set 'postgresql.recovery_conf.restore_command=/usr/bin/pgbackrest --stanza=pg-test archive-get "%f" "%p"'
+```
+
 ### Maintenance
 
 | Variable     | Default | Description                              |
