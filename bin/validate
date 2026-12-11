@@ -71,6 +71,22 @@ def validate_pg_parameters(params, path):
     return success
 
 
+def inventory_vars(groups, prefix=''):
+    """Yield the group and host declarations in a YAML inventory."""
+    if not isinstance(groups, dict):
+        return
+    for name, group in groups.items():
+        if not isinstance(group, dict):
+            continue
+        path = '%s%s' % (prefix, name)
+        yield path + '.vars', group.get('vars')
+        hosts = group.get('hosts')
+        if isinstance(hosts, dict):
+            for host, variables in hosts.items():
+                yield '%s.hosts.%s' % (path, host), variables
+        yield from inventory_vars(group.get('children'), path + '.children.')
+
+
 #######################
 # parse
 #######################
@@ -137,9 +153,6 @@ def validate_global_vars(conf):
     if 'pg_ssl_groups' in global_vars and not is_valid_ssl_groups(global_vars['pg_ssl_groups']):
         print("[ERRO] 'all.vars.pg_ssl_groups' must be a valid OpenSSL group string")
         success = False
-
-    if 'pg_parameters' in global_vars:
-        success = validate_pg_parameters(global_vars['pg_parameters'], 'all.vars.pg_parameters') and success
 
     # print all.vars check result
     if success:
@@ -226,16 +239,8 @@ def validate_children(conf):
         print("[FAIL] all.children")
         raise Exception("invalid config structure")
 
-    # A PostgreSQL host can also receive parameters from another inventory group.
-    for gname, group in conf['all']['children'].items():
-        path = 'all.children.%s' % gname
-        success = validate_pg_parameters(
-            group['vars'].get('pg_parameters'), path + '.vars.pg_parameters') and success
-        for host, host_vars in group['hosts'].items():
-            success = validate_pg_parameters(
-                host_vars.get('pg_parameters'), '%s.hosts.%s.pg_parameters' % (path, host)) and success
-    print("[ OK ] all.children" if success else "[FAIL] all.children")
-    return success
+    print("[ OK ] all.children")
+    return True
 
 
 def validate_infra_group(conf):
@@ -739,13 +744,15 @@ def validate_pgsql_hba(gvars, cls):
 
 def validate_config(path):
     c = parse_conf(path)
-    success = True
-    success = validate_global_vars(c) and success
+    success = validate_global_vars(c)
     success = validate_children(c) and success
     success = validate_infra_group(c) and success
     success = validate_etcd_group(c) and success
     success = validate_minio_group(c) and success
     success = validate_pgsql_groups(c) and success
+    for var_path, variables in inventory_vars(c):
+        if isinstance(variables, dict) and 'pg_parameters' in variables:
+            success = validate_pg_parameters(variables['pg_parameters'], var_path + '.pg_parameters') and success
     return success
 
 

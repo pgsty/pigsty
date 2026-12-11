@@ -29,8 +29,12 @@
 {% set _raw_listen = pg_listen if (pg_listen is defined and pg_listen is not none) else '0.0.0.0' %}
 {% set pg_listen_address = ((_raw_listen|string | replace('${ip}', inventory_hostname|string) | replace('${lo}', '127.0.0.1') | replace('${vip}', pg_vip_ip)).split(',') | map('trim') | reject('equalto', '') | unique | join(',')) or '127.0.0.1' %}
 {% set pg_effective_io_method = pg_io_method if pg_io_method|default('auto') != 'auto' else ('io_uring' if (os_package|default('rpm') == 'deb' or os_version|default(9)|int >= 10) else 'worker') %}
+{% set pg_params = {} %}
+{% if pg_parameters is defined and pg_parameters is mapping %}
+{% for k, v in pg_parameters.items() if v is not none %}{% set _ = pg_params.update({(k|string|lower): v}) %}{% endfor %}
+{% endif %}
 {% set pg_ssl_groups_val = (pg_ssl_groups|trim) if (pg_ssl_groups is defined and pg_ssl_groups is string) else '' %}
-{% set pg_ssl_auto_pqtls = pg_ssl_groups_val == 'auto' and pg_mode|default('pgsql') in ['pgsql', 'citus'] and 'ssl_groups' not in (pg_parameters|default({}, true)) and 'ssl_ecdh_curve' not in (pg_parameters|default({}, true)) and ((os_vendor|default('') in ['rhel', 'rocky', 'almalinux', 'centos', 'ol'] and (os_version|default(0)|int >= 11 or os_version_full|default('', true)|string is match('^(9[.]([7-9]|[1-9][0-9]+)|10[.][1-9][0-9]*)([.].*)?$'))) or (os_vendor|default('') == 'debian' and os_version|default(0)|int >= 13) or (os_vendor|default('') == 'ubuntu' and os_version|default(0)|int >= 26)) %}
+{% set pg_ssl_auto_pqtls = pg_ssl_groups_val == 'auto' and pg_mode|default('pgsql') in ['pgsql', 'citus'] and 'ssl_groups' not in pg_params and 'ssl_ecdh_curve' not in pg_params and ((os_vendor|default('') in ['rhel', 'rocky', 'almalinux', 'centos', 'ol'] and (os_version|default(0)|int >= 11 or os_version_full|default('', true)|string is match('^(9[.]([7-9]|[1-9][0-9]+)|10[.][1-9][0-9]*)([.].*)?$'))) or (os_vendor|default('') == 'debian' and os_version|default(0)|int >= 13) or (os_vendor|default('') == 'ubuntu' and os_version|default(0)|int >= 26)) %}
 {% set pg_ssl_groups_out = {'auto': ('?X25519MLKEM768/?X25519:prime256v1:secp384r1' if pg_ssl_auto_pqtls else ''), 'default': '', 'pqtls': 'X25519MLKEM768/?X25519:prime256v1:secp384r1', 'nist': 'prime256v1:secp384r1'}.get(pg_ssl_groups_val, pg_ssl_groups_val) if (pg_version|default(18)|int >= 18 and pg_mode|default('pgsql') != 'gpsql') else '' %}
 {% set pg_io_workers = 3 %}
 {% set pg_rto_mode = pg_rto if pg_rto in pg_rto_plan else 'norm' %}
@@ -70,7 +74,7 @@ scope: {{ pg_shard }}   # citus shard cluster: {{ pg_cluster }}
 #--------------------------------------------------------------#
 citus:
   group: {{ pg_group }}
-  database: {{ pg_primary_db }}
+  database: {{ pg_primary_db | string | to_yaml(default_style='"', width=2147483647) | trim }}
 {% else %}
 scope: {{ pg_cluster }}   # common pgsql cluster
 {% endif %}
@@ -501,11 +505,7 @@ bootstrap:
 {% endif %}
 
         # pg_cron
-{% if pg_parameters is defined and pg_parameters is mapping and 'cron.database_name' in pg_parameters %}
-        cron.database_name: {{ pg_parameters['cron.database_name'] }}
-{% else %}
-        cron.database_name: {{ pg_primary_db|default('postgres') }}
-{% endif %}
+        cron.database_name: {{ pg_params.get('cron.database_name', pg_primary_db|default('postgres')) | string | to_yaml(default_style='"', width=2147483647) | trim }}
 
 
 
@@ -518,15 +518,10 @@ postgresql:
   # how to connect to postgres
   #------------------------------------------------------------#
   bin_dir: {{ pg_bin_dir }}
-{% if pg_mode|default('pgsql') == 'mimus' %}
-{% set preload_libs = (pg_parameters|default({}, true)).get('shared_preload_libraries', pg_libs|default('', true)) %}
-{% set lib_names = preload_libs | trim | trim("'") | regex_findall('(?:[^,"]|"[^"]*")+')
-                                | map('trim') | map('regex_replace', '^"|"$', '') | map('basename') %}
-{% if lib_names | intersect(['pg_tde', 'pg_tde.so']) %}
+{% if pg_mode|default('pgsql') == 'mimus' and pg_params.get('shared_preload_libraries', pg_libs|default('', true)) | pg_preloads_tde %}
   bin_name:
     # Keep Mimus pg_basebackup's encrypted WAL check.
     pg_rewind: pg_tde_rewind
-{% endif %}
 {% endif %}
   data_dir: {{ pg_data }}
   config_dir: {{ pg_data }}
@@ -537,7 +532,7 @@ postgresql:
   parameters:
     unix_socket_directories: '/var/run/postgresql, /tmp'
 {% set pg_fork_listen = {'ivory': 'ivorysql.listen_addresses', 'mysql': 'mysql.listen_addresses', 'mssql': 'babelfishpg_tds.listen_addresses'} %}
-{% if pg_mode|default('pgsql') in pg_fork_listen and pg_fork_listen[pg_mode] not in (pg_parameters|default({}, true)) %}
+{% if pg_mode|default('pgsql') in pg_fork_listen and pg_fork_listen[pg_mode] not in pg_params %}
     {{ pg_fork_listen[pg_mode] }}: '{{ pg_listen_address }}'
 {% endif %}
 

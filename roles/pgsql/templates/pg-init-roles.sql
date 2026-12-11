@@ -80,7 +80,7 @@ ALTER USER "{{ user.name }}" CONNECTION LIMIT {{ user.connlimit | int }};
 {% if value is not none %}
 {% if value | string | upper == 'DEFAULT' %}
 ALTER USER "{{ user.name }}" SET "{{ key }}" = DEFAULT;
-{% elif key in list_params %}
+{% elif key | string | lower in list_params %}
 ALTER USER "{{ user.name }}" SET "{{ key }}" = {{ value }};
 {% else %}
 ALTER USER "{{ user.name }}" SET "{{ key }}" = '{{ value | replace("'", "''") }}';

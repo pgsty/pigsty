@@ -87,7 +87,7 @@ ALTER DATABASE "{{ database.name }}" IS_TEMPLATE {{ database.is_template|lower }
 {% if value is not none %}
 {% if value | string | upper == 'DEFAULT' %}
 ALTER DATABASE "{{ database.name }}" SET "{{ key }}" = DEFAULT;
-{% elif key in list_params %}
+{% elif key | string | lower in list_params %}
 ALTER DATABASE "{{ database.name }}" SET "{{ key }}" = {{ value }};
 {% else %}
 ALTER DATABASE "{{ database.name }}" SET "{{ key }}" = '{{ value | replace("'", "''") }}';

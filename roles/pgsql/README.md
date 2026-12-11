@@ -74,6 +74,7 @@ roles/pgsql/
 │   ├── patroni.svc           # Patroni systemd service
 │   ├── oltp.yml / olap.yml / crit.yml / tiny.yml  # Patroni config templates
 │   ├── pg_hba.conf           # PostgreSQL HBA template
+│   ├── postgresql.auto.conf  # PostgreSQL instance parameters template
 │   ├── pg-init               # Cluster initialization script
 │   ├── pg-getkey             # Server secret key provider script
 │   ├── pg-init-roles.sql     # Default roles SQL
