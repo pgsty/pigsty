@@ -9,7 +9,7 @@
 FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
 
 ARG VERSION=4.7.0
-ARG PIG_VERSION=1.12.2
+ARG PIG_VERSION=1.13.0
 
 LABEL maintainer="Ruohang Feng <rh@vonng.com>"
 LABEL org.opencontainers.image.title="Pigsty"
@@ -100,8 +100,14 @@ RUN echo '%sudo ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/nopasswd \
 #--------------------------------------------------------------#
 RUN echo "deb [trusted=yes] https://repo.pigsty.cc/apt/infra/ generic main" \
     > /etc/apt/sources.list.d/pigsty.list \
+    && cd /tmp \
+    && pkg="pig_${PIG_VERSION}-1_$(dpkg --print-architecture).deb" \
+    && url="https://repo.pigsty.cc/pkg/pig/v${PIG_VERSION}" \
+    && curl -fsSLO --retry 3 "$url/$pkg" \
+    && curl -fsSLO --retry 3 "$url/checksums.txt" \
+    && awk -v pkg="$pkg" '$2 == pkg' checksums.txt | sha256sum -c - \
     && apt-get update \
-    && apt-get install -y --no-install-recommends "pig=${PIG_VERSION}-*" \
+    && apt-get install -y --no-install-recommends "./$pkg" \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 

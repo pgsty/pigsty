@@ -44,7 +44,7 @@ endif
 # Configuration Variables
 #--------------------------------------------------------------#
 VERSION      ?= v4.7.0
-PIG_VERSION  ?= 1.12.2
+PIG_VERSION  ?= 1.13.0
 REGISTRY     ?= pgsty
 NAME         ?= pigsty
 

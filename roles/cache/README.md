@@ -133,6 +133,10 @@ dist/<version>/pigsty-pkg-<version>.<os>.<arch>.tgz
 
 After fetching the archives, `cache_info` writes SHA-256 digests for every
 `*.tgz` in the output directory, including the staged source archive.
+`bin/release` replaces the source archive on each build. After the final source
+and OS archives are in place, run
+`./cache.yml -i <build-inventory> -t cache_info --skip-tags always` to regenerate
+the manifests on the control node. This skips fact gathering on the build hosts.
 `SHA256SUMS` and `checksums` are identical regular files. To verify an archive
 set, run `sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS` there.
 Consumers of the previous MD5 `checksums` format must switch to SHA-256.
@@ -293,7 +297,7 @@ ls -la /www/pigsty/
 ./cache.yml -l infra -t cache_dir,cache_src,cache_tgz,cache_fetch,cache_info
 
 # Show cache info only
-./cache.yml -l infra -t cache_info
+./cache.yml -l infra -t cache_info --skip-tags always
 
 # Specify the archive version explicitly
 ./cache.yml -l infra -e version=v4.7.0

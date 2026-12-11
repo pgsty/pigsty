@@ -25,9 +25,7 @@ If the matching tag is available on [Docker Hub](https://hub.docker.com/r/pgsty/
 
 ## Image
 
-| Image          | Pull   | Size  | Contents                                  |
-|----------------|--------|-------|-------------------------------------------|
-| `pgsty/pigsty` | ~500MB | 1.3GB | Debian 13.8 + systemd + SSH + PIG 1.12.2 + Ansible |
+The local v4.7.0 build for `linux/arm64` is about **1.5 GB** (`docker image inspect` reports `Size` in bytes). It includes Debian 13.8, systemd, SSH, PIG 1.13.0, and Ansible. Docker Hub lists compressed pull sizes by tag and architecture.
 
 - Supports **amd64** (x86_64) and **arm64** (Apple Silicon, AWS Graviton)
 - The build uses the Pigsty version as its image tag (`v4.7.0`). The release workflow can also publish `latest`.
@@ -99,7 +97,9 @@ tree, including local edits, into the ignored `pigsty.tgz` build input. Add new
 source files to Git before building. The Docker context includes only this
 archive and the Dockerfile; local runtime data and PKI files are excluded.
 
-The default versions are `VERSION=v4.7.0` and `PIG_VERSION=1.12.2`. `VERSION`
+The default versions are `VERSION=v4.7.0` and `PIG_VERSION=1.13.0`. The build
+downloads the selected PIG release's Debian package for the target architecture
+and verifies it against the release's SHA-256 manifest. `VERSION`
 must match the source checkout (a prerelease suffix is allowed), while `TAG`
 can name a development image independently:
 
