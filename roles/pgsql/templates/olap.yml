@@ -521,6 +521,16 @@ postgresql:
   # how to connect to postgres
   #------------------------------------------------------------#
   bin_dir: {{ pg_bin_dir }}
+{% if pg_mode|default('pgsql') == 'mimus' %}
+{% set preload_libs = (pg_parameters|default({}, true)).get('shared_preload_libraries', pg_libs|default('', true)) %}
+{% set lib_names = preload_libs | trim | trim("'") | regex_findall('(?:[^,"]|"[^"]*")+')
+                                | map('trim') | map('regex_replace', '^"|"$', '') | map('basename') %}
+{% if lib_names | intersect(['pg_tde', 'pg_tde.so']) %}
+  bin_name:
+    # Keep Mimus pg_basebackup's encrypted WAL check.
+    pg_rewind: pg_tde_rewind
+{% endif %}
+{% endif %}
   data_dir: {{ pg_data }}
   config_dir: {{ pg_data }}
   pgpass: /pg/conf/pgpass
