@@ -69,8 +69,8 @@
       changed_when: false
       failed_when: pitr_primary_state.rc != 0 or pitr_primary_state.stdout.split() | first != 'patroni'
 
-    - name: wait for the writable Patroni leader
-      uri:
+    - name: wait for Patroni to acquire the leader lock
+      uri: &pitr_leader_endpoint
         url: "{{ 'https' if patroni_ssl_enabled | default(false) | bool else 'http' }}://{{ inventory_hostname }}:{{ patroni_port }}/primary"
         ca_path: "{{ '/pg/cert/ca.crt' if patroni_ssl_enabled | default(false) | bool else omit }}"
         use_proxy: false
@@ -79,14 +79,19 @@
       retries: 60
       delay: 2
 
-    - name: check PostgreSQL accepts read-write transactions
+    - name: wait for PostgreSQL to accept read-write transactions
       become_user: "{{ pg_dbsu }}"
       command: >-
         {{ pg_bin_dir }}/psql -XAtqw -h {{ pg_localhost | default('/var/run/postgresql') | quote }} -p {{ pg_port }} -d postgres
         -c "SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only') = 'off'"
       register: pitr_writable
+      until: pitr_writable.rc == 0 and pitr_writable.stdout == 't'
+      retries: 120
+      delay: 1
       changed_when: false
-      failed_when: pitr_writable.rc != 0 or pitr_writable.stdout != 't'
+
+    - name: confirm Patroni still holds leadership on the writable primary
+      uri: *pitr_leader_endpoint
 
     - name: record the verified primary for replica rebuilds
       set_fact:
