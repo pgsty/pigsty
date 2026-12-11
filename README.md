@@ -6,20 +6,19 @@
 [![License: Apache-2.0](https://img.shields.io/github/license/pgsty/pigsty?logo=opensourceinitiative&logoColor=green&color=slategray)](https://pigsty.io/docs/about/license/)
 [![GitHub Stars](https://img.shields.io/github/stars/pgsty/pigsty?style=flat&logo=github&logoColor=black&color=slategray)](https://star-history.com/#pgsty/pigsty&Date)
 [![Extensions: 632](https://img.shields.io/badge/extensions-632-%233E668F?style=flat&logo=postgresql&logoColor=white&labelColor=3E668F)](https://pigsty.io/ext/list)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/pgsty/pigsty)
 
 Enterprise-Grade Open-Source **PostgreSQL** Distribution with HA, PITR, IaC, Monitor, and 632 PG extensions.
 
 > "**P**ostgreSQL **I**n **G**reat **STY**le": **P**ostgres, **I**nfras, **G**raphics, **S**ervice, **T**oolbox, it's all **Y**ours.
 
-[Website](https://pigsty.io) | [ORG](https://github.com/pgsty) | [PGEXT](https://pigsty.io/ext) | [Piglet](https://pigsty.io/docs/piglet) | [Public Demo](https://demo.pigsty.io) | [Blog](https://pigsty.io/blog/) | [Discuss](https://github.com/orgs/pgsty/discussions) | [Support](https://pigsty.io/price) | [Release Notes](https://pigsty.io/docs/about/release) | [中文](https://pigsty.cc/)
+[Website](https://pigsty.io) | [DOCS](https://doc.pigsty.io) | [ORG](https://github.com/pgsty) | [PGSTY](https://pgsty.com) | [PGEXT](https://pgext.cloud) | [Public Demo](https://demo.pigsty.io) | [Blog](https://vonng.com/blog/) | [Discuss](https://github.com/orgs/pgsty/discussions) | [Support](https://pigsty.io/price) | [Release Notes](https://pigsty.io/docs/about/release) | [中文](https://pigsty.cc/)
 
 [![banner](https://pigsty.io/img/pigsty/banner.png)](https://pigsty.io)
 
 Pigsty scales from [**laptop**](https://pigsty.io/docs/setup) to [**datacenter**](https://pigsty.io/docs/deploy). Enterprise-grade. Developer-friendly. [**Get Started**](https://pigsty.io/docs/setup/install) with the latest [**v4.7.0**](https://github.com/pgsty/pigsty/releases/tag/v4.7.0):
 
 ```bash
-curl -fsSL https://repo.pigsty.io/get | bash
+curl -fsSL https://repo.pigsty.io/get | bash -s v4.7.0
 ```
 
 
@@ -29,7 +28,7 @@ curl -fsSL https://repo.pigsty.io/get | bash
 - **Reliable**:     Self-healing [**HA**](https://pigsty.io/docs/concept/ha) clusters with pre-configured [**PITR**](https://pigsty.io/docs/pgsql/backup) and built-in [**ACL**](https://pigsty.io/docs/pgsql/config/acl), [**CA & SSL**](https://pigsty.io/docs/infra/admin/cert) secure best practice.
 - **Observable**:   SOTA monitoring for [**PG**](https://demo.pigsty.io/ui/d/pgrds-instance/pgrds-instance) / [**Infra**](https://pigsty.io/docs/infra) / [**Node**](https://pigsty.io/docs/node) based on the **Victoria** & **Grafana** stack: [**Demo**](https://demo.pigsty.io) & [**Gallery**](https://github.com/pgsty/pigsty/wiki/Gallery).
 - **Scalable**:     Auto-routed & pooled customizable database [**Services**](https://pigsty.io/docs/pgsql/service) [**Access**](https://pigsty.io/docs/pgsql/service#access-service) with **haproxy**, **pgbouncer**, and **VIP**.
-- **Maintainable**: [**One-Cmd Deploy**](https://pigsty.io/docs/setup/install), [**Admin SOP**](https://pigsty.io/docs/pgsql/admin), **Auto-Tune**, **Local Repo**, [**IaC**](https://pigsty.io/docs/pgsql/config) and [**Vagrant**](https://pigsty.io/docs/deploy/vagrant) / [**OpenTofu**](https://pigsty.io/docs/deploy/terraform) support, with Terraform compatibility.
+- **Maintainable**: [**One-Cmd Deploy**](https://pigsty.io/docs/setup/install), [**Admin SOP**](https://pigsty.io/docs/pgsql/admin), **Auto-Tune**, **Local Repo**, [**IaC**](https://pigsty.io/docs/pgsql/config) and [**Vagrant**](https://pigsty.io/docs/deploy/vagrant) / [**Terraform**](https://pigsty.io/docs/deploy/terraform) support.
 - **Composable**:   Bonus [**Modules**](https://pigsty.io/docs/ref/module) such as [**Redis / Valkey**](https://pigsty.io/docs/redis), [**MinIO**](https://pigsty.io/docs/minio), [**Etcd**](https://pigsty.io/docs/etcd), [**Docker**](https://pigsty.io/docs/docker), [**DuckDB**](https://pigsty.io/docs/pilot/duckdb), [**Supabase**](https://pigsty.io/docs/app/supabase), [**& More**](https://pigsty.io/docs/ref/module).
 - **Controllable**: Self-sufficient [**Infra Closure**](https://pigsty.io/docs/infra), Cloud Neutral FOSS. Run on [**bare Linux**](https://pigsty.io/docs/ref/linux) without [**Docker & K8S**](https://vonng.com/en/db/db-in-k8s/).
 - **Affordable**:   Self-Hosting like a [**Pro**](https://pigsty.io/price/), without the cost of [**RDS**](https://vonng.com/en/cloud/rds/). Empowering Cloud-Exit for Ultra [**Cost Saving!**](https://pigsty.io/docs/about/compare/)
@@ -43,7 +42,7 @@ You can even use many exotic [**PG Kernel Forks**](https://pigsty.io/docs/pgsql/
 [![BABELFISH](https://img.shields.io/badge/BABELFISH-88A3CA?style=flat&logo=postgresql&labelColor=88A3CA&logoColor=black)](https://pigsty.io/docs/pgsql/kernel/babelfish)
 [![IVORYSQL](https://img.shields.io/badge/IVORYSQL-E8AC52?style=flat&logo=postgresql&labelColor=E8AC52&logoColor=black)](https://pigsty.io/docs/pgsql/kernel/ivorysql)
 [![OPENHALO](https://img.shields.io/badge/OPENHALO-66D9C6?style=flat&logo=mysql&labelColor=66D9C6&logoColor=black)](https://pigsty.io/docs/pgsql/kernel/openhalo)
-[![MONGO](https://img.shields.io/badge/MONGO-042133?style=flat&logo=ferretdb&labelColor=042133&logoColor=white)](https://pigsty.io/docs/pgsql/kernel/documentdb)
+[![DOCUMENTDB](https://img.shields.io/badge/DOCUMENTDB-042133?style=flat&logo=ferretdb&labelColor=042133&logoColor=white)](https://pigsty.io/docs/pgsql/kernel/documentdb)
 
 [![PERCONA](https://img.shields.io/badge/PERCONA_TDE-1A93E8?style=flat&logo=postgresql&labelColor=1A93E8&logoColor=white)](https://pigsty.io/docs/pgsql/kernel/percona)
 [![ORIOLEDB](https://img.shields.io/badge/ORIOLEDB-2F6FED?style=flat&logo=postgresql&labelColor=2F6FED&logoColor=white)](https://pigsty.io/docs/pgsql/kernel/orioledb)
@@ -80,7 +79,7 @@ And gather the synergistic superpowers of all [**632 PostgreSQL Extensions**](ht
 [![Postgres: 18.7](https://img.shields.io/badge/PostgreSQL-18.7-%233E668F?style=flat&logo=postgresql&labelColor=3E668F&logoColor=white)](https://pigsty.io/docs/pgsql)
 [![Linux](https://img.shields.io/badge/Linux-AMD64-%23FCC624?style=flat&logo=linux&labelColor=FCC624&logoColor=black)](https://pigsty.io/docs/node)
 [![Linux](https://img.shields.io/badge/Linux-ARM64-%23FCC624?style=flat&logo=linux&labelColor=FCC624&logoColor=black)](https://pigsty.io/docs/node)
-[![EL Support: 8/9/10](https://img.shields.io/badge/EL-8/9/10-red?style=flat&logo=redhat&logoColor=red)](https://pigsty.io/docs/ref/linux#el)
+[![EL Support: 9/10](https://img.shields.io/badge/EL-9/10-red?style=flat&logo=redhat&logoColor=red)](https://pigsty.io/docs/ref/linux#el)
 [![Debian Support: 12/13](https://img.shields.io/badge/Debian-12/13-%23A81D33?style=flat&logo=debian&logoColor=%23A81D33)](https://pigsty.io/docs/ref/linux#debian)
 [![Ubuntu Support: 22/24/26](https://img.shields.io/badge/Ubuntu-22/24/26-%23E95420?style=flat&logo=ubuntu&logoColor=%23E95420)](https://pigsty.io/docs/ref/linux#ubuntu)
 [![Docker Image](https://img.shields.io/badge/Docker-v4.7.0-%232496ED?style=flat&logo=docker&logoColor=white)](https://pigsty.io/docs/setup/docker)
@@ -182,13 +181,13 @@ The node can be used as an admin controller to deploy & monitor more nodes & clu
 
 [![Redis](https://img.shields.io/badge/REDIS-%23FF4438?style=flat&logo=redis&logoColor=white)](https://pigsty.io/docs/redis) Deploy Redis or Valkey servers in standalone master-replica, sentinel, and native cluster mode.
 
-[![Kafka](https://img.shields.io/badge/KAFKA-%23231F20?style=flat&logo=apachekafka&labelColor=231F20&logoColor=white)](https://pigsty.io/docs/kafka) Apache Kafka dynamic KRaft clusters with SASL/SCRAM, topics, ACLs, and monitoring.
-
-[![Vault](https://img.shields.io/badge/VAULT-%23000000?style=flat&logo=vault&logoColor=white)](https://pigsty.io/docs/vault) OpenBao provides secret storage and key management with TLS, Raft HA, snapshots, and monitoring.
-
 [![Docker](https://img.shields.io/badge/DOCKER-%232496ED?style=flat&logo=docker&logoColor=white)](https://pigsty.io/docs/docker) Launch optional docker daemons to run other stateless parts besides Pigsty RDS.
 
 [![Juice](https://img.shields.io/badge/JUICE-%2300C853?style=flat&logo=infinityfree&logoColor=white)](https://pigsty.io/docs/juice) JuiceFS can mount S3/MinIO, and even PostgreSQL as a filesystem shared by multi users.
+
+[![Kafka](https://img.shields.io/badge/KAFKA-%23231F20?style=flat&logo=apachekafka&labelColor=231F20&logoColor=white)](https://pigsty.io/docs/kafka) Apache Kafka dynamic KRaft clusters with SASL/SCRAM, topics, ACLs, and monitoring.
+
+[![Vault](https://img.shields.io/badge/VAULT-%23000000?style=flat&logo=vault&logoColor=white)](https://pigsty.io/docs/vault) OpenBao provides secret storage and key management with TLS, Raft HA, snapshots, and monitoring.
 
 [![Vibe](https://img.shields.io/badge/VIBE-%23FF6B35?style=flat&logo=claude&logoColor=white)](https://pigsty.io/docs/vibe) Vibe coding environment with VS Code Server, JupyterLab, Node.js, and Claude Code.
 
@@ -342,8 +341,8 @@ The cluster keeps serving as long as **ANY** instance survives, with excellent [
 
 ## Customization
 
-Pigsty is highly customizable. You can describe the entire database and infra deployment with [**405 public parameters**](https://pigsty.io/docs/ref/param/) in a single config file and materialize them with one command.
-There are many built-in configuration [**templates**](https://pigsty.io/docs/concept/iac/template).
+Pigsty is highly customizable. You can describe the entire database and infra deployment with [**405 params**](https://pigsty.io/docs/ref/param/) in a single config file and materialize them with one command.
+There are many built-in config [**templates**](https://pigsty.io/docs/concept/iac/template).
 
 <details><summary>Example: Sandbox (4-node) with two PG cluster</summary><br>
 
@@ -595,7 +594,7 @@ There are other pro, beta, or pilot modules, and there will be more coming in th
 
 ## Compatibility
 
-The v4.7.0 release baseline is PostgreSQL **18.7** and [PIG **1.13.0**](https://github.com/pgsty/pig/releases/tag/v1.13.0).
+The v4.7.0 release baseline is PostgreSQL **18.7** and [PIG 1.13.0](https://github.com/pgsty/pig/releases/tag/v1.13.0).
 PostgreSQL inventory parameters select the major version (`pg_version: 18`); package repositories supply minor updates.
 
 For new deployments, we recommend Rocky Linux 10.3 / 9.9, Debian 13.8 / 12.15, or Ubuntu 22.04.5 / 24.04.5 / 26.04.1.
@@ -618,14 +617,10 @@ Pigsty runs directly on bare Linux, and focuses on actively maintained mainstrea
 
 Many thanks to our contributors and [sponsors](https://pigsty.io/docs/about/sponsor/) for making Pigsty possible. Special thanks to MiraclePlus for funding, to Cloudflare for hosting the Pigsty repo, Jetbrains for the dev tools, and to Vercel for hosting the Pigsty website.
 
-|                                Vercel                                |                             JetBrains                             |
-|:--------------------------------------------------------------------:|:-----------------------------------------------------------------:|
-| [![](https://pigsty.io/img/icon/vercel.svg)](https://vercel.com/oss) | [![](https://pigsty.io/img/icon/jetbrains.svg)](https://jb.gg/OpenSource) |
-
 
 ## License
 
-Pigsty is licensed under [**Apache-2.0**](LICENSE). Check [**NOTICE**](NOTICE) and [**License Documentation**](https://pigsty.io/docs/about/license) for details.  
+Pigsty is licensed under [**Apache-2.0**](LICENSE). Check [**NOTICE**](NOTICE) and [**LICENSE**](https://pigsty.io/docs/about/license) for details.  
 
 
 ## About
