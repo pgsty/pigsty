@@ -230,7 +230,9 @@ The `Kernel` override in the PGSQL Instances table (PGSQL Overview, panel 70)
 defines the detection order, patterns, names and colors. Each pattern matches
 the whole string because Grafana uses it for text replacement. Copy the mappings
 to the other `Kernel` fields. For `Version` stats, omit `result.text` so Grafana
-colors the complete version string. [PGSQL Overview JSON](pgsql/pgsql-overview.json)
+colors the complete version string. Run `bin/kernel-gfmap.py` from the Pigsty
+root to check all dashboards, or `bin/kernel-gfmap.py --write` to synchronize
+them. [PGSQL Overview JSON](pgsql/pgsql-overview.json)
 
 Dashboard JSON files follow the standard Grafana dashboard format and can be edited using:
 - Grafana UI (export after editing)

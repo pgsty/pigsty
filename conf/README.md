@@ -137,6 +137,4 @@ In addition to the main templates, Pigsty provides a set of demo templates for d
 
 ## Building Templates
 
-These config templates are used for development and testing purposes.
-
-* [build/oss.yml](build/oss.yml) : building config for EL 9, 10, Debian 12/13, and Ubuntu 22.04/24.04/26.04 OSS.
+The OSS build inventory is available only in the Pigsty source repository. Maintainers use it to build offline packages for EL 9/10, Debian 12/13, and Ubuntu 22.04/24.04/26.04. See [`conf/build/oss.yml`](https://github.com/pgsty/pigsty/blob/main/conf/build/oss.yml).
