@@ -21,7 +21,7 @@
     # live members still use stays valid through the roll (launch revokes it
     # at the end), and re-keys the monitor password that provision converges.
     # Nothing is persisted before the new slot credential is installed
-    - name: resolve kafka secrets on the cluster anchor
+    - name: resolve kafka cluster secrets
       when: inventory_hostname == kafka_admin_host_internal
       no_log: true
       vars:
@@ -45,7 +45,7 @@
     # an earlier rotation never finished its roll, and re-keying it would cut
     # off the members still on it. Those are refused at once (rc 3), not
     # retried; the checks only read, so a dry run reports them too
-    - name: require a rotatable kafka cluster
+    - name: check kafka rotation readiness
       when: kafka_rotate_any | bool and inventory_hostname == kafka_admin_host_internal
       become_user: kafka
       check_mode: false
@@ -81,7 +81,7 @@
       until: kafka_rotate_health_internal.rc in [0, 3]
 
     # the password reaches kafka-configs through a private file, never argv
-    - name: install the replacement slot credential
+    - name: install replacement kafka slot credential
       when:
         - kafka_rotate_credentials | default(false) | bool
         - not ansible_check_mode
@@ -149,7 +149,7 @@
     # protected rotation forces the chain to reissue fresh keys and certs in
     # place: old and new certs share the same ca and stay mutually trusted, so
     # no staged promotion is needed
-    - name: issue per-node certificates from the pigsty ca
+    - name: issue kafka node certs
       when:
         - not ansible_check_mode
         - inventory_hostname == kafka_admin_host_internal
@@ -191,7 +191,7 @@
             force: "{{ kafka_cert_force }}"
           loop: "{{ kafka_cluster_members }}"
 
-        - name: sign per-node certificates with the pigsty ca
+        - name: sign kafka node certs
           openssl_certificate:
             path: "{{ kafka_pki }}.crt"
             csr_path: "{{ kafka_csr }}"

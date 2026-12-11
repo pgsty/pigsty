@@ -109,7 +109,7 @@
       register: vault_seal_remote
 
     # never overwrite a divergent key: data sealed by it would be lost
-    - name: abort if vault member has a divergent unseal key
+    - name: abort on divergent member unseal key
       when: vault_seal_remote.stat.exists and vault_seal_remote.stat.checksum|default('') != vault_seal_local.stat.checksum|default('')
       any_errors_fatal: true
       fail: msg="unseal key on {{ inventory_hostname }} differs from files/pki/vault/unseal.key, abort to avoid sealing data with a wrong key"
@@ -129,7 +129,7 @@
   tags: vault_conf
   block:
 
-    - name: require a seal key before rendering live config
+    - name: require valid 32-byte vault unseal key
       when: not ansible_check_mode
       assert:
         that:
