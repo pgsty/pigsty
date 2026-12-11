@@ -13,7 +13,7 @@
 __author__ = 'Vonng (rh@vonng.com)'
 
 from argparse import ArgumentParser
-import os, sys, re, json, yaml
+import os, sys, re, yaml
 
 
 def usage():
@@ -43,12 +43,54 @@ def is_valid_ssl_groups(s):
     return s is None or (isinstance(s, str) and re.fullmatch(r'[A-Za-z0-9_:?/*+ -]*', s) is not None)
 
 
+PG_GUC_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$')
+PG_FORBIDDEN_GUCS = frozenset({'include', 'include_if_exists', 'include_dir'})
+
+
+def validate_pg_parameters(params, path):
+    if params is None:
+        return True
+    if not isinstance(params, dict):
+        print("[ERRO] `%s` must be a mapping" % path)
+        return False
+    success = True
+    for k, v in params.items():
+        if not isinstance(k, str) or k.lower() in PG_FORBIDDEN_GUCS or PG_GUC_NAME_RE.fullmatch(k) is None:
+            print("[ERRO] `%s.%s` is not a valid PostgreSQL parameter name" % (path, k))
+            success = False
+        if v is not None:
+            if not isinstance(v, (str, bool, int, float)):
+                print("[ERRO] `%s.%s` must be a scalar value" % (path, k))
+                success = False
+            elif isinstance(v, str) and '\x00' in v:
+                print("[ERRO] `%s.%s` must not contain NUL bytes" % (path, k))
+                success = False
+    return success
+
+
+def inventory_vars(groups, prefix=''):
+    """Yield the group and host declarations in a YAML inventory."""
+    if not isinstance(groups, dict):
+        return
+    for name, group in groups.items():
+        if not isinstance(group, dict):
+            continue
+        path = '%s%s' % (prefix, name)
+        yield path + '.vars', group.get('vars')
+        hosts = group.get('hosts')
+        if isinstance(hosts, dict):
+            for host, variables in hosts.items():
+                yield '%s.hosts.%s' % (path, host), variables
+        yield from inventory_vars(group.get('children'), path + '.children.')
+
+
 #######################
 # parse
 #######################
 def parse_conf(path):
     try:
-        conf = json.loads(json.dumps(yaml.safe_load(open(path, 'r'))))
+        with open(path, 'r') as stream:
+            conf = yaml.safe_load(stream)
     except Exception as e:
         raise Exception("fail to parse config %s" % path)
     if not conf:
@@ -145,11 +187,16 @@ def validate_children(conf):
         elif len(gconf['hosts']) < 1:
             print("[ERRO] 'all.children.%s.hosts' is empty" % gname)
             success = False
-        if gconf and gconf.get('hosts'):
-            ghosts = list(set(gconf['hosts'].keys()))
-            for h in ghosts:
+        if isinstance(gconf.get('hosts'), dict):
+            ghosts = list(gconf['hosts'])
+            for h, host_vars in gconf['hosts'].items():
                 if not is_valid_ipv4(h):
                     print("[ERRO] 'all.children.%s.hosts.%s' is not a valid ipv4 address" % (gname, h))
+                    success = False
+                if host_vars is None:
+                    gconf['hosts'][h] = {}
+                elif not isinstance(host_vars, dict):
+                    print("[ERRO] 'all.children.%s.hosts.%s' must be a mapping or empty" % (gname, h))
                     success = False
         else:
             ghosts = []
@@ -185,13 +232,12 @@ def validate_children(conf):
                 print("[ERRO] host %s belongs to multiple groups: %s " % (host, groups))
                 success = False
 
-    # print all.vars check result
-    if success:
-        print("[ OK ] all.children")
-        return success
-    else:
+    if not success:
         print("[FAIL] all.children")
         raise Exception("invalid config structure")
+
+    print("[ OK ] all.children")
+    return True
 
 
 def validate_infra_group(conf):
@@ -356,7 +402,7 @@ def validate_pgsql_group(conf, cls):
                 cls, hname))
             success = False
 
-    # validate pg_ssl_groups: one tls group entry per cluster (pg_ssl_groups or pg_parameters)
+    # One TLS group setting per cluster (pg_ssl_groups or pg_parameters).
     if 'pg_ssl_groups' in gvars and not is_valid_ssl_groups(gvars['pg_ssl_groups']):
         print("[ERRO] `all.children.%s.vars.pg_ssl_groups` must be a valid OpenSSL group string" % cls)
         success = False
@@ -366,7 +412,7 @@ def validate_pgsql_group(conf, cls):
     for params in pg_params_list:
         if not isinstance(params, dict):
             continue
-        raw_keys = [k for k in ('ssl_groups', 'ssl_ecdh_curve') if k in params]
+        raw_keys = {k.lower() for k, v in params.items() if isinstance(k, str) and k.lower() in ('ssl_groups', 'ssl_ecdh_curve') and v is not None}
         if len(raw_keys) + int(ssl_explicit and bool(raw_keys)) > 1:
             print("[ERRO] `all.children.%s` should use only one of pg_ssl_groups, pg_parameters.ssl_groups, pg_parameters.ssl_ecdh_curve" % cls)
             success = False
@@ -673,13 +719,15 @@ def validate_pgsql_hba(gvars, cls):
 
 def validate_config(path):
     c = parse_conf(path)
-    success = True
-    success = validate_global_vars(c) and success
+    success = validate_global_vars(c)
     success = validate_children(c) and success
     success = validate_infra_group(c) and success
     success = validate_etcd_group(c) and success
     success = validate_minio_group(c) and success
     success = validate_pgsql_groups(c) and success
+    for var_path, variables in inventory_vars(c):
+        if isinstance(variables, dict) and 'pg_parameters' in variables:
+            success = validate_pg_parameters(variables['pg_parameters'], var_path + '.pg_parameters') and success
     return success
 
 
