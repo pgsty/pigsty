@@ -27,7 +27,7 @@ If the matching tag is available on [Docker Hub](https://hub.docker.com/r/pgsty/
 
 | Image          | Pull   | Size  | Contents                                  |
 |----------------|--------|-------|-------------------------------------------|
-| `pgsty/pigsty` | ~500MB | 1.3GB | Debian 13.8 + systemd + SSH + PIG 1.12.0 + Ansible |
+| `pgsty/pigsty` | ~500MB | 1.3GB | Debian 13.8 + systemd + SSH + PIG 1.12.2 + Ansible |
 
 - Supports **amd64** (x86_64) and **arm64** (Apple Silicon, AWS Graviton)
 - The build uses the Pigsty version as its image tag (`v4.7.0`). The release workflow can also publish `latest`.
@@ -99,7 +99,7 @@ tree, including local edits, into the ignored `pigsty.tgz` build input. Add new
 source files to Git before building. The Docker context includes only this
 archive and the Dockerfile; local runtime data and PKI files are excluded.
 
-The default versions are `VERSION=v4.7.0` and `PIG_VERSION=1.12.0`. `VERSION`
+The default versions are `VERSION=v4.7.0` and `PIG_VERSION=1.12.2`. `VERSION`
 must match the source checkout (a prerelease suffix is allowed), while `TAG`
 can name a development image independently:
 

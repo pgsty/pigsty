@@ -593,7 +593,7 @@ There are other pro, beta, or pilot modules, and there will be more coming in th
 
 ## Compatibility
 
-The v4.7.0 release baseline is PostgreSQL **18.7** and [PIG **1.12.0**](https://github.com/pgsty/pig/releases/tag/v1.12.0).
+The v4.7.0 release baseline is PostgreSQL **18.7** and [PIG **1.12.2**](https://github.com/pgsty/pig/releases/tag/v1.12.2).
 PostgreSQL inventory parameters select the major version (`pg_version: 18`); package repositories supply minor updates.
 
 For new deployments, we recommend Rocky Linux 10.3 / 9.9, Debian 13.8 / 12.15, or Ubuntu 22.04.5 / 24.04.5 / 26.04.1. For an offline installation, match the host to the OS minor version listed for the archive. [Offline packages](https://pigsty.io/docs/setup/offline/)

@@ -9,7 +9,7 @@
 FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
 
 ARG VERSION=4.7.0
-ARG PIG_VERSION=1.12.0
+ARG PIG_VERSION=1.12.2
 
 LABEL maintainer="Ruohang Feng <rh@vonng.com>"
 LABEL org.opencontainers.image.title="Pigsty"
