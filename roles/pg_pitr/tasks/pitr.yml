@@ -1,24 +1,24 @@
 ---
-- name: install the source repository configuration
+- name: render pitr repo config
   tags: [ config, restore, pgbackrest ]
   template: { src: pitr.conf, dest: /pg/conf/pitr.conf, owner: "{{ pg_dbsu }}", group: postgres, mode: '0600' }
   diff: false
   when: pg_role == 'primary' or pitr_early
 
-- name: install the local restore wrapper
+- name: render pg-restore script
   tags: [ config, restore, pgbackrest ]
   template: { src: pg-restore, dest: /pg/bin/pg-restore, owner: root, group: postgres, mode: '0750' }
 
-- name: install the WAL recovery driver
+- name: install wal recovery driver
   tags: [ config, restore, pgbackrest, recovery, up, start, primary, replica, resume, etcd, pg_meta ]
   copy: { src: pg-recovery, dest: /pg/bin/pg-recovery, owner: root, group: postgres, mode: '0750' }
 
-- name: install the primary pgBackRest metadata helper
+- name: install pg-pitr-backup on primary
   tags: [ config, restore, pgbackrest, up, start, replica ]
   copy: { src: pg-pitr-backup, dest: /pg/bin/pg-pitr-backup, owner: root, group: postgres, mode: '0750' }
   when: pg_role == 'primary'
 
-- name: verify repository access before changing existing data
+- name: verify pitr repo access
   tags: [ restore, pgbackrest ]
   become_user: "{{ pg_dbsu }}"
   command: >-
@@ -29,14 +29,14 @@
   failed_when: pitr_source_info.rc != 0 or (pitr_source_info.stdout | from_json | first).status.code != 0
   when: (pg_role == 'primary' or pitr_early) and not ansible_check_mode
 
-- name: verify the replica repository has the primary's source database history
+- name: compare primary and replica repo histories
   tags: [ restore, pgbackrest ]
   assert:
     that: (pitr_source_info.stdout | from_json | first).db == (hostvars[pg_primary_ip].pitr_source_info.stdout | from_json | first).db
     fail_msg: "The PITR source repositories report different database histories."
   when: pitr_early and not ansible_check_mode
 
-- name: preserve the previous primary data directory if requested
+- name: move primary restore directory aside
   tags: backup
   become_user: "{{ pg_dbsu }}"
   when: pg_role == 'primary' and pg_pitr.backup | default(false) | bool
@@ -65,16 +65,16 @@
 
 # pgBackRest selects the right set for time/LSN targets. Publish its selection
 # as soon as it opens the manifest, while the primary is still restoring files.
-- name: start the primary restore and publish its backup selection
+- name: start primary restore and publish backup label
   tags: [ restore, pgbackrest ]
   when: pg_role == 'primary' and not ansible_check_mode
   become_user: "{{ pg_dbsu }}"
   block:
-    - name: allocate a fresh primary restore log
+    - name: create primary restore log
       tempfile: { state: file, path: /pg/tmp, prefix: pitr-source. }
       register: pitr_source_log
 
-    - name: restore the selected primary
+    - name: restore postgres primary
       shell: |
         set -o pipefail
         {{ pitr_driver }} restore {{ pitr_command }} 2>&1 | tee {{ pitr_source_log.path | quote }}
@@ -86,13 +86,13 @@
       poll: 0
       register: pitr_primary_job
 
-    - name: wait for the pgBackRest backup selection or an early failure
+    - name: wait for backup selection or restore exit
       wait_for:
         path: "{{ pitr_source_log.path }}"
         search_regex: 'INFO:\s+repo1: restore backup set |^PITR_RESTORE_EXIT '
         timeout: 86400
 
-    - name: read the exact source backup label
+    - name: read source backup label
       shell: >-
         sed -nE 's/^.*INFO:[[:space:]]+repo1: restore backup set ([0-9]{8}-[0-9]{6}F(_[0-9]{8}-[0-9]{6}[DI])?)(,|$).*/\1/p'
         {{ pitr_source_log.path | quote }}
@@ -100,7 +100,7 @@
       changed_when: false
       failed_when: pitr_source_label.rc != 0 or pitr_source_label.stdout_lines | length != 1
 
-    - name: resolve the common source timeline before replay
+    - name: resolve source timeline
       command: >-
         /pg/bin/pg-pitr-backup timeline --config /pg/conf/pitr.conf --stanza {{ pg_pitr.cluster | default(pg_cluster) | quote }}
         --label {{ pitr_source_label.stdout | quote }} --target-timeline {{ pg_pitr.timeline | default('latest') | string | quote }}
@@ -108,7 +108,7 @@
       register: pitr_source_timeline
       changed_when: false
 
-- name: restore replicas in parallel from the primary's selected backup
+- name: restore replicas from primary-selected source backup
   tags: [ restore, pgbackrest ]
   become_user: "{{ pg_dbsu }}"
   when: pitr_early and not ansible_check_mode
@@ -120,7 +120,7 @@
   poll: 0
   register: pitr_replica_job
 
-- name: wait for physical restore on each participating node
+- name: wait for physical restore
   tags: [ restore, pgbackrest ]
   become_user: "{{ pg_dbsu }}"
   when: (pg_role == 'primary' or pitr_early) and not ansible_check_mode
@@ -131,7 +131,7 @@
   retries: 17280
   delay: 5
 
-- name: bind WAL replay to the pinned source timeline
+- name: pin wal replay timeline
   tags: [ restore, pgbackrest ]
   become_user: "{{ pg_dbsu }}"
   command: "{{ pitr_driver }} pin {{ hostvars[pg_primary_ip].pitr_source_timeline.stdout | quote }} {{ pitr_restored.stdout_lines[-1].split()[-1] | quote }}"

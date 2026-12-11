@@ -1,21 +1,21 @@
 ---
-- name: require the verified primary for this rebuild
+- name: require replica restore anchor from primary
   assert:
     that: hostvars[pg_primary_ip].pitr_anchor is defined
     fail_msg: "Run the handoff with the primary of {{ pg_cluster }} selected."
 
-- name: check the recovered primary still holds the Patroni leader lock
+- name: check primary holds patroni leader lock
   uri: &pitr_leader_endpoint
     url: "{{ 'https' if hostvars[pg_primary_ip].patroni_ssl_enabled | default(false) | bool else 'http' }}://{{ pg_primary_ip }}:{{ hostvars[pg_primary_ip].patroni_port | default(8008) }}/primary"
     ca_path: "{{ '/pg/cert/ca.crt' if hostvars[pg_primary_ip].patroni_ssl_enabled | default(false) | bool else omit }}"
     use_proxy: false
 
-- name: select the verified backup for this replica
+- name: select replica restore method
   set_fact:
     pitr_anchor: "{{ hostvars[pg_primary_ip].pitr_anchor }}"
     pitr_use_backup: "{{ hostvars[pg_primary_ip].pitr_anchor.label is not none and pg_pitr.replica | default('preserve') != 'basebackup' }}"
 
-- name: read the replica clone generation
+- name: read replica clone generation
   shell: |
     if cmp -s /pg/tmp/pitr-replica.done {{ pg_data | quote }}/pigsty-pitr.generation; then
       cat /pg/tmp/pitr-replica.done
@@ -23,23 +23,23 @@
   register: pitr_replica_done
   changed_when: false
 
-- name: clone the replica from the recovered primary
+- name: clone replica from primary
   when: pitr_replica_done.stdout != pitr_anchor.generation
   block:
-    - name: stop patroni before replacing replica data
+    - name: stop patroni on replica
       systemd: name=patroni state=stopped enabled=no
 
-    - name: install the verified backup restore helper
+    - name: install pg-pitr-backup on replica
       copy: { src: pg-pitr-backup, dest: /pg/bin/pg-pitr-backup, owner: root, group: postgres, mode: '0750' }
       when: pitr_use_backup
 
-    - name: configure the recovered primary's destination repository
+    - name: render replica join repo config
       template: { src: pitr.conf, dest: /pg/conf/pitr-join.conf, owner: "{{ pg_dbsu }}", group: postgres, mode: '0600' }
       diff: false
       vars: { pitr_join_config: true }
       when: pitr_use_backup
 
-    - name: join using checksum delta from the exact new-timeline backup
+    - name: restore replica from pinned new-timeline backup with --delta
       become_user: "{{ pg_dbsu }}"
       command: >-
         /pg/bin/pg-pitr-backup join --config /pg/conf/pitr-join.conf --stanza {{ pg_cluster | quote }}
@@ -48,11 +48,11 @@
       poll: 3
       when: pitr_use_backup
 
-    - name: install the streaming fallback helper
+    - name: install replica clone helper
       copy: { src: pg-clone-replica, dest: /pg/bin/pg-clone-replica, owner: root, group: postgres, mode: '0750' }
       when: not pitr_use_backup
 
-    - name: take a streaming base backup of the recovered primary
+    - name: clone replica via pg_basebackup
       become_user: "{{ pg_dbsu }}"
       command:
         argv:
@@ -67,17 +67,17 @@
       poll: 5
       when: not pitr_use_backup
 
-- name: disable clonefrom before launching patroni replica
+- name: disable patroni clonefrom
   tags: clonefrom
   replace:
     path: /etc/patroni/patroni.yml
     regexp: 'clonefrom:\s*true'
     replace: 'clonefrom: false'
 
-- name: confirm leadership after the physical restore
+- name: recheck primary leader lock after restore
   uri: *pitr_leader_endpoint
 
-- name: confirm the replication source system identifier and timeline
+- name: verify replication source system id and timeline
   become_user: "{{ pg_dbsu }}"
   command:
     argv:
@@ -95,7 +95,7 @@
 - name: launch patroni replica
   systemd: name=patroni state=started enabled=yes
 
-- name: wait for the replica to stream WAL
+- name: wait for replica wal streaming
   become_user: "{{ pg_dbsu }}"
   command: >-
     {{ pg_bin_dir }}/psql -XAtqw -h {{ pg_localhost | default('/var/run/postgresql') | quote }} -p {{ pg_port }} -d postgres

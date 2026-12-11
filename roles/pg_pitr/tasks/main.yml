@@ -2,7 +2,7 @@
 - import_tasks: print.yml
   tags: [ print, always ]
 
-- name: require the cluster members participating in pitr
+- name: validate pitr scope, source and target
   assert:
     that:
       - pg_cluster_members | difference(ansible_play_hosts_all) | length == 0
@@ -17,7 +17,7 @@
 - import_tasks: stop.yml
   tags: [ down, stop ]
 
-- name: check patroni is stopped before restoring
+- name: verify patroni is stopped
   command: systemctl show patroni --property=ActiveState --value
   register: pitr_patroni_state
   changed_when: false
@@ -25,12 +25,12 @@
   when: not ansible_check_mode
   tags: [ pitr, backup, restore, pgbackrest, recovery ]
 
-- name: keep Patroni disabled during archive recovery
+- name: disable patroni autostart during recovery
   systemd: name=patroni enabled=no
   when: patroni_enabled | bool
   tags: [ pitr, backup, restore, pgbackrest, recovery ]
 
-- name: invalidate the previous recovery before changing the data
+- name: clear previous recovery state
   become_user: "{{ pg_dbsu }}"
   command: flock -n /pg/tmp/pitr.lock rm -f /pg/tmp/pitr.state
   args: { removes: /pg/tmp/pitr.state }
