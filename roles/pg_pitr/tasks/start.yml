@@ -1,13 +1,13 @@
 ---
-- name: prepare the verified primary for Patroni
+- name: prepare primary for patroni
   tags: [ start, primary, etcd, pg_meta ]
   become_user: "{{ pg_dbsu }}"
   block:
-    - name: check the restore matches the Patroni data directory and port
+    - name: verify restore matches patroni pgdata and port
       shell: test {{ pitr_data | quote }} -ef {{ pg_data | quote }} && test {{ pitr_port | string | quote }} = {{ pg_port | string | quote }}
       changed_when: false
 
-    - name: read the primary handoff state
+    - name: read primary handoff state
       command: "{{ pitr_driver }} status"
       register: pitr_handoff
       changed_when: false
@@ -15,7 +15,7 @@
         pitr_handoff.rc != 0 or (pitr_restored.stdout_lines is defined and
         pitr_handoff.stdout.split()[-1] != pitr_restored.stdout_lines[-1].split()[-1])
 
-    - name: confirm old replicas are stopped before handing over leadership
+    - name: verify old replicas are stopped
       delegate_to: "{{ item }}"
       become_user: "{{ hostvars[item].pg_dbsu | default(pg_dbsu) }}"
       loop: "{{ pg_cluster_replicas }}"
@@ -28,14 +28,14 @@
         fi
       changed_when: false
 
-    - name: finish archive recovery at the verified target
+    - name: finish archive recovery
       command: "{{ pitr_driver }} finish {{ pitr_handoff.stdout.split()[1] }}"
       async: 86400
       poll: 5
       register: pitr_finish
       changed_when: pitr_finish.stdout | length > 0
 
-    - name: check the verified handoff is still current
+    - name: recheck primary handoff generation
       command: "{{ pitr_driver }} status"
       register: pitr_ready
       changed_when: false
@@ -48,10 +48,10 @@
     - groups['etcd'] | default([]) | length > 0
   include_tasks: { file: etcd.yml, apply: { tags: [ always ] } }
 
-- name: start Patroni on the recovered primary
+- name: start patroni on primary
   tags: [ start, primary ]
   block:
-    - name: record Patroni handoff before starting the service
+    - name: record patroni handoff
       command: "{{ pitr_driver }} handoff {{ pitr_handoff.stdout.split()[1] }}"
       become_user: "{{ pg_dbsu }}"
       when: pitr_ready.stdout.split() | first == 'prepared'
@@ -59,7 +59,7 @@
     - name: launch patroni primary
       systemd: name=patroni state=started enabled=yes
 
-- name: verify Patroni owns the recovered primary
+- name: verify patroni owns recovered primary
   tags: [ start, primary, resume, replica ]
   block:
     - name: read recovery generation
@@ -69,7 +69,7 @@
       changed_when: false
       failed_when: pitr_primary_state.rc != 0 or pitr_primary_state.stdout.split() | first != 'patroni'
 
-    - name: wait for Patroni to acquire the leader lock
+    - name: wait for patroni leader lock
       uri: &pitr_leader_endpoint
         url: "{{ 'https' if patroni_ssl_enabled | default(false) | bool else 'http' }}://{{ inventory_hostname }}:{{ patroni_port }}/primary"
         ca_path: "{{ '/pg/cert/ca.crt' if patroni_ssl_enabled | default(false) | bool else omit }}"
@@ -79,7 +79,7 @@
       retries: 60
       delay: 2
 
-    - name: wait for PostgreSQL to accept read-write transactions
+    - name: wait for writable postgres primary
       become_user: "{{ pg_dbsu }}"
       command: >-
         {{ pg_bin_dir }}/psql -XAtqw -h {{ pg_localhost | default('/var/run/postgresql') | quote }} -p {{ pg_port }} -d postgres
@@ -93,15 +93,15 @@
     - name: confirm Patroni still holds leadership on the writable primary
       uri: *pitr_leader_endpoint
 
-    - name: record the verified primary for replica rebuilds
+    - name: record primary recovery generation
       set_fact:
         pitr_generation: "{{ pitr_primary_state.stdout.split()[1] }}"
 
-- name: publish one backup for all replicas
+- name: prepare shared replica restore anchor
   tags: [ start, replica ]
   when: pg_cluster_size | int > 1
   block:
-    - name: find or take the incremental backup of this recovered primary
+    - name: publish restore anchor from recovered primary
       become_user: "{{ pg_dbsu }}"
       command: >-
         /pg/bin/pg-pitr-backup publish --config /etc/pgbackrest/pgbackrest.conf --stanza {{ pg_cluster | quote }}
@@ -114,7 +114,7 @@
       register: pitr_published
       changed_when: "'new backup label =' in pitr_published.stderr"
 
-    - name: record the backup identity for parallel replica restores
+    - name: record replica restore anchor
       set_fact:
         pitr_anchor: "{{ pitr_published.stdout | from_json }}"
 

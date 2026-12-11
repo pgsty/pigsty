@@ -4,14 +4,14 @@
     pitr_data: "{{ (pg_pitr.data | default(pg_data)).rstrip('/') }}"
     pitr_port: "{{ pg_pitr.port | default(pg_port) }}"
 
-- name: validate the restore destination
+- name: validate pitr destination
   assert:
     that:
       - pitr_data is string and pitr_data.startswith('/') and pitr_data != '/'
       - pitr_port | string is match('^[0-9]+$') and 0 < pitr_port | int <= 65535
       - pg_pitr.replica | default('preserve') in ['delta', 'preserve', 'basebackup']
 
-- name: choose the local recovery action
+- name: derive local pitr settings
   set_fact:
     pitr_explicit: "{{ pg_pitr.type | default('default') == 'immediate' or ['time','name','lsn','xid'] | intersect(pg_pitr.keys() | list) | length > 0 }}"
     pitr_in_place: "{{ pg_pitr.archive | default(true) | bool and pitr_data == pg_data.rstrip('/') and pitr_port | int == pg_port | int }}"

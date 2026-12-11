@@ -2,7 +2,7 @@
 #--------------------------------------------------------------#
 # HONOR VAULT_SAFEGUARD                        [vault_safeguard]
 #--------------------------------------------------------------#
-- name: ABORT due to vault_safeguard enabled
+- name: abort due to vault_safeguard enabled
   connection: local
   when: vault_safeguard|bool
   tags: [ always , vault_safeguard ]
@@ -77,7 +77,7 @@
       register: vault_consumers
       changed_when: false
 
-    - name: show vault consumers that will lose their keys
+    - name: warn of vault consumer key loss
       when: vault_consumers is defined and vault_consumers is succeeded and vault_consumers.stdout|default('') != ''
       debug:
         msg: "WARNING: removing vault makes data of these consumers PERMANENTLY unreadable: {{ vault_consumers.stdout }}"
@@ -96,7 +96,7 @@
 # PAUSE FOR CONFIRMATION                           [vault_pause]
 #--------------------------------------------------------------#
 # pause longer than other modules on purpose: this destroys key material
-- name: "pause for confirmation, Use Ctrl-C to ABORT"
+- name: pause before vault removal
   tags: [ vault_pause, vault_data ]
   pause: { seconds: 5 }
 
@@ -126,7 +126,7 @@
       stat: { path: /etc/openbao/unseal.key, follow: true, get_checksum: true, checksum_algorithm: sha256 }
       register: vault_seal_remote
 
-    - name: abort if admin node does not hold the matching 32-byte unseal key
+    - name: abort unless 32-byte unseal keys match
       when: >-
         not (vault_seal_local.stat.isreg | default(false))
         or (vault_seal_local.stat.size | default(0) | int) != 32

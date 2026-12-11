@@ -7,7 +7,7 @@
 # 2. Present targets then run `raft remove-peer` one at a time
 #    (throttle: 1) with retries to survive leader elections.
 #--------------------------------------------------------------#
-- name: pick a surviving vault member
+- name: select surviving vault peer
   set_fact:
     vault_surviving_peer: "{{ vault_members | difference(ansible_play_hosts_all) | first | default('') }}"
 
@@ -75,7 +75,7 @@
 
     # one member at a time: raft changes membership one step at a time, and removing the
     # active member triggers an election, so the next removal retries until a leader is back
-    - name: remove this member from vault raft
+    - name: remove member from vault raft
       when: vault_instance in vault_raft_peers
       delegate_to: "{{ vault_surviving_peer | default(inventory_hostname, true) }}"
       throttle: 1
@@ -101,7 +101,7 @@
         msg: "{{ vault_instance }} @ {{ inventory_hostname }}: {{ 'removed from raft via ' ~ vault_surviving_peer if (vault_instance in vault_raft_peers) else 'not a raft peer, skipped' }}"
 
   always:
-    - name: clean up staged vault admin token on surviving peer
+    - name: remove staged admin token from surviving peer
       run_once: true
       delegate_to: "{{ vault_surviving_peer | default(inventory_hostname, true) }}"
       ignore_errors: true

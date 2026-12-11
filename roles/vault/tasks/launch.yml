@@ -2,7 +2,7 @@
 # A single loop iteration must finish before the next member is restarted.
 # Wait for rejoin only when the cluster currently has a live leader, so a
 # cold-started / quorum-lost cluster can bring remaining members online first.
-- name: check if vault cluster has an active leader before restart
+- name: probe for active vault leader
   delegate_to: "{{ vault_launch_host }}"
   shell: |
     for addr in 127.0.0.1 {{ vault_members | join(' ') }}; do
@@ -28,7 +28,7 @@
   delegate_to: "{{ vault_launch_host }}"
   wait_for: host=127.0.0.1 port={{ vault_port }} state=started timeout=60
 
-- name: wait for vault member to join active cluster before continuing
+- name: wait for leader address on vault member
   delegate_to: "{{ vault_launch_host }}"
   when: "'active' in (vault_cluster_before_launch.stdout | default(''))"
   command: >-

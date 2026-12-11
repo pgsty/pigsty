@@ -20,7 +20,7 @@
 # all durable kafka state lives on the nodes themselves, read in one pass:
 # the kraft meta.properties of the storage, plus the authoritative manifest
 # and (scram) secret copies every member keeps in /etc/kafka
-- name: read node kraft metadata, manifest and secret copies
+- name: read kafka node state
   shell: |
     cat {{ kafka_data }}/metadata/meta.properties 2>/dev/null || true
     echo '#--PIGSTY--#'
@@ -52,7 +52,7 @@
 # until some storage is formatted with its identities: a first bootstrap that
 # failed before any format (bad config, missing ca, format error) simply
 # starts over with a fresh manifest
-- name: resolve authoritative bootstrap manifest and secrets
+- name: resolve kafka bootstrap manifest and secrets
   no_log: true
   set_fact:
     kafka_any_formatted_internal: "{{ kafka_any_formatted }}"
@@ -74,7 +74,7 @@
       {{ (copies | selectattr('commissioned', 'defined') | selectattr('commissioned') | list + copies)
          | first | default({}) }}
 
-- name: reject conflicting secret copies across cluster members
+- name: check kafka secret consistency
   when: kafka_security == 'scram'
   vars:
     kafka_secret_hosts: >-
@@ -103,7 +103,7 @@
       Reconcile /etc/kafka/secrets.yml from a known-good member before rerunning so
       working credentials are not overwritten.
 
-- name: reject node state copies that disagree with formatted storage
+- name: reject bootstrap state inconsistent with storage
   when: >-
     (kafka_manifest_internal | length > 0) != (kafka_any_formatted_internal | bool) or
     (kafka_security == 'scram' and kafka_any_formatted_internal | bool and kafka_secrets_copy_internal | length == 0)
@@ -124,12 +124,12 @@
       Run kafka-rm for {{ kafka_cluster }} before a deliberate rebuild.
       {% endif %}
 
-- name: create bootstrap manifest for a new cluster
+- name: create kafka bootstrap manifest
   when: kafka_manifest_internal | length == 0
   block:
     # one generation per cluster on its anchor; other members read the
     # result through hostvars
-    - name: generate random cluster and directory identities
+    - name: generate cluster and controller directory uuids
       when:
         - not ansible_check_mode
         - inventory_hostname == kafka_admin_host_internal
@@ -139,7 +139,7 @@
       loop_control: { label: "{{ item if item is string else item.seq }}" }
       register: kafka_new_uuids_internal
       changed_when: false
-    - name: build a new bootstrap manifest in memory
+    - name: build kafka bootstrap manifest
       vars:
         kafka_anchor_uuids: "{{ hostvars[kafka_admin_host_internal].kafka_new_uuids_internal | default({}) }}"
       set_fact:
@@ -252,7 +252,7 @@
 # and printed in UTC, so neither a clock step nor the node time zone moves it;
 # an unparsable start time counts as stale. Prints `active` followed by the
 # stale files, or `inactive`.
-- name: inspect kafka service and static config loaded at its start
+- name: inspect kafka service and detect stale config
   shell: |
     set -euo pipefail
     show=$(TZ=UTC0 LC_ALL=C systemctl show kafka --property=ActiveState --property=ExecMainStartTimestamp)
@@ -280,7 +280,7 @@
 #--------------------------------------------------------------#
 # anchored on the cluster admin host: one probe per cluster, and the verdict
 # is read back by every member through hostvars below
-- name: evaluate the kafka cluster health predicate
+- name: check kafka cluster health
   when:
     - not ansible_check_mode
     - inventory_hostname == kafka_admin_host_internal
@@ -296,7 +296,7 @@
 # restarts that node only), e.g. after a package upgrade: a stopped node loads
 # the current config whenever it is started, and the render results keep a
 # dry run honest about what a real run would restart
-- name: select converge or strict rolling from the health predicate
+- name: select kafka lifecycle path
   set_fact:
     kafka_lifecycle_internal: >-
       {{ 'check' if ansible_check_mode else
@@ -341,7 +341,7 @@
 # a live voter that still holds its node.id belongs to a dead predecessor and
 # would never catch up: refuse before its disk is formatted or anything starts.
 # A quorum the probe cannot read is checked again in launch.yml
-- name: reject joining over a stale predecessor voter entry
+- name: reject stale predecessor voter id
   when:
     - not ansible_check_mode
     - kafka_has_controller | bool
@@ -362,7 +362,7 @@
 # frozen voter set and initial bootstrap SCRAM record; every later node and
 # every pure broker formats with --no-initial-controllers and receives SCRAM
 # credentials from the controller quorum via metadata replication.
-- name: format uninitialized kafka storage with explicit dynamic-quorum mode
+- name: format uninitialized kafka storage
   when:
     - not kafka_storage_formatted_internal
     - not ansible_check_mode

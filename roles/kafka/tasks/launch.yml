@@ -16,7 +16,7 @@
   when: kafka_lifecycle_internal == 'converge' and kafka_has_controller | bool
   systemd: name=kafka state=started enabled=yes daemon_reload=yes
 
-- name: wait for the dynamic controller quorum
+- name: wait for kafka controller quorum
   when:
     - not ansible_check_mode
     - inventory_hostname == kafka_admin_host_internal
@@ -43,7 +43,7 @@
 # an interrupted join left it running as a mere observer. A stopped or new pure
 # broker of a healthy cluster is admitted the same way; a converging cluster
 # starts its pure brokers in bulk below.
-- name: plan kafka node entry and rolling restart steps
+- name: plan kafka rollout steps
   when:
     - not ansible_check_mode
     - inventory_hostname == kafka_admin_host_internal
@@ -76,7 +76,7 @@
 # controller must be a live voter. After that, a stale voter entry left by a
 # dead predecessor of an entering node never catches up and would stall every
 # gate below: fail fast and point at the retirement tool
-- name: check the live quorum against the manifest
+- name: check kafka quorum against manifest
   when:
     - not ansible_check_mode
     - inventory_hostname == kafka_admin_host_internal
@@ -110,7 +110,7 @@
 #--------------------------------------------------------------#
 # Converge Brokers                                [kafka_launch]
 #--------------------------------------------------------------#
-- name: start pure broker services after quorum convergence
+- name: start broker-only kafka services
   when: kafka_lifecycle_internal == 'converge' and kafka_role == 'broker'
   systemd: name=kafka state=started enabled=yes daemon_reload=yes
 
@@ -171,7 +171,7 @@
 
 # marking the manifest commissioned freezes the initial-controller identities:
 # from now on an unformatted controller can never be silently reformatted
-- name: mark node manifest copies commissioned after proven health
+- name: mark kafka manifest commissioned
   when: not ansible_check_mode
   copy:
     dest: /etc/kafka/manifest.yml
@@ -188,7 +188,7 @@
 # never deleted: up to Kafka 4.4 (KAFKA-20774), a node rebuilding its image
 # after a deletion that comes first in the user map, as pigsty-broker-a does,
 # ends up with no scram credential at all
-- name: retire the standby slot credential
+- name: retire standby kafka slot credential
   when:
     - kafka_security == 'scram'
     - not ansible_check_mode
