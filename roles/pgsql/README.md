@@ -224,7 +224,7 @@ pgsql (full role)
 | `pg_mode`    | **CLUSTER**  | PostgreSQL distribution mode; default `pgsql`           |
 
 Supported `pg_mode` values are `pgsql`, `citus`, `mssql`, `mysql`, `ivory`,
-`pgtde`, `polar`, `gpsql`, `agens`, `oriole`, and `pgedge`.
+`pgtde`, `polar`, `gpsql`, `agens`, `oriole`, `pgedge`, and `mimus`.
 
 The cluster member list derived by `pg_id` also scopes database-OS user SSH-key
 exchange: each host in the current play authorizes the ECDSA keys of same-cluster
@@ -246,7 +246,7 @@ group exists and is non-empty.
 | `pg_dbsu_sudo`         | `limit`                     | Sudo privilege level                                 |
 | `pg_dbsu_ssh_exchange` | `true`                      | Exchange dbsu SSH keys within the cluster            |
 
-> **Kernel versions**: The role default is `pg_version: 18` for every `pg_mode`. The `conf/fork/*` templates set `19` for `ivory` (IvorySQL 6) and `pgtde` (Percona TDE), and `17` for `polar`; `mysql` (OpenHalo) asserts `pg_version: 19` (unavailable on EL8).
+> The role defaults to `pg_version: 18`. The `conf/fork/*` templates select PG 19 for IvorySQL 6 and Percona TDE, and PG 17 for PolarDB. OpenHalo and [Mimus](../../conf/fork/mimus.yml) require PG 19 on a platform with the corresponding kernel package.
 
 ### Bootstrap
 

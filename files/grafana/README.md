@@ -221,6 +221,17 @@ In raw VictoriaLogs panels, include `_time` and `_msg` when selecting fields
 with LogsQL (`| fields _time,level,unit,_msg`). Grafana uses them for the
 event timestamp and log message.
 
+PostgreSQL panels read the server's `SELECT version()` result from the `ver_str`
+label on `pg_meta_info`. The `Kernel` field shows the detected product name and
+keeps unrecognized headers in full. Citus and DocumentDB report their host kernel.
+See the [EL10 and Debian 13 version strings](https://pigsty.cc/docs/pgsql/kernel/#版本).
+
+The `Kernel` override in the PGSQL Instances table (PGSQL Overview, panel 70)
+defines the detection order, patterns, names and colors. Each pattern matches
+the whole string because Grafana uses it for text replacement. Copy the mappings
+to the other `Kernel` fields. For `Version` stats, omit `result.text` so Grafana
+colors the complete version string. [PGSQL Overview JSON](pgsql/pgsql-overview.json)
+
 Dashboard JSON files follow the standard Grafana dashboard format and can be edited using:
 - Grafana UI (export after editing)
 - Direct JSON editing

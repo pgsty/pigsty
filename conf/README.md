@@ -21,6 +21,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c fork/agens       # AgensGraph kernel for Graph DB workloads (18)
 ./configure -c fork/mongo       # 1-node PostgreSQL Mongo mode (DocumentDB + FerretDB APP, 16~19)
 ./configure -c fork/pgedge      # pgEdge kernel for distributed PostgreSQL workloads (15~18)
+./configure -c fork/mimus       # Mimus kernel with TDE, MySQL, Babelfish, and Spock (19)
 ./configure -c supabase         # PostgreSQL configured for Supabase self-hosting (15~18)
 
 # use multi-node HA templates
@@ -69,6 +70,7 @@ These are 1-node config template, which can be used to install pigsty on a singl
 * [fork/oriole.yml](fork/oriole.yml) : OrioleDB Kernel for OLTP Enhancement (16/17/18)
 * [fork/agens.yml](fork/agens.yml) : AgensGraph kernel for Graph DB workloads (18)
 * [fork/pgedge.yml](fork/pgedge.yml) : pgEdge kernel for distributed PostgreSQL workloads (15~18)
+* [fork/mimus.yml](fork/mimus.yml) : Mimus kernel with TDE, MySQL, Babelfish, and Spock extensions (PG 19; not available on EL8)
 * [supabase.yml](supabase.yml) : PostgreSQL configured for Supabase self-hosting (15~18)
 
 You can add more nodes later, or use [HA config templates](#ha-templates) to plan it at the beginning.

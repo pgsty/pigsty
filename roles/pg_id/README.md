@@ -183,6 +183,7 @@ The `pg_mode` parameter affects cluster behavior:
 | `agens`  | AgensGraph                        |
 | `oriole` | OrioleDB                          |
 | `pgedge` | pgEdge Distributed PostgreSQL     |
+| `mimus`  | Mimus kernel (PG19)               |
 
 
 ## See Also
