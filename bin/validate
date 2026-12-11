@@ -13,7 +13,7 @@
 __author__ = 'Vonng (rh@vonng.com)'
 
 from argparse import ArgumentParser
-import os, sys, re, json, yaml
+import os, sys, re, yaml
 
 
 def usage():
@@ -43,12 +43,41 @@ def is_valid_ssl_groups(s):
     return s is None or (isinstance(s, str) and re.fullmatch(r'[A-Za-z0-9_:?/*+ -]*', s) is not None)
 
 
+PG_GUC_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$')
+PG_FORBIDDEN_GUCS = frozenset({'include', 'include_if_exists', 'include_dir'})
+
+
+def validate_pg_parameters(params, path):
+    if params is None:
+        return True
+    # The pg_param template checks the mapping after Ansible resolves an expression.
+    if isinstance(params, str) and params.strip().startswith('{{') and params.strip().endswith('}}'):
+        return True
+    if not isinstance(params, dict):
+        print("[ERRO] `%s` must be a mapping" % path)
+        return False
+    success = True
+    for k, v in params.items():
+        if not isinstance(k, str) or k.lower() in PG_FORBIDDEN_GUCS or PG_GUC_NAME_RE.fullmatch(k) is None:
+            print("[ERRO] `%s.%s` is not a valid PostgreSQL parameter name" % (path, k))
+            success = False
+        if v is not None:
+            if not isinstance(v, (str, bool, int, float)):
+                print("[ERRO] `%s.%s` must be a scalar value" % (path, k))
+                success = False
+            elif isinstance(v, str) and '\x00' in v:
+                print("[ERRO] `%s.%s` must not contain NUL bytes" % (path, k))
+                success = False
+    return success
+
+
 #######################
 # parse
 #######################
 def parse_conf(path):
     try:
-        conf = json.loads(json.dumps(yaml.safe_load(open(path, 'r'))))
+        with open(path, 'r') as stream:
+            conf = yaml.safe_load(stream)
     except Exception as e:
         raise Exception("fail to parse config %s" % path)
     if not conf:
@@ -109,6 +138,9 @@ def validate_global_vars(conf):
         print("[ERRO] 'all.vars.pg_ssl_groups' must be a valid OpenSSL group string")
         success = False
 
+    if 'pg_parameters' in global_vars:
+        success = validate_pg_parameters(global_vars['pg_parameters'], 'all.vars.pg_parameters') and success
+
     # print all.vars check result
     if success:
         print("[ OK ] all.vars")
@@ -145,11 +177,16 @@ def validate_children(conf):
         elif len(gconf['hosts']) < 1:
             print("[ERRO] 'all.children.%s.hosts' is empty" % gname)
             success = False
-        if gconf and gconf.get('hosts'):
-            ghosts = list(set(gconf['hosts'].keys()))
-            for h in ghosts:
+        if isinstance(gconf.get('hosts'), dict):
+            ghosts = list(gconf['hosts'])
+            for h, host_vars in gconf['hosts'].items():
                 if not is_valid_ipv4(h):
                     print("[ERRO] 'all.children.%s.hosts.%s' is not a valid ipv4 address" % (gname, h))
+                    success = False
+                if host_vars is None:
+                    gconf['hosts'][h] = {}
+                elif not isinstance(host_vars, dict):
+                    print("[ERRO] 'all.children.%s.hosts.%s' must be a mapping or empty" % (gname, h))
                     success = False
         else:
             ghosts = []
@@ -185,13 +222,20 @@ def validate_children(conf):
                 print("[ERRO] host %s belongs to multiple groups: %s " % (host, groups))
                 success = False
 
-    # print all.vars check result
-    if success:
-        print("[ OK ] all.children")
-        return success
-    else:
+    if not success:
         print("[FAIL] all.children")
         raise Exception("invalid config structure")
+
+    # A PostgreSQL host can also receive parameters from another inventory group.
+    for gname, group in conf['all']['children'].items():
+        path = 'all.children.%s' % gname
+        success = validate_pg_parameters(
+            group['vars'].get('pg_parameters'), path + '.vars.pg_parameters') and success
+        for host, host_vars in group['hosts'].items():
+            success = validate_pg_parameters(
+                host_vars.get('pg_parameters'), '%s.hosts.%s.pg_parameters' % (path, host)) and success
+    print("[ OK ] all.children" if success else "[FAIL] all.children")
+    return success
 
 
 def validate_infra_group(conf):
@@ -310,37 +354,12 @@ def validate_pgsql_group(conf, cls):
 
     # validate hosts
     for hname, hvars in gconf['hosts'].items():
-        if not has_group_cluster or 'pg_cluster' in hvars:
-            h_cls = hvars.get('pg_cluster')
-            if not is_valid_pg_id(h_cls):
-                print("[ERRO] `all.children.%s.hosts.%s.pg_cluster` '%s' is not valid for ^[a-zA-Z0-9-]+$ (and cannot be 'root')" % (
-                    cls, hname, h_cls))
-                success = False
         if eff_mode == 'citus':
             eff_group = hvars.get('pg_group') if not has_group_cluster else hvars.get(
                 'pg_group', gvars.get('pg_group', global_vars.get('pg_group', 0)))
             if not is_int(eff_group) or eff_group < 0:
                 print("[ERRO] `all.children.%s.hosts.%s.pg_group` should be an integer >= 0" % (cls, hname))
                 success = False
-
-        if 'pg_seq' not in hvars:
-            print("[ERRO] `all.children.%s.hosts.%s.pg_seq` not found" % (cls, hname))
-            success = False
-        elif not is_int(hvars['pg_seq']):
-            print("[ERRO] `all.children.%s.hosts.%s.pg_seq` is not an integer" % (cls, hname))
-            success = False
-        elif hvars['pg_seq'] < 0:
-            print("[ERRO] `all.children.%s.hosts.%s.pg_seq` should be an integer >= 0" % (cls, hname))
-            success = False
-
-        if 'pg_role' not in hvars:
-            print("[ERRO] `all.children.%s.hosts.%s.pg_role` not found" % (cls, hname))
-            success = False
-        elif not isinstance(hvars['pg_role'], str) or \
-                hvars['pg_role'] not in ['primary', 'replica', 'standby', 'offline', 'delayed']:
-            print("[ERRO] `all.children.%s.hosts.%s.pg_role` '%s' should be primary, replica,..." % (
-                cls, hname, hvars['pg_role']))
-            success = False
 
         if 'pg_upstream' in hvars:
             if not isinstance(hvars['pg_upstream'], str):
@@ -356,7 +375,7 @@ def validate_pgsql_group(conf, cls):
                 cls, hname))
             success = False
 
-    # validate pg_ssl_groups: one tls group entry per cluster (pg_ssl_groups or pg_parameters)
+    # One TLS group setting per cluster (pg_ssl_groups or pg_parameters).
     if 'pg_ssl_groups' in gvars and not is_valid_ssl_groups(gvars['pg_ssl_groups']):
         print("[ERRO] `all.children.%s.vars.pg_ssl_groups` must be a valid OpenSSL group string" % cls)
         success = False
@@ -366,7 +385,7 @@ def validate_pgsql_group(conf, cls):
     for params in pg_params_list:
         if not isinstance(params, dict):
             continue
-        raw_keys = [k for k in ('ssl_groups', 'ssl_ecdh_curve') if k in params]
+        raw_keys = {k.lower() for k, v in params.items() if isinstance(k, str) and k.lower() in ('ssl_groups', 'ssl_ecdh_curve') and v is not None}
         if len(raw_keys) + int(ssl_explicit and bool(raw_keys)) > 1:
             print("[ERRO] `all.children.%s` should use only one of pg_ssl_groups, pg_parameters.ssl_groups, pg_parameters.ssl_ecdh_curve" % cls)
             success = False
@@ -386,10 +405,57 @@ def validate_pgsql_group(conf, cls):
     return success
 
 
+def inventory_hostvars(conf):
+    groups = conf['all']['children']
+    hosts = {}
+
+    def group_order(item):
+        name, group = item
+        try:
+            priority = int(group['vars'].get('ansible_group_priority', 1))
+        except (TypeError, ValueError, OverflowError):
+            priority = 1
+        return priority, str(name)
+
+    # Peer group defaults are applied by priority and name. Inline host
+    # declarations are applied afterwards, in YAML declaration order.
+    for _, group in sorted(groups.items(), key=group_order):
+        for host in group['hosts']:
+            hosts.setdefault(host, {}).update(group['vars'])
+    for group in groups.values():
+        for host, overrides in group['hosts'].items():
+            hosts[host].update(overrides)
+    return {host: {**conf['all']['vars'], **values} for host, values in hosts.items()}
+
+
 def validate_pgsql_groups(conf):
     success = True
-    for cls in MODULES["pgsql"]:
+    members = set()
+    for cls, group_hosts in MODULES["pgsql"].items():
         success = validate_pgsql_group(conf, cls) and success
+        members.update(group_hosts)
+
+    sequence_hosts = {}
+    for host, values in inventory_hostvars(conf).items():
+        if host not in members and 'pg_cluster' not in values:
+            continue
+        cluster, seq = values.get('pg_cluster'), values.get('pg_seq')
+        valid_cluster = is_valid_pg_id(cluster)
+        if not valid_cluster:
+            print("[ERRO] host %s requires a valid pg_cluster" % host)
+            success = False
+        if not is_int(seq) or seq < 0:
+            print("[ERRO] host %s requires an integer pg_seq >= 0" % host)
+            success = False
+        elif valid_cluster:
+            previous = sequence_hosts.setdefault((cluster, seq), host)
+            if previous != host:
+                print("[ERRO] pg_cluster %s has duplicate pg_seq %d on %s and %s" %
+                      (cluster, seq, previous, host))
+                success = False
+        if values.get('pg_role') not in ('primary', 'replica', 'standby', 'offline', 'delayed'):
+            print("[ERRO] host %s requires pg_role primary, replica, standby, offline, or delayed" % host)
+            success = False
     return success
 
 

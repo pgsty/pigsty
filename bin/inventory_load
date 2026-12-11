@@ -27,7 +27,8 @@ SQL_CLEAN_UP = '''TRUNCATE pigsty.group, pigsty.host, pigsty.group_var, pigsty.h
 SQL_INSERT_GLOBAL_VARS = '''INSERT INTO pigsty.global_var (key, value) VALUES (%s, %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, mtime = now();'''
 SQL_INSERT_GROUP_NAMES = '''INSERT INTO pigsty.group (cls) VALUES (%s) ON CONFLICT (cls) DO UPDATE SET mtime = now();'''
 SQL_INSERT_GROUP_VARS = '''INSERT INTO pigsty.group_var (cls, key, value) VALUES (%s, %s, %s) ON CONFLICT (cls, key) DO UPDATE SET value = EXCLUDED.value, mtime = now();'''
-SQL_INSERT_HOST_NAMES = '''INSERT INTO pigsty.host (cls, ip) VALUES (%s ,%s) ON CONFLICT (cls, ip) DO UPDATE SET mtime = now();'''
+# Keep the order of inline host declarations when several groups set the same variable.
+SQL_INSERT_HOST_NAMES = '''INSERT INTO pigsty.host (cls, ip, ctime) VALUES (%s, %s, statement_timestamp()) ON CONFLICT (cls, ip) DO UPDATE SET mtime = now();'''
 SQL_INSERT_HOST_VARS = '''INSERT INTO pigsty.host_var (cls, ip, key, value) VALUES (%s, %s, %s, %s) ON CONFLICT (cls, ip, key) DO UPDATE SET value = EXCLUDED.value, mtime = now();'''
 
 ###########################
@@ -111,8 +112,10 @@ def load_conf(conf, pgurl):
                 if 'vars' in group: group_vars = [(cls, k, Json(v)) for k, v in group['vars'].items()]
                 cur.executemany(SQL_INSERT_GROUP_VARS, group_vars)  # insert group var
                 cur.executemany(SQL_INSERT_HOST_NAMES, [(cls, ip) for ip in group['hosts'].keys()])  # insert host names
-                for ip, vars in group['hosts'].items():
-                    host_vars = [(cls, ip, k, Json(v)) for k, v in vars.items()]
+                for ip, overrides in group['hosts'].items():
+                    if overrides is None:
+                        continue
+                    host_vars = [(cls, ip, k, Json(v)) for k, v in overrides.items()]
                     cur.executemany(SQL_INSERT_HOST_VARS, host_vars)  # insert group var
             conn.commit()
     except:

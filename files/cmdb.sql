@@ -239,15 +239,17 @@ COMMENT ON AGGREGATE pigsty.vars_agg(jsonb) IS 'aggregate jsonb into one';
 --===========================================================--
 DROP VIEW IF EXISTS pigsty.host_config;
 CREATE OR REPLACE VIEW pigsty.host_config AS
-SELECT node.ip, g.groups, node.vars FROM
-    (
-        SELECT i.ip, pigsty.vars_agg(coalesce(coalesce(cv.vars, '{}'::JSONB) || coalesce(iv.vars, '{}'::JSONB), '{}'::JSONB) ORDER BY c.cls) AS vars
-        FROM pigsty.group c
-                 LEFT JOIN pigsty.host i ON c.cls = i.cls
-                 LEFT JOIN (SELECT cls, jsonb_object_agg(key, value) AS vars FROM pigsty.group_var GROUP BY cls) cv ON c.cls = cv.cls
-                 LEFT JOIN (SELECT cls, ip, jsonb_object_agg(key, value) AS vars FROM pigsty.host_var GROUP BY cls, ip) iv ON i.cls = iv.cls AND i.ip = iv.ip
-        GROUP BY i.ip
-    ) node LEFT OUTER JOIN (SELECT ip, array_agg(cls) AS groups FROM pigsty.host GROUP BY ip) g ON node.ip = g.ip;
+SELECT h.ip, array_agg(h.cls ORDER BY h.cls) AS groups,
+       pigsty.vars_agg(coalesce(g.vars, '{}'::jsonb) ORDER BY g.priority, h.cls COLLATE "C") ||
+       pigsty.vars_agg(coalesce(v.vars, '{}'::jsonb) ORDER BY h.ctime, h.cls COLLATE "C") AS vars
+FROM pigsty.host h
+LEFT JOIN (SELECT cls, jsonb_object_agg(key, value) AS vars,
+                  coalesce(max(CASE WHEN key = 'ansible_group_priority' AND trim(value #>> '{}') ~ '^[+-]?[0-9]+$'
+                                    THEN (value #>> '{}')::numeric END), 1) AS priority
+           FROM pigsty.group_var GROUP BY cls) g USING (cls)
+LEFT JOIN (SELECT cls, ip, jsonb_object_agg(key, value) AS vars
+           FROM pigsty.host_var GROUP BY cls, ip) v USING (cls, ip)
+GROUP BY h.ip;
 
 COMMENT ON VIEW pigsty.host_config IS 'pigsty host config, groups + host vars merged on host level';
 
@@ -312,13 +314,11 @@ CREATE OR REPLACE VIEW pigsty.inventory AS
           FROM pigsty.group g
           LEFT JOIN (SELECT cls, jsonb_agg(host(ip)) AS hosts FROM pigsty.host GROUP BY cls) h USING (cls)) hosts,
          (
-            SELECT jsonb_build_object('_meta', jsonb_build_object('hostvars', coalesce(jsonb_object_agg(ip, vars), '{}'::JSONB))) AS data
-            FROM (SELECT ip, coalesce(gv.vars, '{}'::JSONB) || hv.vars AS vars FROM
-                      (SELECT i.ip, pigsty.vars_agg(coalesce(coalesce(cv.vars, '{}'::JSONB) || coalesce(iv.vars, '{}'::JSONB), '{}'::JSONB) ORDER BY c.cls) AS vars FROM pigsty.group c
-                            JOIN pigsty.host i ON c.cls = i.cls
-                            LEFT JOIN (SELECT cls, jsonb_object_agg(key, value) AS vars FROM pigsty.group_var GROUP BY cls) cv ON c.cls = cv.cls
-                            LEFT JOIN (SELECT cls, ip, jsonb_object_agg(key, value) AS vars FROM pigsty.host_var GROUP BY cls, ip) iv ON i.cls = iv.cls AND i.ip = iv.ip
-                   GROUP BY i.ip) hv, (SELECT jsonb_object_agg(key, value) AS vars FROM pigsty.global_var) gv) mm) variables;
+            SELECT jsonb_build_object('_meta', jsonb_build_object('hostvars',
+                       coalesce(jsonb_object_agg(h.ip, g.vars || h.vars), '{}'::JSONB))) AS data
+            FROM pigsty.host_config h
+            CROSS JOIN (SELECT coalesce(jsonb_object_agg(key, value), '{}'::JSONB) AS vars FROM pigsty.global_var) g
+            WHERE h.ip IS NOT NULL) variables;
 COMMENT ON VIEW pigsty.inventory IS 'pigsty config inventory in ansible dynamic inventory format';
 
 
@@ -352,16 +352,30 @@ COMMENT ON VIEW pigsty.pg_cluster IS 'pigsty cluster definition for pg_cluster';
 --===========================================================--
 DROP VIEW IF EXISTS pigsty.pg_instance;
 CREATE OR REPLACE VIEW pigsty.pg_instance AS
-    SELECT cls,
-           key                                                      AS ip,
-           cls || '-' || (value ->> 'pg_seq')                       AS ins,
-           (value ->> 'pg_seq')::INTEGER                            AS seq,
-           (value ->> 'pg_role')::pigsty.pg_role                    AS role,
-           coalesce((value ->> 'pg_offline_query')::BOOLEAN, false) AS offline_query,
-           coalesce((value ->> 'pg_weight')::INTEGER, 100)          AS weight,
-           (value ->> 'pg_upstream')::INET                          AS upstream,
-           value                                                    AS instance
-    FROM pigsty.pg_cluster, jsonb_each(hosts) ORDER BY 1, 4;
+    WITH members AS (
+        -- Prefer the PostgreSQL group, then the host declaration that supplies pg_cluster.
+        SELECT DISTINCT ON (h.ip) h.ip, h.cls
+        FROM pigsty.host h
+        LEFT JOIN pigsty.group_var g ON g.cls = h.cls AND g.key = 'pg_cluster'
+        LEFT JOIN pigsty.host_var v ON v.cls = h.cls AND v.ip = h.ip AND v.key = 'pg_cluster'
+        ORDER BY h.ip, (g.key IS NOT NULL) DESC, (v.key IS NOT NULL) DESC, h.ctime DESC, h.cls COLLATE "C" DESC
+    )
+    SELECT member.cls, format('%s', member.ip) AS ip,
+           (cfg.vars ->> 'pg_cluster') || '-' || (cfg.vars ->> 'pg_seq') AS ins,
+           (cfg.vars ->> 'pg_seq')::INTEGER                              AS seq,
+           (cfg.vars ->> 'pg_role')::pigsty.pg_role                      AS role,
+           coalesce((cfg.vars ->> 'pg_offline_query')::BOOLEAN, false)   AS offline_query,
+           coalesce((cfg.vars ->> 'pg_weight')::INTEGER, 100)            AS weight,
+           (cfg.vars ->> 'pg_upstream')::INET                            AS upstream,
+           coalesce((SELECT jsonb_object_agg(v.key, v.value) FROM pigsty.host_var v
+                     WHERE v.cls = member.cls AND v.ip = member.ip), '{}'::JSONB) AS instance
+    FROM members member
+    JOIN pigsty.host_config node USING (ip)
+    CROSS JOIN (SELECT coalesce(jsonb_object_agg(key, value), '{}'::JSONB) AS vars FROM pigsty.global_var
+                WHERE key IN ('pg_cluster', 'pg_seq', 'pg_role', 'pg_offline_query', 'pg_weight', 'pg_upstream')) g
+    CROSS JOIN LATERAL (SELECT g.vars || node.vars AS vars) cfg
+    WHERE cfg.vars ->> 'pg_cluster' IS NOT NULL
+    ORDER BY member.cls, seq;
 COMMENT ON VIEW pigsty.pg_instance IS 'pigsty instance definition';
 
 --===========================================================--
@@ -1538,10 +1552,10 @@ INSERT INTO pigsty.default_var VALUES
 (752, 'redis_rm_pkg', 'false', 'REDIS', 'REDIS_REMOVE', 'bool', 'G/C/A', 'uninstall selected engine & redis-exporter packages?', NULL),
 
 -- PGSQL PARAMETERS
-(801, 'pg_mode', '"pgsql"', 'PGSQL', 'PG_ID', 'enum', 'C', 'pgsql cluster mode: pgsql,citus,mssql,mysql,ivory,pgtde,polar,gpsql,agens,oriole,pgedge,mimus', NULL),
+(801, 'pg_mode', '"pgsql"', 'PGSQL', 'PG_ID', 'enum', 'C', 'pgsql cluster mode: pgsql,citus,mssql,mysql,ivory,pgtde,polar,gpsql,agens,oriole,pgedge,mimus', 'mimus requires PG19 and the mimus-19 packages on EL9/10, Debian 12/13 or Ubuntu 22/24/26.'),
 (802, 'pg_cluster', NULL, 'PGSQL', 'PG_ID', 'string', 'C', 'pgsql cluster name, REQUIRED identity parameter', NULL),
 (803, 'pg_seq', NULL, 'PGSQL', 'PG_ID', 'int', 'I', 'pgsql instance seq number, REQUIRED identity parameter', NULL),
-(804, 'pg_role', '"replica"', 'PGSQL', 'PG_ID', 'enum', 'I', 'pgsql role, REQUIRED, could be primary,replica,offline', NULL),
+(804, 'pg_role', NULL, 'PGSQL', 'PG_ID', 'enum', 'I', 'required PostgreSQL instance role: primary,replica,standby,offline,delayed', NULL),
 (805, 'pg_instances', NULL, 'PGSQL', 'PG_ID', 'dict', 'I', 'define multiple pg instances on node in `{port:ins_vars}` format', NULL),
 (806, 'pg_upstream', NULL, 'PGSQL', 'PG_ID', 'ip', 'I', 'repl upstream ip addr for standby cluster or cascade replica', NULL),
 (807, 'pg_shard', NULL, 'PGSQL', 'PG_ID', 'string', 'C', 'pgsql shard name, optional identity for sharding clusters', NULL),
@@ -1580,7 +1594,7 @@ INSERT INTO pigsty.default_var VALUES
 (854, 'pg_fs_backup', '"/data/backups"', 'PGSQL', 'PG_BOOTSTRAP', 'path', 'C', 'postgres backup data directory, `/data/backups` by default', NULL),
 (855, 'pg_storage_type', '"SSD"', 'PGSQL', 'PG_BOOTSTRAP', 'enum', 'C', 'storage type for pg main data, SSD,HDD, SSD by default', NULL),
 (856, 'pg_dummy_filesize', '"64MiB"', 'PGSQL', 'PG_BOOTSTRAP', 'size', 'C', 'size of `/pg/dummy`, hold 64MB disk space for emergency use', NULL),
-(857, 'pg_listen', '"0.0.0.0"', 'PGSQL', 'PG_BOOTSTRAP', 'ip(s)', 'C/I', 'postgres/pgbouncer listen addresses, comma separated list', NULL),
+(857, 'pg_listen', '"0.0.0.0"', 'PGSQL', 'PG_BOOTSTRAP', 'ip(s)', 'C/I', 'postgres/pgbouncer listen addresses, comma separated list', 'An empty string selects loopback for PostgreSQL and Unix sockets only for PgBouncer.'),
 (858, 'pg_port', '5432', 'PGSQL', 'PG_BOOTSTRAP', 'port', 'C', 'postgres listen port, 5432 by default', NULL),
 (859, 'pg_localhost', '"/var/run/postgresql"', 'PGSQL', 'PG_BOOTSTRAP', 'path', 'C', 'postgres unix socket dir for localhost connection', NULL),
 (860, 'pg_namespace', '"/pg"', 'PGSQL', 'PG_BOOTSTRAP', 'path', 'C', 'top level key namespace in etcd, used by patroni & vip', NULL),
@@ -1594,7 +1608,7 @@ INSERT INTO pigsty.default_var VALUES
 (868, 'patroni_password', '"Patroni.API"', 'PGSQL', 'PG_BOOTSTRAP', 'password', 'C', 'patroni restapi password, `Patroni.API` by default', NULL),
 (869, 'pg_etcd_password', '""', 'PGSQL', 'PG_BOOTSTRAP', 'password', 'C', 'etcd password for this pg cluster, empty to use pg_cluster', NULL),
 (870, 'pg_primary_db', '"postgres"', 'PGSQL', 'PG_BOOTSTRAP', 'string', 'C', 'primary database in this cluster, optional, postgres by default', NULL),
-(871, 'pg_parameters', '{}', 'PGSQL', 'PG_BOOTSTRAP', 'dict', 'C', 'extra parameters in postgresql.auto.conf', NULL),
+(871, 'pg_parameters', '{}', 'PGSQL', 'PG_BOOTSTRAP', 'dict', 'G/C/I', 'instance overrides in postgresql.auto.conf', 'The pg_param task rewrites this file from the inventory. Use pg_listen to set listen_addresses.'),
 (872, 'pg_files', '[]', 'PGSQL', 'PG_BOOTSTRAP', 'path[]', 'C', 'extra files to be copied to postgres data directory (e.g. license)', NULL),
 (873, 'pg_conf', '"oltp.yml"', 'PGSQL', 'PG_BOOTSTRAP', 'enum', 'C', 'config template: oltp,olap,crit,tiny. `oltp.yml` by default', NULL),
 (874, 'pg_max_conn', '"auto"', 'PGSQL', 'PG_BOOTSTRAP', 'int|string', 'C', 'postgres max connections, `auto` will use recommended value', NULL),
@@ -1668,7 +1682,7 @@ INSERT INTO pigsty.default_var VALUES
 (956, 'pgbackrest_exporter_port', '9854', 'PGSQL', 'PG_MONITOR', 'port', 'C', 'pgbackrest_exporter listen port, 9854 by default', NULL),
 (957, 'pgbackrest_exporter_options', '"--collect.interval=120 --log.level=info"', 'PGSQL', 'PG_MONITOR', 'arg', 'C', 'overwrite extra options for pgbackrest_exporter', NULL),
 
-(960, 'pg_pitr', NULL, 'PGSQL', 'PG_PITR', 'dict', 'C/A', 'PITR task defining the recovery target, source repository and restore options', NULL),
+(960, 'pg_pitr', NULL, 'PGSQL', 'PG_PITR', 'dict', 'C/A', 'PITR task defining the recovery target, source repository and restore options', 'Omit to skip recovery. An empty mapping replays to the end of available WAL. The replica option accepts preserve (default), delta or basebackup. Set repo_shared to true for a POSIX repository shared by all members.'),
 
 (980, 'pg_safeguard', 'false', 'PGSQL', 'PG_REMOVE', 'bool', 'G/C/A', 'prevent purging running postgres instance? false by default', NULL),
 (981, 'pg_rm_data', 'true', 'PGSQL', 'PG_REMOVE', 'bool', 'G/C/A', 'remove postgres data during remove? true by default', NULL),
