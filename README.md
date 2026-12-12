@@ -503,20 +503,23 @@ You can define [**Users**](https://pigsty.io/docs/pgsql/config/user), [**Databas
 
 --------
 
-You can also self-host postgres-centric software like [**`SUPABASE`**](https://pigsty.io/docs/app/supabase), [**`Odoo`**](https://pigsty.io/docs/app/odoo) & [**`Dify`**](https://pigsty.io/docs/app/dify), Electric, GitLab, ... with Pigsty:
+You can also self-host [**Supabase**](https://pigsty.io/docs/app/supabase), [**Odoo**](https://pigsty.io/docs/app/odoo), [**Dify**](https://pigsty.io/docs/app/dify), and [other PostgreSQL applications](app/) with Pigsty.
 
 <details><summary>Example: Self-hosting Supabase</summary><br>
 
-You can launch a [self-hosting supabase](https://pigsty.io/docs/app/supabase) with MinIO and PostgreSQL with just several commands:
+For a fresh [Supabase](app/supabase/) installation with Silo and PostgreSQL,
+generate a private inventory. Keep it for backups and upgrades.
 
 ```bash
-./configure -c supabase    # use supabase config 
+./configure -c supabase -g # generate credentials for a new installation
+vi pigsty.yml              # configure DNS, public URLs, certificates and signups
 ./deploy.yml               # install pigsty
-./docker.yml               # install docker compose
-./app.yml                  # launch supabase stateless part with docker
+./docker.yml -l supabase   # install Docker and Compose
+./app.yml -l supabase      # launch the Supabase services
 ```
 
-The [`conf/supabase.yml`](https://github.com/pgsty/pigsty/blob/main/conf/supabase.yml) just describes everything you need:
+Open Studio through the HTTPS portal (`https://supa.pigsty` by default) as `supabase` with the generated `DASHBOARD_PASSWORD`.
+This excerpt from [`conf/supabase.yml`](conf/supabase.yml) shows the database settings before `-g` replaces the public demo credentials.
 
 ```yaml
 pg-meta:
@@ -555,7 +558,7 @@ pg-meta:
           - { name: pg_jsonschema    ,schema: extensions } # pg_jsonschema: Validate json schema
           - { name: wrappers         ,schema: extensions } # wrappers: FDW collections
           - { name: http             ,schema: extensions } # http: allows web page retrieval inside the database.
-          - { name: pg_cron          ,schema: extensions } # pg_cron: Job scheduler for PostgreSQL
+          - { name: pg_cron                              } # pg_cron: Job scheduler for PostgreSQL
           - { name: timescaledb      ,schema: extensions } # timescaledb: Enables scalable inserts and complex queries for time-series data
           - { name: pg_tle           ,schema: extensions } # pg_tle: Trusted Language Extensions for PostgreSQL
           - { name: vector           ,schema: extensions } # pgvector: the vector similarity search

@@ -1,54 +1,82 @@
 # Supabase
 
-> [Supabase](https://supabase.com/) —— Build in a weekend, Scale to millions
+Pigsty manages PostgreSQL and Silo/S3 outside Docker. Compose runs the Supabase
+services from [self-hosted/v0.8.6](https://github.com/supabase/supabase/tree/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker),
+with Studio `2026.11.30-sha-2135b29` and Envoy `1.39.6`. The
+[inventory](../../conf/supabase.yml) uses PostgreSQL 18 and includes the
+extensions, monitoring and backups. See the [Pigsty guide](https://pigsty.io/docs/app/supabase).
 
-Pigsty allow you to self-host **supabase** with existing managed HA postgres cluster, and launch the stateless part of supabase with docker-compose.
-Check the official tutorial for details: [Self-Hosting Supabase](https://pigsty.io/docs/app/supabase)
+## Quick start
 
-This template tracks the official
-[`self-hosted/v0.8.4` release](https://github.com/supabase/supabase/tree/189adda99d1b56da55fc5a6ee3f849354aaea92a/docker)
-(commit `189adda99d1b56da55fc5a6ee3f849354aaea92a`), a security update for
-Storage, Realtime, Envoy, imgproxy, and Edge Runtime. Envoy `1.39.6`
-is the default API gateway and Studio is pinned to
-`2026.11.02-sha-a05e7ec`; PostgreSQL remains external and managed by Pigsty.
-Kong `3.9.3` is retained only as an optional transition fallback (upstream
-plans to remove its Kong override in a future release):
+For a **new installation** with one host, run these commands from the Pigsty
+directory. For upgrades, use the [migration notes](#existing-deployments).
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.kong.yml up -d
+./configure -c supabase -g
+vi pigsty.yml
+./deploy.yml
+./docker.yml -l supabase
+./app.yml -l supabase
 ```
 
-Supabase is the open-source Firebase alternative built upon PostgreSQL.
-It provides authentication, API, edge functions, real-time subscriptions, object storage, and vector embedding capabilities out of the box.
-All you need to do is to design the database schema and frontend, and you can quickly get things done without worrying about the backend development.
+Before deployment, configure DNS, a trusted HTTPS certificate and the public
+domain in `infra_portal`, `node_etc_hosts` and `SUPABASE_PUBLIC_URL`. Set
+`SITE_URL` to the frontend and `API_EXTERNAL_URL` to the Auth URL including
+`/auth/v1`. The Silo endpoint must also resolve and have a matching certificate.
+The default Nginx portal redirects HTTP to HTTPS and proxies to loopback.
+Sign in to Studio as `supabase` with the generated `DASHBOARD_PASSWORD`.
 
-Supabase's slogan is: "**Build in a weekend, Scale to millions**". Supabase has great cost-effectiveness in small scales (4c8g) indeed.
-But there is no doubt that when you really grow to millions of users, some may choose to self-hosting their own Supabase —— for functionality, performance, cost, and other reasons.
+`-g` generates a private inventory, including two HS256 API tokens
+(`ANON_KEY` and `SERVICE_ROLE_KEY`, valid for five years), the signing secret,
+Vault root key, Realtime and Studio keys, log tokens, S3 credentials and
+pgBackRest encryption passwords. Back up the inventory securely off the host.
+Keep the Vault and backup keys for as long as the encrypted data exists.
+Without `-g`, the example uses **public demo credentials**.
 
-That's where Pigsty comes in. Pigsty provides a complete one-click self-hosting solution for Supabase.
-The [Supabase inventory](../../conf/supabase.yml) selects PostgreSQL 18 and configures monitoring, point-in-time recovery, and the extensions Supabase needs. Check the [package matrix](https://pgext.cloud/matrix) for additional extensions available on your platform.
+## Before serving production traffic
 
+- The supplied inventory disables public registration. Configure SMTP and
+  redirect allowlists before setting `DISABLE_SIGNUP: false`. Configure SMS
+  before turning on phone signup. The standalone `.env` still auto-confirms
+  email and phone accounts for demos.
+- Restrict Studio and management routes to trusted operators. Review RLS and
+  grants on exposed tables, including those in `public`. Keep the service-role
+  key out of browser clients. Functions default to `FUNCTIONS_VERIFY_JWT=false`.
+  Enable verification or enforce authorization in each function before
+  publishing it. Check webhooks and preflight requests after changing this.
+- The example shares a PostgreSQL password across multiple roles including
+  `supabase_admin`, a superuser. Use a dedicated cluster and a private network.
+  Narrow HBA rules for your topology. Public HTTPS does not provide verified TLS
+  on every internal database connection. Run only trusted function code.
+- Vector subscribes to selected containers. Its Docker socket mount still
+  grants control over the host even when mounted read-only. Use a dedicated
+  host or adapt log collection to your isolation requirements.
+- The sample is single-host. Test database failover, object storage recovery,
+  and application availability independently. Preserve function and snippet
+  volumes as well as the databases. Realtime uses a per-start Erlang cookie.
+  Clustering requires a shared `RELEASE_COOKIE` and separate discovery and
+  networking configuration.
 
+## Configuration
 
--------
-
-## Quick Start
-
-First, download & [install](https://pigsty.io/docs/setup/install) pigsty as usual, with the `supabase` config template:
+Envoy is the default. Kong `3.9.5` is an optional transition path that
+[upstream plans to remove](https://github.com/supabase/supabase/blob/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker/CHANGELOG.md#upcoming-deprecations).
+Run Compose commands from the deployed directory and preserve the same
+overrides on subsequent starts.
 
 ```bash
-curl -fsSL https://repo.pigsty.io/get | bash
-cd ~/pigsty
-./configure -c supabase  # use the supabase config template (IMPORTANT: CHANGE PASSWORDS!)
-./deploy.yml             # install Pigsty, create HA PostgreSQL and Silo clusters
+docker compose -f docker-compose.yml -f docker-compose.kong.yml up -d --wait
 ```
 
-Please change the `pigsty.yml` config file according to your need before deploying Supabase. (Credentials)
-Make sure `API_EXTERNAL_URL` points to the Auth endpoint with the `/auth/v1` suffix, for example `https://supa.pigsty/auth/v1`.
 The default PostgREST schema list is `public,graphql_public`; the `storage` schema is used by the Storage API and is not exposed through PostgREST by default.
 Analytics data is stored in the internal `_supabase` database under the `_analytics` schema, controlled by `LOGFLARE_DB` and `LOGFLARE_SCHEMA`.
 Supabase Studio Query Performance is supported through `extensions.pg_stat_statements` compatibility wrappers while Pigsty keeps the actual `pg_stat_statements` extension in the `monitor` schema for pg_exporter.
-Supabase Vault (`supabase_vault` 0.3.2+) is preloaded via `pg_libs` instead of the deprecated `pgsodium` extension and reads its root key from `/pg/bin/pg-getkey` (`/pg/conf/pg.key`, defaulting to `sha256(pg_cluster)`); set a random 64-hex-character `pg_secret_key` (`openssl rand -hex 32`) in `pigsty.yml` before production deployment.
+Supabase Vault (`supabase_vault` 0.3.2+) is preloaded via `pg_libs` and reads its
+root key through `/pg/bin/pg-getkey` from `/pg/conf/pg.key`. When configuring
+manually, set a random 64-hex-character `pg_secret_key` before initialization.
+The fallback key derived from the cluster name is predictable.
+
+
 To enable asymmetric auth, set `JWT_KEYS`, `JWT_JWKS`, and all four
 opaque/asymmetric API-key variables together, then enable the verification
 override (leaving it disabled preserves legacy HS256 mode):
@@ -91,23 +119,54 @@ the complete image/archive set before starting, so a missing optional gateway
 does not leave a partially written bundle. Regenerate old rootfs-only imgproxy
 archives with the current helper instead of mixing archive formats.
 
-Then, run the [`docker.yml`](https://github.com/pgsty/pigsty/blob/main/docker.yml) and [`app.yml`](https://github.com/pgsty/pigsty/blob/main/app.yml) to install supabase with docker.
+## Single-host validation
 
-```bash
-./docker.yml   # install docker & docker compose
-./app.yml      # launch supabase stateless part with docker compose
-```
-
-You can access the supabase API / Web UI through the `80/443` infra portal,
-with configured DNS for public domain, or a local `/etc/hosts` record with `supa.pigsty` pointing to the node also works.
-
-> Default username & password: `supabase` : `pigsty`
-
-> Beware the storage API requires Silo/S3 to work, and you have to access it via a valid domain name (`/etc/hosts` or real domain).
+On 2026-12-12, a fresh Debian 13 arm64 VM with PostgreSQL 18.7, Envoy and
+HS256 passed initial deployment, repeat deployment and two VM restarts.
+All 11 services became healthy. Tests covered HTTPS, Studio access and logs,
+Auth login and refresh, PostgREST CRUD with RLS, Realtime Postgres Changes
+over WSS, Edge Functions and private Storage uploads and signed downloads.
+After reboot, the SHA-256 digest of an object in Silo matched the value
+decrypted from Vault. The initial full backup and `pgbackrest check` succeeded.
+This run did not exercise Kong, asymmetric signing, HA or in-place upgrades.
 
 ## Existing deployments
 
-Back up PostgreSQL, object storage, and application volumes before upgrading.
+### From 0.8.4 to 0.8.6
+
+**Realtime and Logflare apply one-way migrations at startup.** Schedule a
+maintenance window, stop writes and verify a restorable backup of both
+`postgres` and `_supabase`, Silo/S3 objects, functions, snippets, the inventory,
+`.env`, certificates and local overrides. Rehearse on a copy first. For rollback,
+restore the matching data and configuration together with the old images.
+See the [0.8.5 and 0.8.6 release notes](https://github.com/supabase/supabase/blob/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker/CHANGELOG.md).
+
+1. Merge the new settings into the existing inventory. Keep all existing
+   credentials and encryption keys. **Do not rerun `configure -g`, `deploy.yml`
+   or the fresh-install baseline `files/supabase.sql` for this upgrade.**
+   Upstream database initialization files did not change between these tags.
+2. For a colocated proxy, explicitly set `API_GW_HTTP_PORT: "127.0.0.1:8000"`
+   and `KONG_HTTPS_PORT: "127.0.0.1:8443"`. Old numeric overrides publish on
+   all interfaces. Match the Nginx upstream, enforce HTTPS and apply the new
+   portal settings separately. Use `overwrite_forwarded_headers` only when
+   Pigsty Nginx terminates client TLS. Check your existing signup settings.
+3. Deploy the Compose files, Realtime entrypoint, gateway templates, complete
+   Edge Functions worker and Vector config together. Preserve custom functions
+   and overrides. For the standard Envoy and HS256 installation, run
+   `./app.yml -l supabase`. For custom combinations, use the install and config
+   tags first and run Compose with your selected overrides. Wait for health.
+4. Verify sign-in, PostgREST, Realtime Postgres Changes, an upload and download,
+   Edge Functions and Studio logs. Check long-running clients against the new
+   300-second portal and Envoy idle timeouts. The gateway adds a restrictive
+   CSP to Storage, REST and function responses. Signed upload URLs default to
+   7200 seconds. Set `UPLOAD_SIGNED_URL_EXPIRATION_TIME: 60` for the old window.
+
+On 2026-12-12, an isolated PostgreSQL 18.7 test upgraded Realtime
+`v2.148.3` to `v2.177.1` and Logflare `1.50.15` to `1.56.0`.
+Both services reached readiness and the pre-upgrade log events remained
+in PostgreSQL. Restoring the two pre-upgrade dumps into empty databases
+recovered the earlier migration versions and events. This test used synthetic
+data and only those two services.
 
 ### From 0.8.2 to 0.8.4
 
@@ -137,8 +196,8 @@ Review these behavior changes before updating:
 - Edge Functions: set `FUNCTIONS_MEMORY_LIMIT` in `apps.supabase.conf` (or
   `.env`) before recreating if your functions need more than the default `2g`;
   memory-pressure cleanup requires cgroup v2. Requests now time out after 150 s
-  of inactivity (400 s wall clock); the Pigsty Nginx portal still applies its
-  own 120 s `proxy_read_timeout`. Legacy roots such as DigiCert Global Root CA
+  of inactivity (400 s wall clock); the old Pigsty Nginx portal applied a
+  120 s `proxy_read_timeout`. Legacy roots such as DigiCert Global Root CA
   were removed from the runtime's TLS store; if `fetch()` fails for such
   servers, add `DENO_TLS_CA_STORE: mozilla,system` to the `functions`
   environment.
@@ -147,8 +206,8 @@ Review these behavior changes before updating:
   `/auth/v1/.well-known/oauth-authorization-server`, or
   `/auth/v1/.well-known/openid-configuration`; the `/auth/v1/` discovery routes
   no longer require an API key.
-- Realtime runs as UID 65534 (`nobody`). The template mounts no files into it;
-  custom mounts such as `DB_SSL_CA_CERT` must be readable by that UID. Postgres
+- Realtime runs as UID 65534 (`nobody`). In 0.8.4 it had no mounts.
+  Custom mounts such as `DB_SSL_CA_CERT` must be readable by that UID. Postgres
   Changes subscriptions now match schema and table names exactly. The 0.8.3
   `REGION: us-east-1` workaround is not needed.
 - Storage: writes blocked by a trigger on `storage.objects` return
@@ -156,8 +215,7 @@ Review these behavior changes before updating:
 - Auth: creating users through the admin API, including Studio, enforces the
   password strength policy.
 - imgproxy 4 ignores removed 3.x variables; the template sets none of them.
-  Logflare stays on `1.50.x`, because `1.52+` breaks Studio log queries on the
-  Postgres backend.
+  Version 0.8.4 used Logflare `1.50.x`. Version 0.8.6 moves to `1.56.0`.
 
 Service names are unchanged, so update the files and recreate the stack with the
 same Compose override combination as before. For the default Envoy + HS256 stack,

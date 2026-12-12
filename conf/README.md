@@ -22,7 +22,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c fork/mongo       # 1-node PostgreSQL Mongo mode (DocumentDB + FerretDB APP, 16~19)
 ./configure -c fork/pgedge      # pgEdge kernel for distributed PostgreSQL workloads (15~18)
 ./configure -c fork/mimus       # Mimus kernel with TDE, MySQL, Babelfish, and Spock (19)
-./configure -c supabase         # PostgreSQL configured for Supabase self-hosting (15~18)
+./configure -c supabase -g      # fresh Supabase installation (PostgreSQL 15~18)
 
 # use multi-node HA templates
 ./configure -c ha/dual          # use the 2-node HA template
@@ -97,7 +97,7 @@ You can configure pigsty to run on multiple nodes to form a high availability (H
 
 You can run docker software/app with the following templates:
 
-* [app/supa.yml](app/supa.yml) : launch 1-node supabase
+* [app/supa.yml](app/supa.yml) : launch single-node Supabase with Silo and PostgreSQL
 * [app/odoo.yml](app/odoo.yml) : launch the odoo ERP system
 * [app/dify.yml](app/dify.yml) : launch the dify AI workflow system
 * [app/electric.yml](app/electric.yml) : launch the electric sync engine app

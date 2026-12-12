@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Finish a fresh Supabase inventory for configure -g. Never rotate a live installation."""
+
+import base64
+import hashlib
+import hmac
+import json
+from pathlib import Path
+import re
+import secrets
+import sys
+import time
+
+
+def encode(value):
+    return base64.urlsafe_b64encode(value).rstrip(b"=")
+
+
+def sign(role, secret, issued):
+    claims = {"role": role, "iss": "supabase", "iat": issued, "exp": issued + 5 * 365 * 86400}
+    header = encode(b'{"alg":"HS256","typ":"JWT"}')
+    message = header + b"." + encode(json.dumps(claims, separators=(",", ":")).encode())
+    signature = hmac.new(secret.encode(), message, hashlib.sha256).digest()
+    return (message + b"." + encode(signature)).decode()
+
+
+def generate(path):
+    text = path.read_text()
+    if "#pg_secret_key: ''" not in text:
+        raise SystemExit("Expected the fresh Supabase template. Do not regenerate existing keys.")
+    issued = int(time.time())
+    secret = secrets.token_hex(32)
+    keys = {
+        "pg_secret_key": secrets.token_hex(32),
+        "JWT_SECRET": secret,
+        "ANON_KEY": sign("anon", secret, issued),
+        "SERVICE_ROLE_KEY": sign("service_role", secret, issued),
+        "PG_META_CRYPTO_KEY": secrets.token_hex(16),
+        "SECRET_KEY_BASE": secrets.token_hex(32),
+        "REALTIME_DB_ENC_KEY": secrets.token_hex(8),
+        "DASHBOARD_PASSWORD": secrets.token_urlsafe(24),
+        "LOGFLARE_PUBLIC_ACCESS_TOKEN": secrets.token_hex(32),
+        "LOGFLARE_PRIVATE_ACCESS_TOKEN": secrets.token_hex(32),
+        "S3_PROTOCOL_ACCESS_KEY_SECRET": secrets.token_hex(20),
+    }
+    for key, value in keys.items():
+        pattern = r"^( +)#?" + key + r": .*"
+        text, n = re.subn(pattern, r"\1" + key + ": '" + value + "'", text, flags=re.MULTILINE)
+        if n != 1:
+            raise SystemExit("Expected exactly one " + key + " in the Supabase inventory")
+    # The Silo and optional remote repositories each need their own recovery key.
+    text, count = re.subn(
+        r"^( +)cipher_pass: .*",
+        lambda match: match[1] + "cipher_pass: '" + secrets.token_hex(32) + "'",
+        text,
+        flags=re.MULTILINE,
+    )
+    if count != 2:
+        raise SystemExit("Expected the Silo and S3 pgBackRest repositories")
+    path.write_text(text)
+
+
+if __name__ == "__main__":
+    generate(Path(sys.argv[1]))

@@ -789,7 +789,17 @@ function check_config(){
     fi
 
     # replace default passwords with random ones if -g is specified
-    replace_passwords "${config_dst}"
+    case "${mode}" in
+        supabase|app/supa)
+            # Keep generated app and database credentials in the 0600 inventory.
+            if [[ "${GENERATE_PASSWORD}" == "true" ]]; then
+                replace_passwords "${config_dst}" >/dev/null
+                python3 "${pigsty_home}/app/supabase/bin/gen-keys" "${config_dst}" || exit 12
+                log_info "generated credentials in ${config_dst}, keep this file safe"
+            fi
+            ;;
+        *) replace_passwords "${config_dst}" ;;
+    esac
 
     return 0
 }

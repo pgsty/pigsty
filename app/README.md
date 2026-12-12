@@ -63,6 +63,18 @@ especially important when updating older inventories with derived connection
 URLs. Passwords embedded in URLs still require the application's normal URL
 encoding; dotenv quoting is not URL encoding.
 
+For a bundled template with a supplied `.env` and inventory overrides,
+`app_install` writes the merged file in one operation. It resets local edits
+to the template and inventory values, even when run by itself. Use
+`-t app_config` to change only the configured keys on an installed app.
+Recreate affected containers to pick up changes, for example with
+`-t app_config,app_launch`. Custom `src` directories keep recursive copying.
+
+For a fresh [Supabase](supabase/) installation, use `./configure -c supabase -g`.
+Store the generated inventory securely. Preserve it on upgrade. Restrict public
+ports and management paths before enabling access, including when a portal
+is configured. Docker can publish ports independently of Nginx.
+
 Hand-edited `.env` files retain Docker Compose's usual interpolation rules.
 Application Makefiles use Compose to resolve their configuration instead of
 parsing dotenv files as Make syntax.
@@ -82,7 +94,7 @@ silo      : { domain: sss.pigsty  ,endpoint: "127.0.0.1:9000"   }
 wiki      : { domain: wiki.pigsty ,endpoint: "127.0.0.1:9002"   }
 noco      : { domain: noco.pigsty ,endpoint: "127.0.0.1:9003"   }
 odoo      : { domain: odoo.pigsty ,endpoint: "127.0.0.1:8069" ,websocket: true }
-supa      : { domain: supa.pigsty ,endpoint: "127.0.0.1:8000" ,websocket: true }
+supa      : { domain: supa.pigsty ,endpoint: "127.0.0.1:8000" ,websocket: true ,enforce_https: true ,overwrite_forwarded_headers: true ,proxy_read_timeout: 300 }
 dify      : { domain: dify.pigsty ,endpoint: "127.0.0.1:5001" ,websocket: true }
 immich    : { domain: photo.pigsty ,endpoint: "127.0.0.1:2283" ,websocket: true }
 maybe     : { domain: maybe.pigsty ,endpoint: "127.0.0.1:5002" ,websocket: true }

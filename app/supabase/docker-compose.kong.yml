@@ -3,22 +3,21 @@
 # Replaces the default Envoy gateway with Kong. Enable with:
 #   docker compose -f docker-compose.yml -f docker-compose.kong.yml up -d
 #
-# This overrides the `api-gw` service in place, so its dependents (functions),
-# the reverse-proxy overrides (caddy/nginx), and the `kong`/`envoy` network
+# This overrides the `api-gw` service in place so the `kong`/`envoy` network
 # aliases keep working unchanged. Kong re-adds an HTTPS listener on 8443.
 
 services:
   api-gw:
     container_name: supabase-kong
-    image: kong/kong:3.9.3
+    image: kong/kong:3.9.5
     healthcheck:
       test: !override ["CMD", "kong", "health"]
       interval: 5s
       timeout: 5s
       retries: 5
     ports: !override
-      - ${API_GW_HTTP_PORT:-${KONG_HTTP_PORT:-8000}}:8000/tcp
-      - ${KONG_HTTPS_PORT:-8443}:8443/tcp
+      - ${API_GW_HTTP_PORT:-${KONG_HTTP_PORT:-127.0.0.1:8000}}:8000/tcp
+      - ${KONG_HTTPS_PORT:-127.0.0.1:8443}:8443/tcp
     volumes: !override
       - ./volumes/api/kong.yml:/home/kong/temp.yml:ro,z
       - ./volumes/api/kong-entrypoint.sh:/home/kong/kong-entrypoint.sh:ro,z

@@ -3,7 +3,7 @@ default: up view
 IMG_DIR=/tmp/docker/supabase
 
 up:
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout 300
 start: up
 
 stop: down
@@ -11,13 +11,13 @@ down:
 	docker compose down
 
 view:
-	@echo "visit http://supa.pigsty for supabase studio"
+	@echo "visit https://supa.pigsty for supabase studio"
 
 log:
 	docker compose logs -f
 
 info:
-	docker inspect supabase-studio | jq
+	docker compose ps
 
 restart:
 	docker compose restart
@@ -31,11 +31,11 @@ edit:
 pull:
 	docker compose pull
 	docker pull envoyproxy/envoy:v1.39.6
-	docker pull kong/kong:3.9.3
+	docker pull kong/kong:3.9.5
 
 dump: save
 save:
-	bin/dump
+	bash bin/dump
 
 # copy to target machine: scp -r /tmp/docker xxx:/tmp/docker
 tz: tarball
@@ -47,6 +47,6 @@ copy:
 	rsync -avz /tmp/docker/supabase/ 10.10.10.10:/tmp/docker/supabase/
 
 load:
-	bin/load
+	bash bin/load
 
 .PHONY: default up down start stop view log info restart clean edit pull dump save load tz tarball

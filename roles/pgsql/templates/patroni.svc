@@ -8,6 +8,14 @@
 [Unit]
 Description=Runners to orchestrate a high-availability PostgreSQL
 After=syslog.target network.target
+{% if inventory_hostname in groups.get('etcd', []) %}
+# Keep the local DCS available until Patroni releases its leader lock.
+After=etcd.service
+{% endif %}
+{% if minio_cluster is defined and pgbackrest_enabled|bool and pgbackrest_method == 'minio' %}
+# PostgreSQL archives the last WAL segment to Silo during shutdown.
+After=silo.service
+{% endif %}
 
 [Service]
 Type=simple

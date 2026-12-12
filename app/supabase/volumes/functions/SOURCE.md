@@ -1,8 +1,9 @@
 # Edge Functions source
 
-`main/index.ts`, `main/memory-pressure.ts` and `deno.jsonc` follow the official Supabase
-[`self-hosted/v0.8.4` tree](https://github.com/supabase/supabase/tree/189adda99d1b56da55fc5a6ee3f849354aaea92a/docker/volumes/functions),
-commit `189adda99d1b56da55fc5a6ee3f849354aaea92a`.
+`main/index.ts`, `main/memory-pressure.ts`, `main/logging.ts`,
+`main/events/index.ts` and `deno.jsonc` follow the official Supabase
+[`self-hosted/v0.8.6` tree](https://github.com/supabase/supabase/tree/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker/volumes/functions),
+commit `d65dacdb74d173f73839c98c09d74ddcc88a6502`.
 
 The worker retains legacy HS256 and ES256/RS256 JWKS verification, the upstream
 authentication error format, and the per-request `SUPABASE_FUNCTION_SLUG`.

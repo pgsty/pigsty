@@ -3,18 +3,18 @@
 # File      :   supabase.yml
 # Desc      :   Pigsty configuration for self-hosting supabase
 # Ctime     :   2023-09-19
-# Mtime     :   2026-12-07
+# Mtime     :   2026-12-12
 # Docs      :   https://pigsty.io/docs/conf/supabase
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
 
-# Template baseline: self-hosted/v0.8.4 (commit 189adda), updated 2026-12-07
+# Template baseline: self-hosted/v0.8.6 (commit d65dacd), updated 2026-12-12
 # supabase is available on el8/el9/el10/u22/u24/u26/d12/d13 with pg15,16,17,18
 # tutorial: https://pigsty.io/docs/app/supabase
 # Usage:
 #   curl https://repo.pigsty.io/get | bash    # install pigsty
-#   ./configure -c supabase   # use this supabase conf template
+#   ./configure -c supabase -g # generate credentials for a fresh installation
 #   ./deploy.yml              # install Pigsty, PostgreSQL, and Silo
 #   ./docker.yml              # install docker & docker compose
 #   ./app.yml                 # launch supabase with docker compose
@@ -95,7 +95,7 @@ all:
               - { name: pg_jsonschema    ,schema: extensions } # pg_jsonschema: Validate json schema
               - { name: wrappers         ,schema: extensions } # wrappers: FDW collections
               - { name: http             ,schema: extensions } # http: allows web page retrieval inside the database.
-              - { name: pg_cron          ,schema: extensions } # pg_cron: Job scheduler for PostgreSQL
+              - { name: pg_cron                              } # pg_cron: Job scheduler for PostgreSQL
               - { name: timescaledb      ,schema: extensions } # timescaledb: Enables scalable inserts and complex queries for time-series data
               - { name: pg_tle           ,schema: extensions } # pg_tle: Trusted Language Extensions for PostgreSQL
               - { name: vector           ,schema: extensions } # pgvector: the vector similarity search
@@ -126,7 +126,7 @@ all:
     # ./docker.yml
     # ./app.yml
 
-    # the supabase stateless containers (default username & password: supabase/pigsty)
+    # Supabase services behind the local Nginx portal
     supabase:
       hosts:
         10.10.10.10: {}
@@ -138,12 +138,8 @@ all:
           supabase:                                       # the definition of supabase app
             conf:                                         # override /opt/supabase/.env
 
-              # Demo API keys follow the official Docker generate-keys.sh signing logic:
-              # Public demo JWT_SECRET; HS256 keys, issuer "supabase", five-year expiry.
-              # Source: https://github.com/supabase/supabase/blob/self-hosted/v0.8.4/docker/utils/generate-keys.sh
-              # This demo set was issued at 2026-11-08T00:28:01Z and expires at 2031-11-07T00:28:01Z.
-              # Regenerate JWT_SECRET, ANON_KEY, and SERVICE_ROLE_KEY together before production use.
-              # https://supabase.com/docs/guides/self-hosting/docker#configuring-and-securing-supabase
+              # Without -g these are public demo values. Generate a fresh set before installation.
+              # HS256 keys have a five-year expiry. Keep all three values together across upgrades.
               JWT_SECRET: pigsty-demo-jwt-secret-2026-11-08-change-before-production
               ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk0MDk3NjgxLCJleHAiOjE5NTE3Nzc2ODF9.8-Y5zflO5LNwRP5qKm9Kgw2cMboaiTzWEeamQFSMHoM
               SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoic3VwYWJhc2UiLCJpYXQiOjE3OTQwOTc2ODEsImV4cCI6MTk1MTc3NzY4MX0.W3_AFd0Y2RrHEmAOezvuX6AeCqrfjpQonbYZ8plmAYE
@@ -178,14 +174,12 @@ all:
               SUPABASE_PUBLIC_URL: https://supa.pigsty      # <------- DO NOT FORGET TO PUT IT IN infra_portal!
 
               # if using Silo/S3 as file storage
-              S3_BUCKET: data
               GLOBAL_S3_BUCKET: data
               S3_ENDPOINT: https://sss.pigsty:9000
               S3_ACCESS_KEY: s3user_data
               S3_SECRET_KEY: S3User.Data
               S3_FORCE_PATH_STYLE: true
-              S3_PROTOCOL: https
-              S3_REGION: stub
+              UPLOAD_SIGNED_URL_EXPIRATION_TIME: 7200
               REGION: stub
               STORAGE_TENANT_ID: stub
               S3_PROTOCOL_ACCESS_KEY_ID: s3user_data
@@ -197,9 +191,14 @@ all:
               IMGPROXY_AUTO_WEBP: true
               FUNCTIONS_VERIFY_JWT: false
               DOCKER_SOCKET_LOCATION: /var/run/docker.sock
-              API_GW_HTTP_PORT: 8000
+              API_GW_HTTP_PORT: "127.0.0.1:8000"
+              KONG_HTTPS_PORT: "127.0.0.1:8443"
 
-              # if using SMTP (optional)
+              # Configure delivery and verification before opening public signup.
+              DISABLE_SIGNUP: true
+              ENABLE_EMAIL_AUTOCONFIRM: false
+              ENABLE_PHONE_SIGNUP: false
+              ENABLE_PHONE_AUTOCONFIRM: false
               #SMTP_ADMIN_EMAIL: admin@example.com
               #SMTP_HOST: supabase-mail
               #SMTP_PORT: 2500
@@ -235,7 +234,10 @@ all:
       # Nginx / Domain / HTTPS : https://pigsty.io/docs/infra/admin/portal
       supa :                              # nginx server config for supabase
         domain: supa.pigsty               # REPLACE IT WITH YOUR OWN DOMAIN! (run `make cert` for HTTPS)
-        endpoint: "10.10.10.10:8000"      # supabase service endpoint: IP:PORT
+        endpoint: "127.0.0.1:8000"       # gateway and Nginx share this host
+        enforce_https: true
+        overwrite_forwarded_headers: true
+        proxy_read_timeout: 300           # idle seconds, aligned with Envoy
         websocket: true                   # add websocket support
 
     #----------------------------------------------#

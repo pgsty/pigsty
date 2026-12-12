@@ -4,7 +4,7 @@
 # File      :   app.yml
 # Desc      :   copy and launch docker compose app
 # Ctime     :   2025-01-11
-# Mtime     :   2026-07-10
+# Mtime     :   2026-12-12
 # Path      :   app.yml
 # Docs      :   https://pigsty.io/docs/app
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
@@ -89,6 +89,19 @@
             app_file: "{{ app_def.file | default([]) }}"                          # application files & directories
             app_args: "{{ app_def.args | default('') }}"                          # application makefile shortcuts
 
+        # Build literal dotenv assignments once for full installs and tagged updates.
+        - name: format app environment overrides
+          no_log: true
+          set_fact:
+            app_env_lines: >-
+              {%- set lines = {} -%}
+              {%- for key, value in app_conf.items() -%}
+              {%- set raw = '' if value is none else (value | string | lower if value is boolean else value | string) -%}
+              {%- set quoted = raw if (raw | regex_search('^[A-Za-z0-9_./:@,+=?%-]*$')) is not none else (raw | replace('$', '$$') | to_json(ensure_ascii=False)) -%}
+              {%- set _ = lines.update({key | upper: (key | upper) ~ '=' ~ quoted}) -%}
+              {%- endfor -%}
+              {{ lines }}
+
         - name: print app details
           debug:
             msg: "app: {{ app_name }}, src: {{ app_src }}, dest: {{ app_dest }}, conf keys: {{ app_conf.keys() | list }}, file: {{ app_file }}"
@@ -98,9 +111,39 @@
     #----------------------------------------------------------#
     # copy docker app folder to /opt/<app.dest> or /opt/<app.name>
     # this will fail if the app/<appname> folder does not exist
+    # Never replace an inventory-managed .env with the bundled example, even
+    # transiently. Custom sources and bundles without an .env keep recursive copy.
+    - name: list bundled app resources except the managed environment
+      tags: app_install
+      when:
+        - app_def.src is not defined
+        - app_conf | length > 0
+        - (app_src + '/.env') is file
+      delegate_to: localhost
+      become: false
+      find:
+        paths: "{{ app_src }}"
+        file_type: any
+        hidden: true
+        excludes: ['.env']
+      register: app_resources
+
     - name: install app resource to /opt
       tags: app_install
-      copy: src="{{ app_src }}/" dest="/{{ app_dest }}/"
+      diff: false
+      copy:
+        src: "{{ item }}"
+        dest: "{{ app_dest }}/"
+      loop: "{{ app_resources.files | map(attribute='path') | list if app_resources.files is defined else [app_src + '/'] }}"
+
+    - name: install merged app environment
+      tags: app_install
+      when: app_resources.files is defined
+      no_log: true
+      template:
+        src: app.env.j2
+        dest: "{{ app_dest }}/.env"
+        mode: '0600'
 
     #----------------------------------------------------------#
     # Prepare files & directories                     [app_file]
@@ -114,23 +157,18 @@
     #----------------------------------------------------------#
     # Configure app with .env                       [app_config]
     #----------------------------------------------------------#
-    # write runtime overrides without exposing values; protect the file when secrets are materialized
+    # An app_config-only run edits just the given keys in the existing file.
     - name: configure app by updating .env
       tags: app_config
-      when: app_conf | length > 0
+      when: app_resources.files is not defined
       no_log: true
-      vars:
-        app_env_value: "{{ '' if item.value is none else (item.value | string | lower if item.value is boolean else item.value | string) }}"
       lineinfile:
         path: "{{ app_dest }}/.env"
-        regexp: '^{{ item.key | upper }}='
-        # apps.*.conf contains literal values, not dotenv expressions. Quote
-        # whitespace/comments/quotes and escape dollars before Compose parses it.
-        line: >-
-          {{ item.key | upper }}={{ app_env_value if (app_env_value | regex_search('^[A-Za-z0-9_./:@,+=?%-]*$')) is not none else (app_env_value | replace('$', '$$') | to_json(ensure_ascii=False)) }}
+        regexp: '^{{ item.key }}='
+        line: "{{ item.value }}"
         create: yes
         mode: '0600'
-      loop: "{{ app_conf | dict2items }}"
+      loop: "{{ app_env_lines | dict2items }}"
 
     #----------------------------------------------------------#
     # Launch app with make command                  [app_launch]
