@@ -29,9 +29,10 @@
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"max":2.5,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0}]}},
         "overrides":[
-          { "matcher":{"id":"byRegexp","options":"/Mem|Disk|Data/"},"properties":[{"id":"unit","value":"decbytes"},{"id":"decimals","value":1}]                                      },{ "matcher":{"id":"byName","options":"Cluster"}          ,"properties":[{"id":"links","value":[{"title":"PGSQL Cluster","url":"/d/pgsql-cluster?${__url_time_range}"}]}]   },
-          { "matcher":{"id":"byName","options":"Instance"}         ,"properties":[{"id":"links","value":[{"title":"PGSQL Instance","url":"/d/pgsql-instance?${__url_time_range}"}]}] },{ "matcher":{"id":"byName","options":"Service"}          ,"properties":[{"id":"links","value":[{"title":"PGSQL Service","url":"/d/pgsql-service?${__url_time_range}"}]}]   },
-          { "matcher":{"id":"byName","options":"Node"}             ,"properties":[{"id":"links","value":[{"title":"PGSQL Node","url":"/d/node-instance?${__url_time_range}"}]}]      },{ "matcher":{"id":"byName","options":"DB"}               ,"properties":[{"id":"links","value":[{"title":"PGSQL Database","url":"/d/pgsql-database?${__url_time_range}"}]}] }
+          { "matcher":{"id":"byRegexp","options":"/Mem|Disk|Data/"},"properties":[{"id":"unit","value":"decbytes"},{"id":"decimals","value":1}]                                      },
+          {"matcher":{"id":"byName","options":"Cluster"},"properties":[{"id":"links","value":[{"title":"Clusters in ${shard}","url":"/d/pgsql-shard?var-shard=${shard:percentencode}&viewPanel=40&${__url_time_range}"}]}]},
+          {"matcher":{"id":"byName","options":"Instance"},"properties":[{"id":"links","value":[{"title":"Instances in ${shard}","url":"/d/pgsql-shard?var-shard=${shard:percentencode}&viewPanel=135&${__url_time_range}"}]}]},
+          {"matcher":{"id":"byName","options":"Node"},"properties":[{"id":"links","value":[{"title":"Instances and hosts in ${shard}","url":"/d/pgsql-shard?var-shard=${shard:percentencode}&viewPanel=135&${__url_time_range}"}]}]}
         ]
       },
       "gridPos":{"h":3,"w":18,"x":6,"y":1},
@@ -50,7 +51,8 @@
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum(max by (cls,datname)(pg_size_bytes{datname!~\"log|wal\", cls=~\"$shard.*\"}))"     ,"instant":true,"interval":"","legendFormat":"Data"    ,"queryType":"measurements","refId":"H" }
       ],
       "title":"",
-      "type":"stat"
+      "type":"stat",
+      "description":"Counts for the selected shard group. DB counts distinct database names across shards, excluding template0 and template1. Data sums the largest reported copy of each database per shard."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
@@ -404,16 +406,16 @@
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
       "fieldConfig":{
-        "defaults":{"color":{"mode":"thresholds"},"decimals":0,"max":1,"min":0,"noValue":"OK","thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#fcdb72","value":1},{"color":"#f79f64","value":2},{"color":"red","value":4},{"color":"#b783af","value":8},{"color":"text","value":16}]},"unit":"none"},
+        "defaults":{"color":{"mode":"thresholds"},"decimals":0,"max":1,"min":0,"noValue":"OK","thresholds":{"mode":"absolute","steps":[{"color":"#326539","value":0},{"color":"#865910","value":1},{"color":"#99491f","value":2},{"color":"red","value":4},{"color":"#824d7e","value":8},{"color":"text","value":16}]},"unit":"none"},
         "overrides":[{"matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"links","value":[{"targetBlank":true,"title":"Pigsty Alertmanager","url":"/alertmgr/"}]}]},{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"links","value":[{"title":"PGSQL Alert","url":"/d/pgsql-alert?${__url_time_range}"}]}]}]
       },
-      "gridPos":{"h":6,"w":4,"x":0,"y":21},
+      "gridPos":{"h":6,"w":3,"x":0,"y":21},
       "id":94,
-      "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"auto","wideLayout":true},
+      "options":{"colorMode":"background","graphMode":"none","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":15,"valueSize":30},"textMode":"auto","wideLayout":true},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(ALERTS{alertstate=\"firing\", cls=~\"$shard.*\"}) or on() vector(0)","interval":"","legendFormat":"Firing Alert" ,"range":true,"refId":"A" },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(ALERTS{alertstate=\"pending\", cls=~\"$shard.*\"})"                 ,"interval":"","legendFormat":"Pending Alert","range":true,"refId":"B" }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(ALERTS{alertstate=\"firing\", cls=~\"$shard.*\"}) or on() vector(0)","interval":"","legendFormat":"Firing" ,"range":false,"refId":"A","instant":true },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(ALERTS{alertstate=\"pending\", cls=~\"$shard.*\"}) or on() vector(0)"                 ,"interval":"","legendFormat":"Pending","range":false,"refId":"B","instant":true }
       ],
       "title":"",
       "type":"stat"
@@ -428,17 +430,18 @@
           "max":1,
           "min":0,
           "noValue":"OK",
-          "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#fcdb72","value":1},{"color":"#f79f64","value":2},{"color":"red","value":3},{"color":"#b783af","value":4}]},
+          "thresholds":{"mode":"absolute","steps":[{"color":"#326539","value":0},{"color":"#865910","value":1},{"color":"#99491f","value":2},{"color":"red","value":3},{"color":"#824d7e","value":4}]},
           "unit":"none"
         }
       },
-      "gridPos":{"h":6,"w":4,"x":4,"y":21},
+      "gridPos":{"h":6,"w":6,"x":3,"y":21},
       "id":97,
-      "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"auto","wideLayout":true},
+      "options":{"colorMode":"background","graphMode":"none","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":12,"valueSize":25},"textMode":"auto","wideLayout":false},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"count by (alertname, severity) (ALERTS{alertstate=\"firing\", cls=~\"$shard.*\"})","interval":"","legendFormat":"[{{ severity }}] {{ alertname }}","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"count by (alertname, severity) (ALERTS{alertstate=\"firing\", cls=~\"$shard.*\"})","interval":"","legendFormat":"[{{ severity }}] {{ alertname }}","refId":"A","instant":true,"range":false}],
       "title":"",
-      "type":"stat"
+      "type":"stat",
+      "description":"Firing alerts by name and severity at the end of the selected time range. Resolved alerts appear only in the history chart."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
@@ -481,18 +484,19 @@
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"none"
         },
-        "overrides":[{"matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"custom.fillOpacity","value":66}]},{"matcher":{"id":"byType","options":"time"},"properties":[{"id":"custom.axisPlacement","value":"auto"}]}]
+        "overrides":[{"matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"custom.fillOpacity","value":66}]},{"matcher":{"id":"byType","options":"time"},"properties":[{"id":"custom.axisPlacement","value":"auto"}]},{"matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[]}]}]
       },
-      "gridPos":{"h":6,"w":16,"x":8,"y":21},
+      "gridPos":{"h":6,"w":15,"x":9,"y":21},
       "id":90,
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["last"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum without (ins,instance,datname) (ALERTS{alertstate=\"firing\", cls=~'$shard.*'})",            "interval":"","legendFormat":"[{{ severity }}] {{alertname}} @ {{ cls }}","range":true,"refId":"A" },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (alertname, severity, cls) (ALERTS{alertstate=\"firing\", cls=~'$shard.*'})",            "interval":"","legendFormat":"[{{ severity }}] {{alertname}} @ {{ cls }}","range":true,"refId":"A" },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},                    "exemplar":false,"expr":"0"                                                                                  ,"hide":true,"interval":"","legendFormat":"Alert"                                     ,             "refId":"C" }
       ],
-      "title":"Firing Alerts",
-      "type":"timeseries"
+      "title":"Firing Alert History",
+      "type":"timeseries",
+      "description":"Number of firing alerts over time, grouped by alert name, severity and cluster."
     },
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":27},"id":139,"title":"Members","type":"row"},
     {
@@ -784,7 +788,7 @@
       "options":{"legend":{"calcs":["lastNotNull"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (cls) (pg_db_numbackends{cls=~\"$shard.*\"})","interval":"","legendFormat":"{{ cls }}","range":true,"refId":"A"}],
-      "title":"Instance Session",
+      "title":"Connections by Cluster",
       "type":"timeseries"
     },
     {

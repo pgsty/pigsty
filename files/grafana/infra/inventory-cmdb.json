@@ -172,7 +172,7 @@
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"auto","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]}},
         "overrides":[
           { "matcher":{"id":"byName","options":"Cluster"}                                ,"properties":[{"id":"custom.align","value":"auto"},{"id":"links","value":[{"title":"PGSQL Cluster : ${__data.fields.Cluster}","url":"/d/pgsql-cluster?var-cls=${__data.fields.Cluster}&${__url_time_range}"}]}] },
-          { "matcher":{"id":"byRegexp","options":"/Hosts|Vars|Databases|Users|Services/"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}}]                                                                                                                                         },
+          { "matcher":{"id":"byRegexp","options":"/Hosts|Databases|Users|Services/"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}}]                                                                                                                                         },
           { "matcher":{"id":"byName","options":"Group"}                                  ,"properties":[{"id":"custom.align","value":"center"}]                                                                                                                                                           }
         ]
       },
@@ -180,9 +180,9 @@
       "id":163,
       "options":{"cellHeight":"sm","showHeader":true,"showRowNumbers":false,"sortBy":[],"zebraStriping":false},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"postgres","uid":"ds-meta"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT * FROM pigsty.pg_cluster","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
+      "targets":[{"datasource":{"type":"postgres","uid":"ds-meta"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT cls, name,\n       ARRAY(SELECT jsonb_object_keys(hosts) ORDER BY 1) AS hosts,\n       ARRAY(SELECT e->>'name' FROM jsonb_array_elements(pg_databases) e) AS pg_databases,\n       ARRAY(SELECT e->>'name' FROM jsonb_array_elements(pg_users) e) AS pg_users,\n       ARRAY(SELECT e->>'name' FROM jsonb_array_elements(pg_services) e) AS pg_services\nFROM pigsty.pg_cluster;","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
       "title":"PGSQL Clusters",
-      "transformations":[{"id":"organize","options":{"excludeByName":{"pg_databases":false,"pg_hba":false,"pg_services":false,"pg_users":false,"pgbouncer_hba":false},"indexByName":{},"renameByName":{"cls":"Group","hosts":"Hosts","is_meta":"Meta","name":"Cluster","pg_databases":"Databases","pg_hba":"HBA","pg_services":"Services","pg_users":"Users","pgbouncer_hba":"PGB HBA","vars":"Vars"}}}],
+      "transformations":[{"id":"organize","options":{"excludeByName":{},"indexByName":{},"renameByName":{"cls":"Group","name":"Cluster","hosts":"Hosts","pg_databases":"Databases","pg_users":"Users","pg_services":"Services"}}}],
       "type":"table"
     },
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":21},"id":230,"title":"PGSQL Instance","type":"row"},
@@ -191,8 +191,9 @@
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]}},
         "overrides":[
-          {"matcher":{"id":"byRegexp","options":"/pg.*/"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}}]},{"matcher":{"id":"byName","options":"IP"},"properties":[{"id":"links","value":[{"title":"Node Instance : ${__data.fields.IP}","url":"/d/node-instance?var-id=${__data.fields.IP}&${__url_time_range}"}]},{"id":"custom.width","value":117}]},
-          {"matcher":{"id":"byName","options":"Instance"},"properties":[{"id":"custom.align","value":"left"},{"id":"links","value":[{"title":"PGSQL Instance : ${__data.fields.Instance}","url":"/d/pgsql-instance?var-ins=${__data.fields.Instance}&${__url_time_range}"}]}]},{"matcher":{"id":"byName","options":"Sequence"},"properties":[{"id":"custom.width","value":83}]},
+          {"matcher":{"id":"byName","options":"IP"},"properties":[{"id":"links","value":[{"title":"Node Instance : ${__data.fields.IP}","url":"/d/node-instance?var-id=${__data.fields.IP}&${__url_time_range}"}]},{"id":"custom.width","value":117}]},
+          {"matcher":{"id":"byName","options":"Instance"},"properties":[{"id":"custom.align","value":"left"},{"id":"links","value":[{"title":"PGSQL Instance : ${__data.fields.Instance}","url":"/d/pgsql-instance?var-ins=${__data.fields.Instance}&${__url_time_range}"}]}]},
+          {"matcher":{"id":"byName","options":"Sequence"},"properties":[{"id":"custom.width","value":83}]},
           {
             "matcher":{"id":"byName","options":"Role"},
             "properties":[
@@ -204,16 +205,16 @@
           {"matcher":{"id":"byName","options":"Offline Query"},"properties":[{"id":"custom.width","value":116},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},{"id":"custom.inspect","value":false},{"id":"mappings","value":[{"options":{"false":{"color":"#f79f64","index":0,"text":"Disabled"},"true":{"color":"#346f36cc","index":1,"text":"Enabled"}},"type":"value"}]}]},
           {"matcher":{"id":"byName","options":"Weight"},"properties":[{"id":"custom.width","value":70},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"red","value":0},{"color":"#f79f64","value":2},{"color":"#346f36cc","value":100},{"color":"dark-green","value":101},{"color":"dark-blue","value":254}]}},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}}]},
           {"matcher":{"id":"byName","options":"Upstream"},"properties":[{"id":"custom.width","value":100},{"id":"links","value":[{"title":"Upstream Node : ${__data.fields.Upstream}","url":"/d/node-instance?var-id=${__data.fields.Upstream}&${__url_time_range}"}]}]},
-          {"matcher":{"id":"byName","options":"Cluster"},"properties":[{"id":"links","value":[{"title":"PGSQL Cluster : ${__data.fields.Cluster}","url":"/d/pgsql-cluster?var-cls=${__data.fields.Cluster}&${__url_time_range}"}]},{"id":"custom.width","value":130}]},{"matcher":{"id":"byName","options":"Raw"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}}]}
+          {"matcher":{"id":"byName","options":"Cluster"},"properties":[{"id":"links","value":[{"title":"PGSQL Cluster : ${__data.fields.Cluster}","url":"/d/pgsql-cluster?var-cls=${__data.fields.Cluster}&${__url_time_range}"}]},{"id":"custom.width","value":130}]}
         ]
       },
       "gridPos":{"h":9,"w":24,"x":0,"y":22},
       "id":164,
       "options":{"cellHeight":"sm","showHeader":true,"showRowNumbers":false,"sortBy":[],"zebraStriping":false},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"postgres","uid":"ds-meta"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT * FROM pigsty.pg_instance","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
-      "title":"PGSQL Instance",
-      "transformations":[{"id":"organize","options":{"excludeByName":{},"indexByName":{"cls":0,"ins":2,"instance":8,"ip":1,"offline_query":5,"role":4,"seq":3,"upstream":7,"weight":6},"renameByName":{"cls":"Cluster","ins":"Instance","instance":"Raw","ip":"IP","is_meta":"Meta","offline_query":"Offline Query","role":"Role","seq":"Sequence","upstream":"Upstream","weight":"Weight"}}}],
+      "targets":[{"datasource":{"type":"postgres","uid":"ds-meta"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT coalesce(regexp_replace(i.ins, '-[0-9]+$', ''), i.cls) AS cls, i.ip, i.ins, i.seq, i.role, i.offline_query, i.weight, i.upstream\nFROM pigsty.pg_instance i;","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
+      "title":"PGSQL Instances",
+      "transformations":[{"id":"organize","options":{"excludeByName":{},"indexByName":{"cls":0,"ip":1,"ins":2,"seq":3,"role":4,"offline_query":5,"weight":6,"upstream":7},"renameByName":{"cls":"Cluster","ins":"Instance","ip":"IP","offline_query":"Offline Query","role":"Role","seq":"Sequence","upstream":"Upstream","weight":"Weight"}}}],
       "type":"table"
     },
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":31},"id":231,"title":"PGSQL Service","type":"row"},
@@ -227,14 +228,17 @@
           {
             "matcher":{"id":"byName","options":"Name"},
             "properties":[{"id":"custom.width","value":80},{"id":"mappings","value":[{"options":{"default":{"color":"red","index":2},"offline":{"color":"#3e668f","index":3},"primary":{"color":"#f79f64","index":0},"replica":{"color":"#346f36cc","index":1},"standby":{"color":"#b783af","index":4}},"type":"value"}]},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}}]
-          },{
+          },
+          {
             "matcher":{"id":"byName","options":"SRC Port"},
             "properties":[{"id":"custom.width","value":80},{"id":"mappings","value":[{"options":{"5433":{"color":"#f79f64","index":0},"5434":{"color":"#346f36cc","index":1},"5435":{"color":"#fcdb72","index":2},"5436":{"color":"red","index":3},"5437":{"color":"#b783af","index":4},"5438":{"color":"#3e668f","index":5}},"type":"value"}]},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}}]
           },
-          {"matcher":{"id":"byName","options":"SRC IP"},"properties":[{"id":"custom.width","value":60}]},{"matcher":{"id":"byName","options":"RAW"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}},{"id":"custom.align","value":"left"}]},
-          {"matcher":{"id":"byRegexp","options":"/Selector|Selector (backup)|HAProxy|RAW/"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}},{"id":"custom.align","value":"left"}]},
+          {"matcher":{"id":"byName","options":"SRC IP"},"properties":[{"id":"custom.width","value":60}]},
           {"matcher":{"id":"byName","options":"DST Port"},"properties":[{"id":"mappings","value":[{"options":{"pgbouncer":{"color":"#346f36cc","index":1,"text":"Pgbouncer"},"postgres":{"color":"#f79f64","index":0,"text":"Postgres"}},"type":"value"}]},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},{"id":"custom.width","value":90}]},
-          {"matcher":{"id":"byName","options":"Check Path"},"properties":[{"id":"custom.width","value":130}]},{"matcher":{"id":"byName","options":"Max Conn"},"properties":[{"id":"custom.width","value":90}]},{"matcher":{"id":"byName","options":"Balance"},"properties":[{"id":"custom.width","value":85}]},{"matcher":{"id":"byName","options":"Options"},"properties":[{"id":"custom.width","value":82}]}
+          {"matcher":{"id":"byName","options":"Check Path"},"properties":[{"id":"custom.width","value":130}]},
+          {"matcher":{"id":"byName","options":"Max Conn"},"properties":[{"id":"custom.width","value":90}]},
+          {"matcher":{"id":"byName","options":"Balance"},"properties":[{"id":"custom.width","value":85}]},
+          {"matcher":{"id":"byName","options":"Options"},"properties":[{"id":"custom.width","value":82}]}
         ]
       },
       "gridPos":{"h":10,"w":24,"x":0,"y":32},
@@ -249,7 +253,7 @@
           "group":[],
           "metricColumn":"none",
           "rawQuery":true,
-          "rawSql":"    SELECT cls,\n           cls || '-' || (value ->> 'name') AS svc,\n           value ->> 'name'                 AS name,\n           value ->> 'ip'                   AS src_ip,\n           value ->> 'port'                 AS src_port,\n           value ->> 'dest'                 AS dst_port,\n           value ->> 'check'                AS check_url,\n           value ->> 'selector'             AS selector,\n           value ->> 'backup'               AS selector_backup,\n           (value ->> 'maxconn')::INTEGER   AS maxconn,\n           (value ->> 'balance')            AS balance,\n           (value ->> 'options')            AS options,\n           value                            AS service\n    FROM pigsty.pg_cluster, jsonb_array_elements(pg_services) ORDER BY 1 ,3;",
+          "rawSql":"SELECT c.name AS cls, c.name || '-' || s.name AS svc, s.name, s.src_ip, s.src_port, s.dst_port, s.check_url, s.selector, s.selector_backup, s.maxconn, s.balance, s.options\nFROM pigsty.pg_service s JOIN pigsty.pg_cluster c USING (cls) ORDER BY 1, 3;",
           "refId":"A",
           "select":[[{"params":["value"],"type":"column"}]],
           "sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50},
@@ -257,8 +261,8 @@
           "where":[{"name":"$__timeFilter","params":[],"type":"macro"}]
         }
       ],
-      "title":"PGSQL Service",
-      "transformations":[{"id":"organize","options":{"excludeByName":{},"indexByName":{"cls":0},"renameByName":{"balance":"Balance","check_url":"Check Path","cls":"Cluster","dst_port":"DST Port","maxconn":"Max Conn","name":"Name","options":"Options","selector":"Selector","selector_backup":"Selector (backup)","service":"RAW","src_ip":"SRC IP","src_port":"SRC Port","svc":"Service"}}}],
+      "title":"PGSQL Services",
+      "transformations":[{"id":"organize","options":{"excludeByName":{},"indexByName":{"cls":0,"svc":1,"name":2,"src_ip":3,"src_port":4,"dst_port":5,"check_url":6,"selector":7,"selector_backup":8,"maxconn":9,"balance":10,"options":11},"renameByName":{"balance":"Balance","check_url":"Check Path","cls":"Cluster","dst_port":"DST Port","maxconn":"Max Conn","name":"Name","options":"Options","selector":"Selector","selector_backup":"Selector (backup)","src_ip":"SRC IP","src_port":"SRC Port","svc":"Service"}}}],
       "type":"table"
     },
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":42},"id":232,"title":"PGSQL Database","type":"row"},
@@ -267,13 +271,8 @@
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]}},
         "overrides":[
-          { "matcher":{"id":"byName","options":"Meta"}         ,"properties":[{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},{"id":"custom.width","value":60},{"id":"custom.align","value":"center"}]                                            },
-          { "matcher":{"id":"byRegexp","options":"/pg.*/"}     ,"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}}]                                                                                                                                             },
-          { "matcher":{"id":"byName","options":"IP"}           ,"properties":[{"id":"links","value":[{"title":"Node Instance : ${__data.fields.IP}","url":"/d/node-instance?var-id=${__data.fields.IP}&${__url_time_range}"}]}]                                                     },
-          { "matcher":{"id":"byName","options":"Instance"}     ,"properties":[{"id":"custom.align","value":"left"},{"id":"links","value":[{"title":"PGSQL Instance : ${__data.fields.Instance}","url":"/d/pgsql-instance?var-ins=${__data.fields.Instance}&${__url_time_range}"}]}] },
-          { "matcher":{"id":"byName","options":"Sequence"}     ,"properties":[{"id":"custom.width","value":73}]                                                                                                                                                                     },
-          { "matcher":{"id":"byName","options":"Role"}         ,"properties":[{"id":"custom.width","value":93}]                                                                                                                                                                     },
-          { "matcher":{"id":"byName","options":"Offline Query"},"properties":[{"id":"custom.width","value":100},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},{"id":"custom.inspect","value":false}]                                            },
+          {"matcher":{"id":"byName","options":"Cluster"},"properties":[{"id":"custom.align","value":"auto"},{"id":"links","value":[{"title":"PGSQL Cluster : ${__data.fields.Cluster}","url":"/d/pgsql-cluster?var-cls=${__data.fields.Cluster}&${__url_time_range}"}]}]},
+          {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"links","value":[{"title":"PGSQL Databases for ${__data.fields.Database}","url":"/d/pgsql-databases?var-cls=${__data.fields.Cluster:percentencode}&var-datname=${__data.fields.Database:percentencode}&${__url_time_range}"}]}]},
           { "matcher":{"id":"byName","options":"Template"}     ,"properties":[{"id":"custom.width","value":89}]                                                                                                                                                                     },
           { "matcher":{"id":"byName","options":"Encoding"}     ,"properties":[{"id":"custom.width","value":83}]                                                                                                                                                                     },
           { "matcher":{"id":"byName","options":"Locale"}       ,"properties":[{"id":"custom.width","value":74}]                                                                                                                                                                     },
@@ -283,52 +282,22 @@
           { "matcher":{"id":"byName","options":"RevokeConn"}   ,"properties":[{"id":"custom.width","value":98}]                                                                                                                                                                     },
           { "matcher":{"id":"byName","options":"Tablespace"}   ,"properties":[{"id":"custom.width","value":98}]                                                                                                                                                                     },
           { "matcher":{"id":"byName","options":"ConnLimit"}    ,"properties":[{"id":"custom.width","value":87}]                                                                                                                                                                     },
-          { "matcher":{"id":"byName","options":"Pgbouncer"}    ,"properties":[{"id":"custom.width","value":87}]                                                                                                                                                                     }
+          {"matcher":{"id":"byName","options":"PgBouncer"},"properties":[{"id":"custom.width","value":87}]}
         ]
       },
       "gridPos":{"h":8,"w":24,"x":0,"y":43},
       "id":167,
       "options":{"cellHeight":"sm","showHeader":true,"showRowNumbers":false,"sortBy":[],"zebraStriping":false},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"postgres","uid":"ds-meta"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT * FROM pigsty.pg_database;","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
-      "title":"PGSQL Database",
+      "targets":[{"datasource":{"type":"postgres","uid":"ds-meta"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT d.cls, c.name AS cluster, d.datname, d.state, d.owner, d.template, d.encoding, d.locale, d.lc_collate, d.lc_ctype, d.locale_provider, d.icu_locale, d.icu_rules, d.builtin_locale, d.is_template, d.strategy, d.allowconn, d.revokeconn, d.tablespace, d.connlimit, d.pgbouncer, d.comment, d.schemas, d.extensions, d.baseline, d.pool_mode, d.pool_size, d.pool_size_min, d.pool_reserve, d.pool_connlimit, d.pool_auth_user\nFROM pigsty.pg_database d JOIN pigsty.pg_cluster c USING (cls);","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
+      "title":"PGSQL Databases",
       "transformations":[
         {
           "id":"organize",
           "options":{
             "excludeByName":{},
-            "indexByName":{"cls":0,"ins":2,"instance":8,"ip":1,"offline_query":5,"role":4,"seq":3,"upstream":7,"weight":6},
-            "renameByName":{
-              "allowconn":"AllowConn",
-              "cls":"Group",
-              "comment":"Comment",
-              "connlimit":"ConnLimit",
-              "database":"RAW",
-              "datname":"Database",
-              "encoding":"Encoding",
-              "extensions":"Extensions",
-              "ins":"Instance",
-              "instance":"Raw",
-              "ip":"IP",
-              "is_meta":"Meta",
-              "lc_collate":"LC Collate",
-              "lc_ctype":"LC CType",
-              "locale":"Locale",
-              "offline_query":"Offline Query",
-              "owner":"Owner",
-              "parameters":"Parameters",
-              "pgbouncer":"Pgbouncer",
-              "pool_connlimit":"Pool ConnLimit",
-              "pool_mode":"Pool Mode",
-              "revokeconn":"RevokeConn",
-              "role":"Role",
-              "schemas":"Schemas",
-              "seq":"Sequence",
-              "tablespace":"Tablespace",
-              "template":"Template",
-              "upstream":"Upstream",
-              "weight":"Weight"
-            }
+            "indexByName":{"cls":0,"cluster":1,"datname":2,"state":3,"owner":4,"template":5,"encoding":6,"locale":7,"lc_collate":8,"lc_ctype":9,"locale_provider":10,"icu_locale":11,"icu_rules":12,"builtin_locale":13,"is_template":14,"strategy":15,"allowconn":16,"revokeconn":17,"tablespace":18,"connlimit":19,"pgbouncer":20,"comment":21,"schemas":22,"extensions":23,"baseline":24,"pool_mode":25,"pool_size":26,"pool_size_min":27,"pool_reserve":28,"pool_connlimit":29,"pool_auth_user":30},
+            "renameByName":{"allowconn":"AllowConn","cls":"Group","comment":"Comment","connlimit":"ConnLimit","datname":"Database","encoding":"Encoding","extensions":"Extensions","lc_collate":"LC Collate","lc_ctype":"LC CType","locale":"Locale","owner":"Owner","pgbouncer":"PgBouncer","pool_connlimit":"Pool ConnLimit","pool_mode":"Pool Mode","revokeconn":"RevokeConn","schemas":"Schemas","tablespace":"Tablespace","template":"Template","cluster":"Cluster","state":"State","locale_provider":"Locale Provider","icu_locale":"ICU Locale","icu_rules":"ICU Rules","builtin_locale":"Builtin Locale","is_template":"Is Template","strategy":"Strategy","baseline":"Baseline","pool_size_min":"Min Pool Size","pool_reserve":"Pool Reserve","pool_auth_user":"Pool Auth User"}
           }
         }
       ],
@@ -341,12 +310,10 @@
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"auto","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]}},
         "overrides":[
           { "matcher":{"id":"byName","options":"Cluster"}                                ,"properties":[{"id":"custom.align","value":"auto"},{"id":"links","value":[{"title":"Redis Cluster : ${__data.fields.Cluster}","url":"/d/redis-cluster?var-cls=${__data.fields.Cluster}&${__url_time_range}"}]}] },
-          { "matcher":{"id":"byRegexp","options":"/Hosts|Vars|Databases|Users|Services/"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}}]                                                                                                                                         },
           { "matcher":{"id":"byName","options":"Group"}                                  ,"properties":[{"id":"custom.align","value":"center"}]                                                                                                                                                           },
-          { "matcher":{"id":"byName","options":"mode"}                                   ,"properties":[{"id":"custom.width","value":104}]                                                                                                                                                                },
-          { "matcher":{"id":"byName","options":"conf"}                                   ,"properties":[{"id":"custom.width","value":96}]                                                                                                                                                                 },
-          { "matcher":{"id":"byName","options":"max_memory"}                             ,"properties":[{"id":"custom.width","value":111}]                                                                                                                                                                },
-          { "matcher":{"id":"byName","options":"Password"}                               ,"properties":[{"id":"custom.width","value":89}]                                                                                                                                                                 },
+          {"matcher":{"id":"byName","options":"Mode"},"properties":[{"id":"custom.width","value":104}]},
+          {"matcher":{"id":"byName","options":"Conf"},"properties":[{"id":"custom.width","value":96}]},
+          {"matcher":{"id":"byName","options":"Max Mem"},"properties":[{"id":"custom.width","value":111}]},
           { "matcher":{"id":"byName","options":"Mem Policy"}                             ,"properties":[{"id":"custom.width","value":103}]                                                                                                                                                                }
         ]
       },
@@ -362,7 +329,7 @@
           "group":[],
           "metricColumn":"none",
           "rawQuery":true,
-          "rawSql":"SELECT * FROM pigsty.redis_cluster",
+          "rawSql":"SELECT cls, name, mode, conf, max_memory, mem_policy, ARRAY(SELECT jsonb_object_keys(hosts) ORDER BY 1) AS hosts\nFROM pigsty.redis_cluster;",
           "refId":"A",
           "select":[[{"params":["value"],"type":"column"}]],
           "sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50},
@@ -370,15 +337,15 @@
           "where":[{"name":"$__timeFilter","params":[],"type":"macro"}]
         }
       ],
-      "title":"REDIS Clusters",
+      "title":"Redis Clusters",
       "transformations":[
         {
           "id":"organize",
           "options":{
-            "excludeByName":{"password":false,"pg_databases":false,"pg_hba":false,"pg_services":false,"pg_users":false,"pgbouncer_hba":false},
+            "excludeByName":{},
             "includeByName":{},
-            "indexByName":{},
-            "renameByName":{"cls":"Group","conf":"Conf","hosts":"Hosts","is_meta":"Meta","max_memory":"Max Mem","mem_policy":"Mem Policy","mode":"Mode","name":"Cluster","password":"Password","pg_databases":"Databases","pg_hba":"HBA","pg_services":"Services","pg_users":"Users","pgbouncer_hba":"PGB HBA","vars":"Vars"}
+            "indexByName":{"cls":0,"name":1,"mode":2,"conf":3,"max_memory":4,"mem_policy":5,"hosts":6},
+            "renameByName":{"cls":"Group","conf":"Conf","hosts":"Hosts","max_memory":"Max Mem","mem_policy":"Mem Policy","mode":"Mode","name":"Cluster"}
           }
         }
       ],
@@ -389,21 +356,12 @@
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]}},
         "overrides":[
-          {"matcher":{"id":"byRegexp","options":"/pg.*/"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}}]},{"matcher":{"id":"byName","options":"IP"},"properties":[{"id":"links","value":[{"title":"Node Instance : ${__data.fields.IP}","url":"/d/node-instance?var-id=${__data.fields.IP}&${__url_time_range}"}]},{"id":"custom.width","value":117}]},
-          {"matcher":{"id":"byName","options":"Instance"},"properties":[{"id":"custom.align","value":"left"},{"id":"links","value":[{"title":"Redis Instance : ${__data.fields.Instance}","url":"/d/redis-instance?var-id=${__data.fields.Instance}&${__url_time_range}"}]}]},{"matcher":{"id":"byName","options":"Sequence"},"properties":[{"id":"custom.width","value":70}]},
-          {
-            "matcher":{"id":"byName","options":"Role"},
-            "properties":[
-              { "id":"custom.width"      ,"value":80                                                                                                                                                                                                                                                                   },
-              { "id":"mappings"          ,"value":[{"options":{"offline":{"color":"#3e668f","index":2,"text":"Offline"},"primary":{"color":"#f79f64","index":0,"text":"Primary"},"replica":{"color":"#346f36cc","index":1,"text":"Replica"},"standby":{"color":"#b783af","index":3,"text":"Standby"}},"type":"value"}] },
-              { "id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}                                                                                                                                                                                                                        }
-            ]
-          },
-          {"matcher":{"id":"byName","options":"Offline Query"},"properties":[{"id":"custom.width","value":100},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},{"id":"custom.inspect","value":false},{"id":"mappings","value":[{"options":{"false":{"color":"#f79f64","index":0,"text":"Disabled"},"true":{"color":"#346f36cc","index":1,"text":"Enabled"}},"type":"value"}]}]},
-          {"matcher":{"id":"byName","options":"Weight"},"properties":[{"id":"custom.width","value":70},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"red","value":0},{"color":"#f79f64","value":2},{"color":"#346f36cc","value":100},{"color":"dark-green","value":101},{"color":"dark-blue","value":254}]}},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}}]},
-          {"matcher":{"id":"byName","options":"Upstream"},"properties":[{"id":"custom.width","value":130},{"id":"links","value":[{"title":"Upstream Node : ${__data.fields.IP}","url":"/d/node-instance?var-id=${__data.fields.IP}&${__url_time_range}"}]}]},
+          {"matcher":{"id":"byName","options":"IP"},"properties":[{"id":"links","value":[{"title":"Node Instance : ${__data.fields.IP}","url":"/d/node-instance?var-id=${__data.fields.IP}&${__url_time_range}"}]},{"id":"custom.width","value":117}]},
+          {"matcher":{"id":"byName","options":"Instance"},"properties":[{"id":"custom.align","value":"left"},{"id":"links","value":[{"title":"Redis Instance : ${__data.fields.Instance}","url":"/d/redis-instance?var-id=${__data.fields.Instance}&${__url_time_range}"}]}]},
+          {"matcher":{"id":"byName","options":"Upstream"},"properties":[{"id":"custom.width","value":130},{"id":"links","value":[{"title":"Upstream Redis instance ${__data.fields.Upstream}","url":"/d/redis-instance?var-id=${__data.fields.Upstream:percentencode}&${__url_time_range}"}]}]},
           {"matcher":{"id":"byName","options":"Cluster"},"properties":[{"id":"links","value":[{"title":"Redis Cluster : ${__data.fields.Cluster}","url":"/d/redis-cluster?var-cls=${__data.fields.Cluster}&${__url_time_range}"}]},{"id":"custom.width","value":130}]},
-          {"matcher":{"id":"byName","options":"Raw"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}},{"id":"custom.align","value":"auto"}]},{"matcher":{"id":"byName","options":"Port"},"properties":[{"id":"custom.width","value":80}]},{"matcher":{"id":"byName","options":"Node ID"},"properties":[{"id":"custom.width","value":70}]},
+          {"matcher":{"id":"byName","options":"Port"},"properties":[{"id":"custom.width","value":80}]},
+          {"matcher":{"id":"byName","options":"Node ID"},"properties":[{"id":"custom.width","value":70}]},
           {"matcher":{"id":"byName","options":"Mode"},"properties":[{"id":"custom.width","value":120}]}
         ]
       },
@@ -411,16 +369,16 @@
       "id":213,
       "options":{"cellHeight":"sm","showHeader":true,"showRowNumbers":false,"sortBy":[],"zebraStriping":false},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"postgres","uid":"ds-meta"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT * FROM pigsty.redis_instance","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
-      "title":"REDIS Instance",
+      "targets":[{"datasource":{"type":"postgres","uid":"ds-meta"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT cls, ins, redis_node, node_id, ip, mode, port,\n       regexp_replace(trim(replica_of), '[[:space:]]+', ':') AS replica_of\nFROM pigsty.redis_instance;","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
+      "title":"Redis Instances",
       "transformations":[
         {
           "id":"organize",
           "options":{
             "excludeByName":{},
             "includeByName":{},
-            "indexByName":{"cls":0,"ins":1,"instance":8,"ip":4,"mode":5,"node_id":3,"port":6,"redis_node":2,"replica_of":7},
-            "renameByName":{"cls":"Cluster","ins":"Instance","instance":"Raw","ip":"IP","is_meta":"Meta","mode":"Mode","node_id":"Node ID","offline_query":"Offline Query","port":"Port","redis_node":"Redis Node","replica_of":"Upstream","role":"Role","seq":"Sequence","upstream":"Upstream","weight":"Weight"}
+            "indexByName":{"cls":0,"ins":1,"redis_node":2,"node_id":3,"ip":4,"mode":5,"port":6,"replica_of":7},
+            "renameByName":{"cls":"Cluster","ins":"Instance","ip":"IP","mode":"Mode","node_id":"Node ID","port":"Port","redis_node":"Redis Node","replica_of":"Upstream"}
           }
         }
       ],
@@ -431,36 +389,25 @@
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]}},
         "overrides":[
-          {"matcher":{"id":"byRegexp","options":"/pg.*/"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}}]},{"matcher":{"id":"byName","options":"IP"},"properties":[{"id":"links","value":[{"title":"Node Instance : ${__data.fields.IP}","url":"/d/node-instance?var-id=${__data.fields.IP}&${__url_time_range}"}]},{"id":"custom.width","value":117}]},
-          {"matcher":{"id":"byName","options":"Instance"},"properties":[{"id":"custom.align","value":"left"},{"id":"links","value":[{"title":"Redis Instance : ${__data.fields.Instance}","url":"/d/redis-instance?var-id=${__data.fields.Instance}&${__url_time_range}"}]}]},{"matcher":{"id":"byName","options":"Sequence"},"properties":[{"id":"custom.width","value":70}]},
-          {
-            "matcher":{"id":"byName","options":"Role"},
-            "properties":[
-              { "id":"custom.width"      ,"value":80                                                                                                                                                                                                                                                                   },
-              { "id":"mappings"          ,"value":[{"options":{"offline":{"color":"#3e668f","index":2,"text":"Offline"},"primary":{"color":"#f79f64","index":0,"text":"Primary"},"replica":{"color":"#346f36cc","index":1,"text":"Replica"},"standby":{"color":"#b783af","index":3,"text":"Standby"}},"type":"value"}] },
-              { "id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}                                                                                                                                                                                                                        }
-            ]
-          },
-          {"matcher":{"id":"byName","options":"Offline Query"},"properties":[{"id":"custom.width","value":100},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}},{"id":"custom.inspect","value":false},{"id":"mappings","value":[{"options":{"false":{"color":"#f79f64","index":0,"text":"Disabled"},"true":{"color":"#346f36cc","index":1,"text":"Enabled"}},"type":"value"}]}]},
-          {"matcher":{"id":"byName","options":"Weight"},"properties":[{"id":"custom.width","value":70},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"red","value":0},{"color":"#f79f64","value":2},{"color":"#346f36cc","value":100},{"color":"dark-green","value":101},{"color":"dark-blue","value":254}]}},{"id":"custom.cellOptions","value":{"mode":"gradient","type":"color-background"}}]},
-          {"matcher":{"id":"byName","options":"Upstream"},"properties":[{"id":"custom.width","value":100},{"id":"links","value":[{"title":"Upstream Node : ${__data.fields.IP}","url":"/d/node-instance?var-id=${__data.fields.IP}&${__url_time_range}"}]}]},
+          {"matcher":{"id":"byName","options":"IP"},"properties":[{"id":"links","value":[{"title":"Node Instance : ${__data.fields.IP}","url":"/d/node-instance?var-id=${__data.fields.IP}&${__url_time_range}"}]},{"id":"custom.width","value":117}]},
           {"matcher":{"id":"byName","options":"Cluster"},"properties":[{"id":"links","value":[{"title":"Redis Cluster : ${__data.fields.Cluster}","url":"/d/redis-cluster?var-cls=${__data.fields.Cluster}&${__url_time_range}"}]},{"id":"custom.width","value":130}]},
-          {"matcher":{"id":"byName","options":"Raw"},"properties":[{"id":"custom.cellOptions","value":{"type":"json-view"}},{"id":"custom.align","value":"left"}]},{"matcher":{"id":"byName","options":"NodeID"},"properties":[{"id":"custom.width","value":79}]},{"matcher":{"id":"byName","options":"Mode"},"properties":[{"id":"custom.width","value":98}]}
+          {"matcher":{"id":"byName","options":"Node ID"},"properties":[{"id":"custom.width","value":79}]},
+          {"matcher":{"id":"byName","options":"Mode"},"properties":[{"id":"custom.width","value":98}]}
         ]
       },
       "gridPos":{"h":7,"w":24,"x":0,"y":68},
       "id":214,
       "options":{"cellHeight":"sm","showHeader":true,"showRowNumbers":false,"sortBy":[],"zebraStriping":false},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"postgres","uid":"ds-meta"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT * FROM pigsty.redis_node;","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
-      "title":"REDIS Node",
+      "targets":[{"datasource":{"type":"postgres","uid":"ds-meta"},"format":"table","group":[],"metricColumn":"none","rawQuery":true,"rawSql":"SELECT cls, redis_node, node_id, ip, mode, ARRAY(SELECT jsonb_object_keys(instances) ORDER BY 1) AS ports\nFROM pigsty.redis_node;","refId":"A","select":[[{"params":["value"],"type":"column"}]],"timeColumn":"time","where":[{"name":"$__timeFilter","params":[],"type":"macro"}]}],
+      "title":"Redis Nodes",
       "transformations":[
         {
           "id":"organize",
           "options":{
             "excludeByName":{},
-            "indexByName":{"cls":0,"ins":2,"instance":8,"ip":1,"offline_query":5,"role":4,"seq":3,"upstream":7,"weight":6},
-            "renameByName":{"cls":"Cluster","ins":"Instance","instance":"Raw","instances":"Raw","ip":"IP","is_meta":"Meta","mode":"Mode","node_id":"NodeID","offline_query":"Offline Query","redis_node":"Redis Node","role":"Role","seq":"Sequence","upstream":"Upstream","weight":"Weight"}
+            "indexByName":{"cls":0,"redis_node":1,"node_id":2,"ip":3,"mode":4,"ports":5},
+            "renameByName":{"cls":"Cluster","ip":"IP","mode":"Mode","node_id":"Node ID","redis_node":"Redis Node","ports":"Ports"}
           }
         }
       ],

@@ -64,7 +64,7 @@
           "datasource":{"type":"prometheus","uid":"ds-prometheus"},
           "editorMode":"code",
           "exemplar":false,
-          "expr":"label_join(sum by (cls, consumergroup) (max without (ins, ip, instance) (clamp_min(rate(kafka_consumergroup_current_offset{job=\"$job\",cls=\"$cls\",topic=~\"$topic\",consumergroup=\"$group\"}[5m]), 0))), \"key\", \" / \", \"cls\", \"consumergroup\")",
+          "expr":"label_join(sum by (cls, consumergroup) (max without (ins, ip, instance) (clamp_min(deriv(kafka_consumergroup_current_offset{job=\"$job\",cls=\"$cls\",topic=~\"$topic\",consumergroup=\"$group\"}[5m]), 0))), \"key\", \" / \", \"cls\", \"consumergroup\")",
           "format":"table",
           "instant":true,
           "interval":"",
@@ -180,7 +180,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Observed log-end offset growth and consumer committed-offset progress. Commit progress is not broker network throughput.",
+      "description":"Estimated log-end and committed offset growth per second. Negative slopes after truncation or a rewind are clamped to zero. These rates measure offset progress, not network traffic.",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"palette-classic"},
@@ -218,8 +218,8 @@
       "options":{"legend":{"calcs":["lastNotNull","mean","max"],"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"desc"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (cls) (max without (ins, ip, instance) (clamp_min(rate(kafka_topic_partition_current_offset{job=\"$job\",cls=\"$cls\",topic=~\"$topic\"}[5m]), 0)))"                        ,"instant":false,"interval":"","legendFormat":"{{ cls }} append","range":true,"refId":"A" },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (cls) (max without (ins, ip, instance) (clamp_min(rate(kafka_consumergroup_current_offset{job=\"$job\",cls=\"$cls\",topic=~\"$topic\",consumergroup=~\"$group\"}[5m]), 0)))","instant":false,"interval":"","legendFormat":"{{ cls }} commit","range":true,"refId":"B" }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (cls) (max without (ins, ip, instance) (clamp_min(deriv(kafka_topic_partition_current_offset{job=\"$job\",cls=\"$cls\",topic=~\"$topic\"}[5m]), 0)))"                        ,"instant":false,"interval":"","legendFormat":"{{ cls }} append","range":true,"refId":"A" },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (cls) (max without (ins, ip, instance) (clamp_min(deriv(kafka_consumergroup_current_offset{job=\"$job\",cls=\"$cls\",topic=~\"$topic\",consumergroup=~\"$group\"}[5m]), 0)))","instant":false,"interval":"","legendFormat":"{{ cls }} commit","range":true,"refId":"B" }
       ],
       "title":"Append / Commit Rate",
       "type":"timeseries"
@@ -309,12 +309,7 @@
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"none"
         },
-        "overrides":[
-          { "matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"custom.fillOpacity","value":70},{"id":"mappings","value":[{"options":{"1":{"index":0,"text":"Firing\ud83d\udd25"}},"type":"value"}]}]                                                                                        },
-          { "matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.fillOpacity","value":30},{"id":"color","value":{"fixedColor":"rgba(128, 128, 128, 0.5)","mode":"fixed"}},{"id":"mappings","value":[{"options":{"1":{"color":"gray","index":0,"text":"Pend\u23f0"}},"type":"value"}]}] },
-          { "matcher":{"id":"byName","options":"Alert"}  ,"properties":[{"id":"color","value":{"fixedColor":"#cc4637d9","mode":"fixed"}}]                                                                                                                                                                   },
-          { "matcher":{"id":"byType","options":"time"}   ,"properties":[{"id":"custom.axisPlacement","value":"auto"}]                                                                                                                                                                                       }
-        ]
+        "overrides":[{"matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"custom.fillOpacity","value":70},{"id":"mappings","value":[{"options":{"1":{"index":0,"text":"Firing🔥"}},"type":"value"}]}]},{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.fillOpacity","value":30},{"id":"color","value":{"fixedColor":"rgba(128, 128, 128, 0.5)","mode":"fixed"}},{"id":"mappings","value":[{"options":{"1":{"color":"gray","index":0,"text":"Pend⏰"}},"type":"value"}]}]},{"matcher":{"id":"byName","options":"Alert"},"properties":[{"id":"color","value":{"fixedColor":"#cc4637d9","mode":"fixed"}}]},{"matcher":{"id":"byType","options":"time"},"properties":[{"id":"custom.axisPlacement","value":"auto"}]},{"matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[]}]}]
       },
       "gridPos":{"h":5,"w":24,"x":0,"y":16},
       "id":7,
@@ -374,7 +369,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Exact committed offset and lag for every selected consumer group and partition of the selected topic. Empty when no matching consumer groups exist.",
+      "description":"Committed offset and lag for each consumer group, topic and partition. Partitions with the same number on different topics have separate rows.",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"filterable":true,"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0}]}},
         "overrides":[
@@ -394,7 +389,7 @@
           "datasource":{"type":"prometheus","uid":"ds-prometheus"},
           "editorMode":"code",
           "exemplar":false,
-          "expr":"label_join(max by (consumergroup, partition) (kafka_consumergroup_current_offset{job=\"kafka\",cls=\"$cls\",topic=~\"$topic\",consumergroup=~\"$group\"}), \"key\", \" / \", \"consumergroup\", \"partition\")",
+          "expr":"label_join(max by (consumergroup, topic, partition) (kafka_consumergroup_current_offset{job=\"$job\",cls=\"$cls\",topic=~\"$topic\",consumergroup=\"$group\"}), \"key\", \" / \", \"consumergroup\", \"topic\", \"partition\")",
           "format":"table",
           "instant":true,
           "interval":"",
@@ -402,7 +397,7 @@
           "range":false,
           "refId":"A"
         },
-        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"label_join(max by (consumergroup, partition) (kafka_consumergroup_lag{job=\"kafka\",cls=\"$cls\",topic=~\"$topic\",consumergroup=~\"$group\"}), \"key\", \" / \", \"consumergroup\", \"partition\")","format":"table","instant":true,"interval":"","legendFormat":"","range":false,"refId":"B"}
+        {"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"label_join(max by (consumergroup, topic, partition) (kafka_consumergroup_lag{job=\"$job\",cls=\"$cls\",topic=~\"$topic\",consumergroup=\"$group\"}), \"key\", \" / \", \"consumergroup\", \"topic\", \"partition\")","format":"table","instant":true,"interval":"","legendFormat":"","range":false,"refId":"B"}
       ],
       "title":"Consumer Partition Offsets",
       "transformations":[
@@ -413,7 +408,7 @@
             "excludeByName":{"Time":true,"Time 1":true,"Time 2":true,"__name__":true,"__name__ 1":true,"__name__ 2":true,"consumergroup 1":true,"consumergroup 2":true,"job":true,"job 1":true,"job 2":true,"key 1":true,"key 2":true,"partition 1":true,"partition 2":true,"topic":true,"topic 1":true,"topic 2":true},
             "includeByName":{},
             "indexByName":{"Value #A":1,"Value #B":2,"key":0},
-            "renameByName":{"Value #A":"Committed","Value #B":"Lag","key":"Group / Partition"}
+            "renameByName":{"Value #A":"Committed","Value #B":"Lag","key":"Group / Topic / Partition"}
           }
         }
       ],

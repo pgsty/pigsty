@@ -398,14 +398,14 @@
         "spec":{
           "id":141,
           "title":"S3 Traffic",
-          "description":"",
+          "description":"S3 traffic in bytes per second by traffic type. Outbound traffic is plotted below zero.",
           "links":[],
           "data":{
             "kind":"QueryGroup",
             "spec":{
               "queries":[
-                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum by (name) (rate(minio_api_requests_traffic_received_bytes{ins=\"$ins\"}[$__rate_interval]))","interval":"","legendFormat":"Receive \u00b7 {{ name }}","range":true}},"refId":"A","hidden":false} },
-                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"-sum by (name) (rate(minio_api_requests_traffic_sent_bytes{ins=\"$ins\"}[$__rate_interval]))","interval":"","legendFormat":"Send \u00b7 {{ name }}","range":true}},"refId":"B","hidden":false}       }
+                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum by (type) (rate(minio_api_requests_traffic_received_bytes{ins=\"$ins\"}[$__rate_interval]))","interval":"","legendFormat":"Receive · {{ type }}","range":true}},"refId":"A","hidden":false} },
+                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum by (type) (rate(minio_api_requests_traffic_sent_bytes{ins=\"$ins\"}[$__rate_interval]))","interval":"","legendFormat":"Send · {{ type }}","range":true}},"refId":"B","hidden":false}       }
               ],
               "transformations":[],
               "queryOptions":{}
@@ -446,7 +446,7 @@
                     "thresholdsStyle":{"mode":"off"}
                   }
                 },
-                "overrides":[]
+                "overrides":[{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.transform","value":"negative-Y"}]}]
               }
             }
           }
@@ -728,7 +728,7 @@
             "version":"13.4.0",
             "spec":{
               "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"auto","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"value_and_name","wideLayout":true},
-              "fieldConfig":{"defaults":{"unit":"decbytes","min":0,"max":1,"thresholds":{"mode":"absolute","steps":[{"value":0,"color":"#3e668f"}]},"color":{"mode":"thresholds"},"noValue":"\u2205"},"overrides":[]}
+              "fieldConfig":{"defaults":{"unit":"bytes","min":0,"max":1,"thresholds":{"mode":"absolute","steps":[{"value":0,"color":"#3e668f"}]},"color":{"mode":"thresholds"},"noValue":"\u2205"},"overrides":[]}
             }
           }
         }
@@ -750,7 +750,7 @@
             "version":"13.4.0",
             "spec":{
               "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"auto","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"value_and_name","wideLayout":true},
-              "fieldConfig":{"defaults":{"unit":"decbytes","decimals":1,"min":0,"max":1,"thresholds":{"mode":"absolute","steps":[{"value":0,"color":"#3e668f"}]},"color":{"mode":"thresholds"},"noValue":"\u2205"},"overrides":[]}
+              "fieldConfig":{"defaults":{"unit":"bytes","decimals":1,"min":0,"max":1,"thresholds":{"mode":"absolute","steps":[{"value":0,"color":"#3e668f"}]},"color":{"mode":"thresholds"},"noValue":"\u2205"},"overrides":[]}
             }
           }
         }
@@ -920,13 +920,13 @@
         "spec":{
           "id":165,
           "title":"",
-          "description":"",
+          "description":"MinIO cluster and instance labels come from the selected scrape target. The hostname is added when node metrics are available for the same IP.",
           "links":[],
           "data":{
             "kind":"QueryGroup",
             "spec":{
               "queries":[
-                {"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"node_uname_info{ip=\"$ip\"}","format":"table","instant":true,"interval":"","legendFormat":"Instance","queryType":"measurements"}},"refId":"B","hidden":false}},
+                {"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"max by (ip, cls, ins, job) (up{job=\"minio\", ins=\"$ins\"}) * on (ip) group_left(nodename) max by (ip, nodename) (node_uname_info{ip=\"$ip\"}) or on (ip) max by (ip, cls, ins, job) (up{job=\"minio\", ins=\"$ins\"})","format":"table","instant":true,"interval":"","legendFormat":"Instance","queryType":"measurements"}},"refId":"B","hidden":false}},
                 {"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"min by (job,ip,vip) (probe_success{ip=\"$ip\", job=~'(node|pgsql)-vip'})","format":"table","instant":true,"interval":"","legendFormat":"{{ job }} : {{ vip }}","queryType":"measurements"}},"refId":"A","hidden":false}},
                 {
                   "kind":"PanelQuery",
@@ -1084,14 +1084,14 @@
         "spec":{
           "id":176,
           "title":"Selected Disk Utilization / Queue",
-          "description":"",
+          "description":"Disk utilization on the left axis and average queue depth in requests on the right axis.",
           "links":[],
           "data":{
             "kind":"QueryGroup",
             "spec":{
               "queries":[
                 { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"node:dev:disk_util_1m{ip=\"$ip\",device=\"$device\"}","interval":"","legendFormat":"Utilization","range":true}},"refId":"A","hidden":false}              },
-                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"node:dev:disk_avg_queue_size{ip=\"$ip\",device=\"$device\"} / 100","interval":"","legendFormat":"Queue / 100","range":true}},"refId":"B","hidden":false} }
+                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"node:dev:disk_avg_queue_size{ip=\"$ip\",device=\"$device\"}","interval":"","legendFormat":"Queue depth","range":true}},"refId":"B","hidden":false} }
               ],
               "transformations":[],
               "queryOptions":{}
@@ -1134,7 +1134,7 @@
                     "thresholdsStyle":{"mode":"off"}
                   }
                 },
-                "overrides":[]
+                "overrides":[{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.axisPlacement","value":"right"},{"id":"unit","value":"short"},{"id":"max","value":null}]}]
               }
             }
           }
@@ -1273,7 +1273,7 @@
             "spec":{
               "queries":[
                 { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","expr":"rate(minio_system_network_internode_recv_bytes_total{ins=\"$ins\"}[5m])","legendFormat":"\u25b2 recv {{ server }}","range":true}},"refId":"A","hidden":false}   },
-                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","expr":"- rate(minio_system_network_internode_sent_bytes_total{ins=\"$ins\"}[5m])","legendFormat":"\u25bc sent {{ server }}","range":true}},"refId":"B","hidden":false} }
+                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","expr":"rate(minio_system_network_internode_sent_bytes_total{ins=\"$ins\"}[5m])","legendFormat":"\u25bc sent {{ server }}","range":true}},"refId":"B","hidden":false} }
               ],
               "transformations":[],
               "queryOptions":{}
@@ -1314,7 +1314,7 @@
                     "thresholdsStyle":{"mode":"off"}
                   }
                 },
-                "overrides":[]
+                "overrides":[{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.transform","value":"negative-Y"}]}]
               }
             }
           }
@@ -1906,9 +1906,9 @@
             "spec":{
               "queries":[
                 { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"node:dev:disk_reads_rate1m{ip=\"$ip\",device=\"$device\"}","interval":"","legendFormat":"Read IOPS","range":true}},"refId":"A","hidden":false}              },
-                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"-node:dev:disk_writes_rate1m{ip=\"$ip\",device=\"$device\"}","interval":"","legendFormat":"Write IOPS","range":true}},"refId":"B","hidden":false}           },
+                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"node:dev:disk_writes_rate1m{ip=\"$ip\",device=\"$device\"}","interval":"","legendFormat":"Write IOPS","range":true}},"refId":"B","hidden":false}           },
                 { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"node:dev:disk_read_bytes_rate1m{ip=\"$ip\",device=\"$device\"}","interval":"","legendFormat":"Read Bandwidth","range":true}},"refId":"C","hidden":false}    },
-                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"-node:dev:disk_write_bytes_rate1m{ip=\"$ip\",device=\"$device\"}","interval":"","legendFormat":"Write Bandwidth","range":true}},"refId":"D","hidden":false} }
+                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"node:dev:disk_write_bytes_rate1m{ip=\"$ip\",device=\"$device\"}","interval":"","legendFormat":"Write Bandwidth","range":true}},"refId":"D","hidden":false} }
               ],
               "transformations":[],
               "queryOptions":{}
@@ -1949,7 +1949,7 @@
                     "thresholdsStyle":{"mode":"off"}
                   }
                 },
-                "overrides":[{"matcher":{"id":"byRegexp","options":"/Bandwidth$/"},"properties":[{"id":"custom.axisPlacement","value":"right"},{"id":"unit","value":"binBps"}]}]
+                "overrides":[{"matcher":{"id":"byRegexp","options":"/Bandwidth$/"},"properties":[{"id":"custom.axisPlacement","value":"right"},{"id":"unit","value":"binBps"}]},{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.transform","value":"negative-Y"}]},{"matcher":{"id":"byFrameRefID","options":"D"},"properties":[{"id":"custom.transform","value":"negative-Y"}]}]
               }
             }
           }
@@ -2565,7 +2565,7 @@
             "spec":{
               "queries":[
                 { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"rate(minio_system_process_syscall_read_total{ins=\"$ins\"}[1m])","interval":"","legendFormat":"Read","range":true}},"refId":"A","hidden":false}    },
-                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"-rate(minio_system_process_syscall_write_total{ins=\"$ins\"}[1m])","interval":"","legendFormat":"Write","range":true}},"refId":"B","hidden":false} }
+                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"rate(minio_system_process_syscall_write_total{ins=\"$ins\"}[1m])","interval":"","legendFormat":"Write","range":true}},"refId":"B","hidden":false} }
               ],
               "transformations":[],
               "queryOptions":{}
@@ -2606,7 +2606,7 @@
                     "thresholdsStyle":{"mode":"off"}
                   }
                 },
-                "overrides":[]
+                "overrides":[{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.transform","value":"negative-Y"}]}]
               }
             }
           }
@@ -2868,9 +2868,9 @@
             "spec":{
               "queries":[
                 { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum(rate(minio_api_requests_traffic_received_bytes{ins=\"$ins\"}[$__rate_interval]))","interval":"","legendFormat":"S3 Receive","range":true}},"refId":"A","hidden":false} },
-                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"-sum(rate(minio_api_requests_traffic_sent_bytes{ins=\"$ins\"}[$__rate_interval]))","interval":"","legendFormat":"S3 Send","range":true}},"refId":"B","hidden":false}       },
+                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum(rate(minio_api_requests_traffic_sent_bytes{ins=\"$ins\"}[$__rate_interval]))","interval":"","legendFormat":"S3 Send","range":true}},"refId":"B","hidden":false}       },
                 { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum(rate(minio_system_network_internode_recv_bytes_total{ins=\"$ins\"}[5m]))","interval":"","legendFormat":"Internode Receive","range":true}},"refId":"C","hidden":false}  },
-                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"-sum(rate(minio_system_network_internode_sent_bytes_total{ins=\"$ins\"}[5m]))","interval":"","legendFormat":"Internode Send","range":true}},"refId":"D","hidden":false}    }
+                { "kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum(rate(minio_system_network_internode_sent_bytes_total{ins=\"$ins\"}[5m]))","interval":"","legendFormat":"Internode Send","range":true}},"refId":"D","hidden":false}    }
               ],
               "transformations":[],
               "queryOptions":{}
@@ -2911,7 +2911,7 @@
                     "thresholdsStyle":{"mode":"off"}
                   }
                 },
-                "overrides":[]
+                "overrides":[{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.transform","value":"negative-Y"}]},{"matcher":{"id":"byFrameRefID","options":"D"},"properties":[{"id":"custom.transform","value":"negative-Y"}]}]
               }
             }
           }
@@ -2930,7 +2930,7 @@
               "queries":[
                 {
                   "kind":"PanelQuery",
-                  "spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum by (target_id) (rate(minio_audit_total_messages{ins=\"$ins\"}[5m])) or (max(minio_system_process_uptime_seconds{ins=\"$ins\"}) * 0)","interval":"","legendFormat":"{{ target_id }}","range":true}},"refId":"A","hidden":false}
+                  "spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum by (target_id) (rate(minio_audit_total_messages{ins=\"$ins\"}[5m])) or on () label_replace((max(minio_system_process_uptime_seconds{ins=\"$ins\"}) * 0), \"target_id\", \"No audit target data\", \"ins\", \".*\")","interval":"","legendFormat":"{{ target_id }}","range":true}},"refId":"A","hidden":false}
                 }
               ],
               "transformations":[],
@@ -3118,7 +3118,7 @@
                     "thresholdsStyle":{"mode":"off"}
                   }
                 },
-                "overrides":[{"matcher":{"id":"byType","options":"time"},"properties":[{"id":"custom.axisPlacement","value":"auto"}]}]
+                "overrides":[{"matcher":{"id":"byType","options":"time"},"properties":[{"id":"custom.axisPlacement","value":"auto"}]},{"matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[]}]}]
               }
             }
           }
@@ -3137,7 +3137,7 @@
               "queries":[
                 {
                   "kind":"PanelQuery",
-                  "spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum by (name) (rate(minio_logger_webhook_total_messages{ins=\"$ins\"}[5m])) or (max(minio_system_process_uptime_seconds{ins=\"$ins\"}) * 0)","interval":"","legendFormat":"{{ name }}","range":true}},"refId":"A","hidden":false}
+                  "spec":{"query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"editorMode":"code","exemplar":false,"expr":"sum by (name) (rate(minio_logger_webhook_total_messages{ins=\"$ins\"}[5m])) or on () label_replace((max(minio_system_process_uptime_seconds{ins=\"$ins\"}) * 0), \"name\", \"No webhook data\", \"ins\", \".*\")","interval":"","legendFormat":"{{ name }}","range":true}},"refId":"A","hidden":false}
                 }
               ],
               "transformations":[],
@@ -3426,7 +3426,7 @@
           "hide":"dontHide",
           "refresh":"onDashboardLoad",
           "skipUrlSync":false,
-          "description":"Minio Instance Name",
+          "description":"MinIO Instance Name",
           "query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"query":"label_values(minio_system_process_uptime_seconds, ins)","refId":"StandardVariableQuery"}},
           "regex":"",
           "regexApplyTo":"value",
@@ -3446,7 +3446,7 @@
           "hide":"hideVariable",
           "refresh":"onDashboardLoad",
           "skipUrlSync":false,
-          "description":"Minio Cluster Name",
+          "description":"MinIO Cluster Name",
           "query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"query":"label_values(minio_system_process_uptime_seconds{ins=\"$ins\"}, cls)","refId":"StandardVariableQuery"}},
           "regex":"",
           "regexApplyTo":"value",
@@ -3466,7 +3466,7 @@
           "hide":"hideVariable",
           "refresh":"onDashboardLoad",
           "skipUrlSync":false,
-          "description":"Minio IP Address",
+          "description":"MinIO IP Address",
           "query":{"kind":"DataQuery","group":"prometheus","version":"v0","datasource":{"name":"ds-prometheus"},"spec":{"query":"label_values(minio_system_process_uptime_seconds{ins=\"$ins\"}, ip)","refId":"StandardVariableQuery"}},
           "regex":"",
           "regexApplyTo":"value",

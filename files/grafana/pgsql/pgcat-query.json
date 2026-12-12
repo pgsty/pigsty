@@ -17,9 +17,9 @@
         "defaults":{"color":{"mode":"thresholds"},"max":2.5,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0}]}},
         "overrides":[
           { "matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"links","value":[{"title":"PGSQL Instance : ${ins}","url":"/d/pgsql-instance?var-ins=${ins}&${__url_time_range}"}]}]                                                         },
-          { "matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"links","value":[{"title":"PGSQL Databases : ${cls}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${datname}&${__url_time_range}"}]}]                                },
-          { "matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[{"title":"PGSQL Database : ${ins}.${datname}","url":"/d/pgsql-database?var-ins=$ins&var-datname=$datname&${__url_time_range}"}]}]                           },
-          { "matcher":{"id":"byFrameRefID","options":"D"},"properties":[{"id":"links","value":[{"title":"PGSQL Query : ${ins}.${datname}.${query}","url":"/d/pgsql-query?var-ins=${ins}&var-datname=${datname}&var-query=${query}&${__url_time_range}"}]}] }
+          { "matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"links","value":[{"title":"PGSQL Databases : ${cls}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${datname:percentencode}&${__url_time_range}"}]}]                                },
+          { "matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[{"title":"PGSQL Database : ${ins}.${datname}","url":"/d/pgsql-database?var-ins=$ins&var-datname=${datname:percentencode}&${__url_time_range}"}]}]                           },
+          { "matcher":{"id":"byFrameRefID","options":"D"},"properties":[{"id":"links","value":[{"title":"PGSQL Query : ${ins}.${datname}.${query}","url":"/d/pgsql-query?var-ins=${ins}&var-datname=${datname:percentencode}&var-query=${query}&${__url_time_range}"}]}] }
         ]
       },
       "gridPos":{"h":5,"w":6,"x":0,"y":0},
@@ -49,8 +49,8 @@
               { "id":"thresholds"        ,"value":{"mode":"absolute","steps":[{"color":"super-light-blue","value":0},{"color":"#3e668f","value":0.1},{"color":"light-green","value":1},{"color":"#346f36cc","value":2},{"color":"#fcdb72","value":10},{"color":"#f79f64","value":100},{"color":"red","value":1000},{"color":"#b783af","value":60000},{"color":"rgb(80, 6, 94)","value":600000}]} }
             ]
           },
-          {"matcher":{"id":"byName","options":"Query"},"properties":[{"id":"custom.width","value":200},{"id":"unit","value":"string"},{"id":"links","value":[{"title":"${__data.fields.SQL}","url":"/d/pgcat-query?var-dsn=${dsn:text}&var-datname=${datname}&var-query=${__data.fields.Query}&${__url_time_range}"}]},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
-          {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"custom.width","value":110},{"id":"links","value":[{"title":"PGCAT Database for ${__data.fields.Database}","url":"/d/pgcat-database?var-dsn=${ins}.${__data.fields.Database}"}]}]},
+          {"matcher":{"id":"byName","options":"Query"},"properties":[{"id":"custom.width","value":200},{"id":"unit","value":"string"},{"id":"links","value":[{"title":"${__data.fields.SQL}","url":"/d/pgcat-query?${dsn:queryparam}&var-datname=${datname:percentencode}&var-query=${__data.fields.Query}&${__url_time_range}"}]},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
+          {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"custom.width","value":110},{"id":"links","value":[{"title":"PGCAT Database for ${__data.fields.Database}","url":"/d/pgcat-database?var-dsn=${ins}.${__data.fields.Database:percentencode}&${__url_time_range}"}]}]},
           {"matcher":{"id":"byName","options":"User"},"properties":[{"id":"custom.width","value":120},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.align","value":"left"},{"id":"custom.filterable","value":true}]},
           {"matcher":{"id":"byName","options":"SQL"},"properties":[{"id":"unit","value":"string"},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.minWidth","value":256},{"id":"custom.inspect","value":true},{"id":"custom.align","value":"left"}]},
           {"matcher":{"id":"byName","options":"Calls"},"properties":[{"id":"custom.width","value":120},{"id":"unit","value":"locale"},{"id":"custom.cellOptions","value":{"type":"auto"}}]},{"matcher":{"id":"byName","options":"Rows"},"properties":[{"id":"custom.width","value":null},{"id":"unit","value":"short"},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
@@ -78,7 +78,7 @@
           "group":[],
           "metricColumn":"none",
           "rawQuery":true,
-          "rawSql":"SELECT queryid::TEXT AS qid, d.datname, r.rolname, s.*\nFROM pg_stat_statements s\n         LEFT JOIN pg_database d ON s.dbid = d.oid\n         LEFT JOIN pg_roles r ON s.userid = r.oid\nWHERE datname='$datname'\nORDER BY mean_exec_time DESC\nLIMIT 100;",
+          "rawSql":"SELECT queryid::TEXT AS qid, d.datname, r.rolname, s.*\nFROM pg_stat_statements s\n         LEFT JOIN pg_database d ON s.dbid = d.oid\n         LEFT JOIN pg_roles r ON s.userid = r.oid\nWHERE datname = current_database()\nORDER BY mean_exec_time DESC\nLIMIT 100;",
           "refId":"A",
           "select":[[{"params":["value"],"type":"column"}]],
           "sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50},
@@ -1025,8 +1025,8 @@
               { "id":"decimals"          ,"value":1                                                                                                                                                                                                                                                                                                                                              }
             ]
           },
-          {"matcher":{"id":"byName","options":"Query"},"properties":[{"id":"custom.width","value":200},{"id":"unit","value":"string"},{"id":"links","value":[{"title":"${__data.fields.SQL}","url":"/d/pgcat-query?var-dsn=${dsn:text}&var-query=${__data.fields.Query}"}]},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
-          {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"custom.width","value":110},{"id":"links","value":[{"title":"PGCAT Database for ${__data.fields.Database}","url":"/d/pgcat-database?var-dsn=${ins}.${__data.fields.Database}"}]}]},
+          {"matcher":{"id":"byName","options":"Query"},"properties":[{"id":"custom.width","value":200},{"id":"unit","value":"string"},{"id":"links","value":[{"title":"${__data.fields.SQL}","url":"/d/pgcat-query?${dsn:queryparam}&var-query=${__data.fields.Query}&${__url_time_range}"}]},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
+          {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"custom.width","value":110},{"id":"links","value":[{"title":"PGCAT Database for ${__data.fields.Database}","url":"/d/pgcat-database?var-dsn=${ins}.${__data.fields.Database:percentencode}&${__url_time_range}"}]}]},
           {"matcher":{"id":"byName","options":"User"},"properties":[{"id":"custom.width","value":140},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.align","value":"left"}]},
           {"matcher":{"id":"byName","options":"SQL"},"properties":[{"id":"unit","value":"string"},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.minWidth","value":256},{"id":"custom.inspect","value":true},{"id":"custom.align","value":"left"}]},
           {"matcher":{"id":"byName","options":"Calls"},"properties":[{"id":"custom.width","value":120},{"id":"unit","value":"locale"},{"id":"custom.cellOptions","value":{"type":"auto"}}]},{"matcher":{"id":"byName","options":"Rows"},"properties":[{"id":"custom.width","value":100},{"id":"unit","value":"short"},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
@@ -1054,7 +1054,7 @@
           "group":[],
           "metricColumn":"none",
           "rawQuery":true,
-          "rawSql":"SELECT queryid::TEXT AS qid, d.datname, r.rolname, s.*\nFROM pg_stat_statements s\n         LEFT JOIN pg_database d ON s.dbid = d.oid\n         LEFT JOIN pg_roles r ON s.userid = r.oid\nWHERE datname='$datname' and queryid = '$query'\nORDER BY mean_exec_time DESC\nLIMIT 100;",
+          "rawSql":"SELECT queryid::TEXT AS qid, d.datname, r.rolname, s.*\nFROM pg_stat_statements s\n         LEFT JOIN pg_database d ON s.dbid = d.oid\n         LEFT JOIN pg_roles r ON s.userid = r.oid\nWHERE datname = current_database() and queryid = '$query'\nORDER BY mean_exec_time DESC\nLIMIT 100;",
           "refId":"A",
           "select":[[{"params":["value"],"type":"column"}]],
           "sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50},
@@ -1229,8 +1229,8 @@
                   { "id":"thresholds"        ,"value":{"mode":"absolute","steps":[{"color":"super-light-blue","value":0},{"color":"#3e668f","value":0.1},{"color":"light-green","value":1},{"color":"#346f36cc","value":2},{"color":"#fcdb72","value":10},{"color":"#f79f64","value":100},{"color":"red","value":1000},{"color":"#b783af","value":60000},{"color":"rgb(80, 6, 94)","value":600000}]} }
                 ]
               },
-              {"matcher":{"id":"byName","options":"Query"},"properties":[{"id":"custom.width","value":200},{"id":"unit","value":"string"},{"id":"links","value":[{"title":"${__data.fields.SQL}","url":"/d/pgcat-query?var-dsn=${dsn:text}&var-query=${__data.fields.Query}"}]},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
-              {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"custom.width","value":110},{"id":"links","value":[{"title":"PGCAT Database for ${__data.fields.Database}","url":"/d/pgcat-database?var-dsn=${ins}.${__data.fields.Database}"}]}]},
+              {"matcher":{"id":"byName","options":"Query"},"properties":[{"id":"custom.width","value":200},{"id":"unit","value":"string"},{"id":"links","value":[{"title":"${__data.fields.SQL}","url":"/d/pgcat-query?${dsn:queryparam}&var-query=${__data.fields.Query}&${__url_time_range}"}]},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
+              {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"custom.width","value":110},{"id":"links","value":[{"title":"PGCAT Database for ${__data.fields.Database}","url":"/d/pgcat-database?var-dsn=${ins}.${__data.fields.Database:percentencode}&${__url_time_range}"}]}]},
               {"matcher":{"id":"byName","options":"User"},"properties":[{"id":"custom.width","value":120},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.align","value":"left"},{"id":"custom.filterable","value":true}]},
               {"matcher":{"id":"byName","options":"SQL"},"properties":[{"id":"unit","value":"string"},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.minWidth","value":256},{"id":"custom.inspect","value":true},{"id":"custom.align","value":"left"}]},
               {"matcher":{"id":"byName","options":"Calls"},"properties":[{"id":"custom.width","value":120},{"id":"unit","value":"locale"},{"id":"custom.cellOptions","value":{"type":"auto"}}]},{"matcher":{"id":"byName","options":"Rows"},"properties":[{"id":"custom.width","value":100},{"id":"unit","value":"short"},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
@@ -1258,7 +1258,7 @@
               "group":[],
               "metricColumn":"none",
               "rawQuery":true,
-              "rawSql":"SELECT queryid::TEXT AS qid, d.datname, r.rolname, s.*\nFROM pg_stat_statements s\n         LEFT JOIN pg_database d ON s.dbid = d.oid\n         LEFT JOIN pg_roles r ON s.userid = r.oid\nWHERE datname='$datname'\nORDER BY mean_exec_time DESC\nLIMIT 100;",
+              "rawSql":"SELECT queryid::TEXT AS qid, d.datname, r.rolname, s.*\nFROM pg_stat_statements s\n         LEFT JOIN pg_database d ON s.dbid = d.oid\n         LEFT JOIN pg_roles r ON s.userid = r.oid\nWHERE datname = current_database()\nORDER BY mean_exec_time DESC\nLIMIT 100;",
               "refId":"A",
               "select":[[{"params":["value"],"type":"column"}]],
               "sql":{"columns":[{"parameters":[],"type":"function"}],"groupBy":[{"property":{"type":"string"},"type":"groupBy"}],"limit":50},
@@ -1411,8 +1411,8 @@
   "templating":{
     "list":[
       {"allowCustomValue":true,"current":{},"description":"Database Instance","hide":0,"includeAll":false,"label":"Data Source","multi":false,"name":"dsn","options":[],"query":"postgres","refresh":1,"regex":"/.*\\..*/","skipUrlSync":false,"type":"datasource"},
-      {"allowCustomValue":true,"current":{},"datasource":{"type":"postgres","uid":"${dsn}"},"definition":"SELECT '${dsn:text}';","description":"Instance","hide":2,"includeAll":false,"label":"Instance","multi":false,"name":"ins","options":[],"query":"SELECT '${dsn:text}';","refresh":2,"regex":"/(\\S+)\\.\\S+/","regexApplyTo":"value","skipUrlSync":false,"sort":1,"type":"query"},
-      {"allowCustomValue":true,"current":{},"datasource":{"type":"postgres","uid":"${dsn}"},"definition":"SELECT '${dsn:text}';","description":"Database name of this table","hide":2,"includeAll":false,"label":"Database","multi":false,"name":"datname","options":[],"query":"SELECT '${dsn:text}';","refresh":1,"regex":"/\\S+\\.(\\S+)/","regexApplyTo":"value","skipUrlSync":false,"sort":0,"type":"query"},
+      {"allowCustomValue":true,"current":{},"datasource":{"type":"marcusolsson-static-datasource","uid":"ds-static"},"definition":"","description":"Instance","hide":2,"includeAll":false,"label":"Instance","multi":false,"name":"ins","options":[],"query":{"frame":{"fields":[{"config":{},"name":"value","type":"string","values":["${dsn:text}"]}],"meta":{},"name":""},"refId":"StaticVariableQuery"},"refresh":2,"regex":"/^([^.]+)\\./","regexApplyTo":"value","skipUrlSync":false,"sort":1,"type":"query"},
+      {"allowCustomValue":true,"current":{},"datasource":{"type":"postgres","uid":"${dsn}"},"definition":"SELECT current_database();","description":"Database name of this table","hide":2,"includeAll":false,"label":"Database","multi":false,"name":"datname","options":[],"query":"SELECT current_database();","refresh":1,"regex":"","regexApplyTo":"value","skipUrlSync":false,"sort":0,"type":"query"},
       {
         "allowCustomValue":true,
         "current":{},
@@ -1433,7 +1433,7 @@
         "sort":1,
         "type":"query"
       },
-      {"allowCustomValue":true,"current":{},"datasource":{"type":"postgres","uid":"${dsn}"},"definition":"SELECT '${dsn:text}';","description":"Cluster identifier","hide":2,"includeAll":false,"label":"Cluster","multi":false,"name":"cls","options":[],"query":"SELECT '${dsn:text}';","refresh":2,"regex":"/(\\S+)-\\d+\\.\\S+/","regexApplyTo":"value","skipUrlSync":false,"sort":1,"type":"query"}
+      {"allowCustomValue":true,"current":{},"datasource":{"type":"marcusolsson-static-datasource","uid":"ds-static"},"definition":"","description":"Cluster identifier","hide":2,"includeAll":false,"label":"Cluster","multi":false,"name":"cls","options":[],"query":{"frame":{"fields":[{"config":{},"name":"value","type":"string","values":["${dsn:text}"]}],"meta":{},"name":""},"refId":"StaticVariableQuery"},"refresh":2,"regex":"/^([^.]+)-\\d+\\./","regexApplyTo":"value","skipUrlSync":false,"sort":1,"type":"query"}
     ]
   },
   "time":{"from":"now-1h","to":"now"},

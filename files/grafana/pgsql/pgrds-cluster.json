@@ -28,7 +28,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"All instances among pgsql cluster ${cls}\n\nInstance: Goto PGSQL Instance\n\nIP: Goto PGSQL Node\n\nStatus: Goto PGSQL Service\n\nLoad: max(cpu,postgres,pgbouncer)\n\nSpace: Disk space usage max(all device)\n\nProxy: session number, Goto Haproxy Admin Page",
+      "description":"Availability, recovery role, activity and uptime of the managed PostgreSQL instances in ${cls}. Load is the average number of active sessions over one minute. TPS includes commits and rollbacks.",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"max":1.2,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0}]}},
         "overrides":[
@@ -212,14 +212,14 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Database of this cluster ${cls}\n\nLoad: active_time, 1 = 100% 1 core usage \n\nConn% : conn usage of instance/database limit\n\nBackend: Postgres num backends\n\nT = is Template?",
+      "description":"Databases in ${cls}. Size is the largest reported copy of each database. Backend counts and commit rates are summed across cluster members. TPS counts commits per second. T marks a template database. Load is the mean number of active sessions over one minute (PostgreSQL 14+).",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"mode":"gradient","type":"color-background"},"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0}]}},
         "overrides":[
           {
             "matcher":{"id":"byName","options":"Database"},
             "properties":[
-              { "id":"links"             ,"value":[{"title":"PGSQL Cluster Database : ${cls}.${__data.fields.Database}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__data.fields.Database}&${__url_time_range}"}] },
+              { "id":"links"             ,"value":[{"title":"PGSQL Cluster Database : ${cls}.${__data.fields.Database}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__data.fields.Database:percentencode}&${__url_time_range}"}] },
               { "id":"mappings"          ,"value":[{"options":{"postgres":{"color":"#808080","index":2},"template0":{"color":"#c0c0c0e0","index":0},"template1":{"color":"#a8a8a8e0","index":1}},"type":"value"}]             },
               { "id":"custom.cellOptions","value":{"type":"color-text"}                                                                                                                                                       },
               { "id":"color"             ,"value":{"fixedColor":"#3e668f","mode":"fixed"}                                                                                                                                     }
@@ -274,7 +274,7 @@
           },{
             "matcher":{"id":"byName","options":"OID"},
             "properties":[
-              { "id":"custom.width"      ,"value":80                                                                                                                                         },{ "id":"links"             ,"value":[{"title":"PGCAT Database : ${primary}.${__data.fields.Database}","url":"/d/pgcat-database?var-dsn=${primary}.${__data.fields.Database}"}] },
+              { "id":"custom.width"      ,"value":80                                                                                                                                         },{ "id":"links"             ,"value":[{"title":"PGCAT Database : ${primary}.${__data.fields.Database}","url":"/d/pgcat-database?var-dsn=${primary}.${__data.fields.Database:percentencode}&${__url_time_range}"}] },
               { "id":"mappings"          ,"value":[{"options":{"from":0,"result":{"color":"#bfbfbf4d","index":0},"to":10},"type":"range"}]                                                   },{ "id":"custom.cellOptions","value":{"type":"color-text"}                                                                                                                      },
               { "id":"thresholds"        ,"value":{"mode":"absolute","steps":[{"color":"#3e668f","value":0}]}                                                                                }
             ]
@@ -287,7 +287,7 @@
       "options":{"cellHeight":"sm","showHeader":true,"showRowNumbers":false,"sortBy":[{"desc":true,"displayName":"OID"}],"zebraStriping":false},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},                    "exemplar":false,"expr":"sum by (datname) (pg_size_bytes{cls=\"$cls\", datname!~\"wal|log\"})","format":"table","instant":true,"interval":"","legendFormat":"Size"         ,"refId":"A" },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},                    "exemplar":false,"expr":"max by (datname) (pg_size_bytes{cls=\"$cls\", datname!~\"wal|log\"})","format":"table","instant":true,"interval":"","legendFormat":"Size"         ,"refId":"A" },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max by (datname) (pg_db_age{cls=\"$cls\"}) / 2147483647"             ,"format":"table","instant":true,"interval":"","legendFormat":"Age"          ,"refId":"B" },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},                    "exemplar":false,"expr":"max by (datname) (pg_db_is_template{cls=\"$cls\", ins=\"$primary\"})","format":"table","instant":true,"interval":"","legendFormat":"isTemplate"   ,"refId":"C" },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (datname) (pg_activity_count{cls=\"$cls\"})"                  ,"format":"table","instant":true,"interval":"","legendFormat":"Backend"      ,"refId":"D" },
@@ -662,12 +662,12 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"links":[{"targetBlank":true,"title":"PGSQL Alert for Cluster ${cls}","url":"/alertmgr/#/alerts?filter=%7Bcls%3D%22${cls}%22%7D"}],"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#fcdb72","value":1},{"color":"#f79f64","value":2},{"color":"red","value":3},{"color":"#b783af","value":4}]}}},
+      "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"links":[{"targetBlank":true,"title":"PGSQL Alert for Cluster ${cls}","url":"/alertmgr/#/alerts?filter=%7Bcls%3D%22${cls}%22%7D"}],"thresholds":{"mode":"absolute","steps":[{"color":"#326539","value":0},{"color":"#865910","value":1},{"color":"#99491f","value":2},{"color":"red","value":3},{"color":"#824d7e","value":4}]}}},
       "gridPos":{"h":5,"w":3,"x":12,"y":17},
       "id":71,
-      "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"auto","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"value_and_name","wideLayout":true},
+      "options":{"colorMode":"background","graphMode":"none","justifyMode":"auto","orientation":"auto","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":15,"valueSize":30},"textMode":"value_and_name","wideLayout":true},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"count(ALERTS{cls=\"$cls\", alertstate=\"firing\"}) or on() vector(0)","interval":"","legendFormat":"Alert","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"count(ALERTS{cls=\"$cls\", alertstate=\"firing\"}) or on() vector(0)","interval":"","legendFormat":"Alert","refId":"A","instant":true,"range":false}],
       "title":"",
       "type":"stat"
     },
@@ -713,12 +713,7 @@
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"none"
         },
-        "overrides":[
-          { "matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"custom.fillOpacity","value":66},{"id":"mappings","value":[{"options":{"1":{"index":0,"text":"Firing\ud83d\udd25"}},"type":"value"}]}]                                                                                        },
-          { "matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.fillOpacity","value":25},{"id":"color","value":{"fixedColor":"rgba(128, 128, 128, 0.5)","mode":"fixed"}},{"id":"mappings","value":[{"options":{"1":{"color":"gray","index":0,"text":"Pend\u23f0"}},"type":"value"}]}] },
-          { "matcher":{"id":"byType","options":"time"}   ,"properties":[{"id":"custom.axisPlacement","value":"auto"}]                                                                                                                                                                                       },
-          { "matcher":{"id":"byName","options":"Alert"}  ,"properties":[{"id":"color","value":{"fixedColor":"red","mode":"fixed"}}]                                                                                                                                                                         }
-        ]
+        "overrides":[{"matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"custom.fillOpacity","value":66},{"id":"mappings","value":[{"options":{"1":{"index":0,"text":"Firing🔥"}},"type":"value"}]}]},{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.fillOpacity","value":25},{"id":"color","value":{"fixedColor":"rgba(128, 128, 128, 0.5)","mode":"fixed"}},{"id":"mappings","value":[{"options":{"1":{"color":"gray","index":0,"text":"Pend⏰"}},"type":"value"}]}]},{"matcher":{"id":"byType","options":"time"},"properties":[{"id":"custom.axisPlacement","value":"auto"}]},{"matcher":{"id":"byName","options":"Alert"},"properties":[{"id":"color","value":{"fixedColor":"red","mode":"fixed"}}]},{"matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[]}]}]
       },
       "gridPos":{"h":5,"w":9,"x":15,"y":17},
       "id":78,
@@ -2319,7 +2314,7 @@
             "thresholdsStyle":{"mode":"off"}
           },
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
-          "unit":"decbytes"
+          "unit":"binBps"
         },
         "overrides":[{"matcher":{"id":"byName","options":"Alloc"},"properties":[{"id":"color","value":{"fixedColor":"super-light-red","mode":"fixed"}}]}]
       },
@@ -2328,8 +2323,8 @@
       "links":[{"title":"PGRDS Leader: ${primary}","url":"/d/pgrds-instance?var-ins=${primary}&viewPanel=173&${__url_time_range}"}],
       "options":{"legend":{"calcs":["max"],"displayMode":"list","placement":"bottom","showLegend":false},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"rate(pg_bgwriter_buffers_alloc{ins=\"$primary\"}[1m]) * 8192","interval":"","legendFormat":"Alloc","range":true,"refId":"A"}],
-      "title":"BGWriter Buffer Alloc",
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"rate(pg_bgwriter_buffers_alloc{ins=\"$primary\"}[1m]) * scalar(max(pg_setting_block_size{ins=\"$primary\"}) or vector(8192))","interval":"","legendFormat":"Alloc","range":true,"refId":"A"}],
+      "title":"Buffer Allocation Rate",
       "type":"timeseries"
     },
     {
@@ -2499,7 +2494,8 @@
           "links":[{"title":"PGSQL Persist : ${__field.labels.ins}","url":"/d/pgsql-persist?var-ins=${__field.labels.ins}&${__url_time_range}"}],
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"percentunit"
-        }
+        },
+        "overrides":[{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.transform","value":"negative-Y"}]}]
       },
       "gridPos":{"h":6,"w":12,"x":12,"y":147},
       "id":181,
@@ -2508,7 +2504,7 @@
       "pluginVersion":"13.4.0",
       "targets":[
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins) (pg:db:blk_read_time_seconds_rate1m{cls=\"$cls\"})"   ,"interval":"","legendFormat":"\u25b2 {{ ins }}","range":true,"refId":"A" },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"- sum by (ins) (pg:db:blk_write_time_seconds_rate1m{cls=\"$cls\"})","interval":"","legendFormat":"\u25bc {{ ins }}","range":true,"refId":"B" }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins) (pg:db:blk_write_time_seconds_rate1m{cls=\"$cls\"})","interval":"","legendFormat":"\u25bc {{ ins }}","range":true,"refId":"B" }
       ],
       "title":"Blocks Read/Write Time Spent Rate1m",
       "type":"timeseries"
@@ -2543,7 +2539,7 @@
             "stacking":{"group":"A","mode":"normal"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0}]},
           "unit":"decbytes"
         }
@@ -2586,7 +2582,7 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0}]},
           "unit":"decbytes"
         }
@@ -2629,7 +2625,7 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"short"
@@ -2647,7 +2643,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Active processs for each database in this cluster",
+      "description":"Active processes by database on this cluster",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"palette-classic"},
@@ -2674,7 +2670,7 @@
             "stacking":{"group":"A","mode":"normal"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]}
         }
@@ -2719,7 +2715,7 @@
             "thresholdsStyle":{"mode":"off"}
           },
           "decimals":2,
-          "links":[{"title":"PGSQL Database : ${__field.labels.ins}.${__field.labels.datname}","url":"/d/pgsql-database?var-ins=${__field.labels.ins}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Database : ${__field.labels.ins}.${__field.labels.datname}","url":"/d/pgsql-database?var-ins=${__field.labels.ins}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"percentunit"
         }
@@ -2766,7 +2762,7 @@
             "stacking":{"group":"A","mode":"normal"},
             "thresholdsStyle":{"mode":"area"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":1}]}
         }
       },
@@ -2810,7 +2806,7 @@
             "thresholdsStyle":{"mode":"area"}
           },
           "decimals":1,
-          "links":[{"title":"PGSQL Database : ${__field.labels.ins}.${__field.labels.datname}","url":"/d/pgsql-database?var-ins=${__field.labels.ins}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Database : ${__field.labels.ins}.${__field.labels.datname}","url":"/d/pgsql-database?var-ins=${__field.labels.ins}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"green","value":0.1},{"color":"#fcdb72","value":0.3},{"color":"#f79f64","value":0.5},{"color":"red","value":0.7},{"color":"#b783af","value":0.9}]},
           "unit":"percentunit"
         }
@@ -2895,7 +2891,7 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"cps"
@@ -2938,7 +2934,7 @@
             "stacking":{"group":"A","mode":"normal"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"cps"
@@ -2946,7 +2942,7 @@
       },
       "gridPos":{"h":6,"w":12,"x":12,"y":178},
       "id":164,
-      "links":[{"title":"PGSQL Database : CRUD for ${primary}","url":"/d/pgsql-database?var-ins=${primary}&${__url_time_range}"}],
+      "links":[{"title":"Rows modified on ${primary}","url":"/d/pgrds-instance?var-ins=${primary}&viewPanel=128&${__url_time_range}"}],
       "options":{"legend":{"calcs":["mean"],"displayMode":"table","placement":"right","showLegend":true,"sortBy":"Mean","sortDesc":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
@@ -2987,7 +2983,7 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"short"
@@ -3029,7 +3025,7 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"short"
@@ -3071,7 +3067,7 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"qps"
@@ -3114,7 +3110,7 @@
             "stacking":{"group":"A","mode":"normal"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname}&${__url_time_range}"}],
+          "links":[{"title":"PGSQL Databases : ${cls}.${__field.labels.datname}","url":"/d/pgsql-databases?var-cls=${cls}&var-datname=${__field.labels.datname:percentencode}&${__url_time_range}"}],
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"s"

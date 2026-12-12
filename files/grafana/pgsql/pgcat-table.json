@@ -11,7 +11,7 @@
   ],
   "liveNow":false,
   "panels":[
-    {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":0},"id":65,"title":"$relname (${oid})","type":"row"},
+    {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":0},"id":65,"title":"${nspname:text}.${tblname:text} (${oid})","type":"row"},
     {
       "datasource":{"type":"marcusolsson-static-datasource","uid":"ds-static"},
       "fieldConfig":{
@@ -28,7 +28,7 @@
       "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"/.*/","values":true},"showPercentChange":false,"text":{"titleSize":16,"valueSize":16},"textMode":"value_and_name","wideLayout":true},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"marcusolsson-static-datasource","uid":"ds-static"},"frame":{"fields":[{"config":{},"name":"Relation","type":"string","values":["${relname:text}"]}],"meta":{},"name":""},"refId":"D" },
+        { "datasource":{"type":"marcusolsson-static-datasource","uid":"ds-static"},"frame":{"fields":[{"config":{},"name":"Relation","type":"string","values":["${tblname:text}"]}],"meta":{},"name":""},"refId":"D" },
         { "datasource":{"type":"marcusolsson-static-datasource","uid":"ds-static"},"frame":{"fields":[{"config":{},"name":"Schema","type":"string","values":["${nspname}"]}],"meta":{},"name":""}       ,"refId":"B" },
         { "datasource":{"type":"marcusolsson-static-datasource","uid":"ds-static"},"frame":{"fields":[{"config":{},"name":"Database","type":"string","values":["${datname}"]}],"meta":{},"name":""}     ,"refId":"C" },
         { "datasource":{"type":"marcusolsson-static-datasource","uid":"ds-static"},"frame":{"fields":[{"config":{},"name":"Instance","type":"string","values":["$ins"]}],"meta":{},"name":""}           ,"refId":"A" }
@@ -459,7 +459,7 @@
           "group":[],
           "metricColumn":"none",
           "rawQuery":true,
-          "rawSql":"SELECT relpages ::BIGINT, (relpages * 8192::REAL) AS relsize, reltuples ::REAL, relallvisible ::BIGINT, relnatts ::BIGINT, relchecks ::BIGINT, relfrozenxid, age(relfrozenxid) ::BIGINT AS age, relminmxid FROM pg_class c WHERE oid = '${oid}';",
+          "rawSql":"SELECT relpages ::BIGINT, (relpages * current_setting('block_size')::bigint) AS relsize, reltuples ::REAL, relallvisible ::BIGINT, relnatts ::BIGINT, relchecks ::BIGINT, relfrozenxid, age(relfrozenxid) ::BIGINT AS age, relminmxid FROM pg_class c WHERE oid = '${oid}';",
           "refId":"A",
           "select":[[{"params":["value"],"type":"column"}]],
           "timeColumn":"time",
@@ -699,7 +699,7 @@
           "group":[],
           "metricColumn":"none",
           "rawQuery":true,
-          "rawSql":"SELECT *\nFROM (\n         SELECT relpages ::BIGINT,\n                (relpages * 8192::REAL)    AS relsize,\n                reltuples ::REAL,\n                age(relfrozenxid) ::BIGINT AS age\n         FROM pg_class c\n         WHERE oid = '${oid}'\n         LIMIT 1) a\n     LEFT JOIN (\n         SELECT n_live_tup     AS live_tup,\n                n_dead_tup     AS dead_tup,\n                CASE\n                    WHEN (n_live_tup + n_dead_tup) > 0 THEN n_dead_tup::NUMERIC / (n_live_tup + n_dead_tup)\n                    ELSE 0 END AS dead_ratio\n         FROM pg_stat_user_tables\n         WHERE relid = '${oid}'\n         LIMIT 1\n     ) b ON true;",
+          "rawSql":"SELECT *\nFROM (\n         SELECT relpages ::BIGINT,\n                (relpages * current_setting('block_size')::bigint)    AS relsize,\n                reltuples ::REAL,\n                age(relfrozenxid) ::BIGINT AS age\n         FROM pg_class c\n         WHERE oid = '${oid}'\n         LIMIT 1) a\n     LEFT JOIN (\n         SELECT n_live_tup     AS live_tup,\n                n_dead_tup     AS dead_tup,\n                CASE\n                    WHEN (n_live_tup + n_dead_tup) > 0 THEN n_dead_tup::NUMERIC / (n_live_tup + n_dead_tup)\n                    ELSE 0 END AS dead_ratio\n         FROM pg_stat_user_tables\n         WHERE relid = '${oid}'\n         LIMIT 1\n     ) b ON true;",
           "refId":"A",
           "select":[[{"params":["value"],"type":"column"}]],
           "timeColumn":"time",
@@ -998,7 +998,7 @@
         "overrides":[
           { "matcher":{"id":"byName","options":"Index ID"}                   ,"properties":[{"id":"custom.width","value":90}]                                                                                                                                                                                                                   },
           { "matcher":{"id":"byName","options":"IndexKey"}                   ,"properties":[{"id":"custom.hideFrom.viz","value":true}]                                                                                                                                                                                                          },
-          { "matcher":{"id":"byName","options":"Index"}                      ,"properties":[{"id":"links","value":[{"title":"${__data.fields.Define}","url":"/d/pgcat-table?${dsn:queryparam}&var-relname=${__data.fields.IndexKey:percentencode}"}]},{"id":"custom.minWidth","value":200},{"id":"custom.align","value":"left"}]                },
+          { "matcher":{"id":"byName","options":"Index"}                      ,"properties":[{"id":"links","value":[{"title":"${__data.fields.Define}","url":"/d/pgcat-table?${dsn:queryparam}&var-relname=${__data.fields.IndexKey:percentencode}&${__url_time_range}"}]},{"id":"custom.minWidth","value":200},{"id":"custom.align","value":"left"}]                },
           { "matcher":{"id":"byName","options":"Define"}                     ,"properties":[{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.align","value":"left"},{"id":"custom.minWidth","value":350},{"id":"custom.inspect","value":true}]                                                                                 },
           { "matcher":{"id":"byRegexp","options":"/Scan|Tup Read|Tup Fetch/"},"properties":[{"id":"custom.width","value":110},{"id":"unit","value":"locale"},{"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"#747474b3","value":0},{"color":"#3e668f","value":1}]}},{"id":"custom.cellOptions","value":{"type":"color-text"}}] }
         ]
@@ -1173,8 +1173,8 @@
               { "id":"decimals"          ,"value":1                                                                                                                                                                                                                                                                                                                                              }
             ]
           },
-          {"matcher":{"id":"byName","options":"Query"},"properties":[{"id":"custom.width","value":200},{"id":"unit","value":"string"},{"id":"links","value":[{"title":"${__data.fields.SQL}","url":"/d/pgcat-query?${dsn:queryparam}&var-query=${__data.fields.Query:percentencode}"}]},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
-          {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"custom.width","value":110},{"id":"links","value":[{"title":"PGCAT Database for ${__data.fields.Database}","url":"/d/pgcat-database?${dsn:queryparam}"}]}]},
+          {"matcher":{"id":"byName","options":"Query"},"properties":[{"id":"custom.width","value":200},{"id":"unit","value":"string"},{"id":"links","value":[{"title":"${__data.fields.SQL}","url":"/d/pgcat-query?${dsn:queryparam}&var-query=${__data.fields.Query:percentencode}&${__url_time_range}"}]},{"id":"custom.cellOptions","value":{"type":"auto"}}]},
+          {"matcher":{"id":"byName","options":"Database"},"properties":[{"id":"custom.width","value":110},{"id":"links","value":[{"title":"PGCAT Database for ${__data.fields.Database}","url":"/d/pgcat-database?${dsn:queryparam}&${__url_time_range}"}]}]},
           {"matcher":{"id":"byName","options":"User"},"properties":[{"id":"custom.width","value":120},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.align","value":"left"},{"id":"custom.filterable","value":true}]},
           {"matcher":{"id":"byName","options":"SQL"},"properties":[{"id":"unit","value":"string"},{"id":"custom.cellOptions","value":{"type":"auto"}},{"id":"custom.minWidth","value":256},{"id":"custom.inspect","value":true},{"id":"custom.align","value":"left"}]},
           {"matcher":{"id":"byName","options":"Calls"},"properties":[{"id":"custom.width","value":120},{"id":"unit","value":"locale"},{"id":"custom.cellOptions","value":{"type":"auto"}}]},{"matcher":{"id":"byName","options":"Rows"},"properties":[{"id":"custom.width","value":100},{"id":"unit","value":"short"},{"id":"custom.cellOptions","value":{"type":"auto"}}]},

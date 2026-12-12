@@ -13,7 +13,7 @@ Pigsty provides **68 built-in dashboards** organized by module:
 | [node](node/)   | 10    | Host-level metrics (CPU, memory, disk, network, HAProxy, VIP)           |
 | [kafka](kafka/) | 4     | Kafka cluster, instance, topic, and consumer monitoring                 |
 | [redis](redis/) | 3     | Redis cluster and instance monitoring                                   |
-| [app](app/)     | 2     | Application dashboards (PostgreSQL logs analysis)                       |
+| [app](app/)     | 2     | PostgreSQL log overview and session analysis                            |
 | [minio](minio/) | 2     | MinIO S3-compatible storage monitoring                                  |
 | [mysql](mysql/) | 5     | MySQL fleet, cluster, instance, replication, and alert monitoring       |
 | -               | 1     | [pigsty.json](pigsty.json) - Main home dashboard                        |
@@ -35,7 +35,7 @@ Core PostgreSQL monitoring dashboards:
 | `pgsql-cluster`     | Single cluster view with all instances          |
 | `pgsql-instance`    | Single PostgreSQL instance detailed metrics     |
 | `pgsql-database`    | Single database metrics                         |
-| `pgsql-databases`   | Multiple databases comparison                   |
+| `pgsql-databases`   | One database across cluster members              |
 | `pgsql-table`       | Single table detailed metrics                   |
 | `pgsql-tables`      | Multiple tables comparison                      |
 | `pgsql-query`       | Query performance analysis (pg_stat_statements) |
@@ -44,7 +44,7 @@ Core PostgreSQL monitoring dashboards:
 | `pgsql-xacts`       | Transaction statistics                          |
 | `pgsql-replication` | Streaming replication metrics                   |
 | `pgsql-persist`     | Storage and persistence metrics                 |
-| `pgsql-proxy`       | Connection pooler metrics                       |
+| `pgsql-proxy`       | HAProxy routing for PostgreSQL services         |
 | `pgsql-pgbouncer`   | PgBouncer detailed metrics                      |
 | `pgsql-patroni`     | Patroni HA cluster status                       |
 | `pgsql-service`     | Service-level metrics                           |
@@ -203,9 +203,10 @@ Dashboards use the following Grafana data sources:
 
 To customize dashboards:
 
-1. Export existing dashboards: `./grafana.py dump .`
-2. Edit the JSON files as needed
-3. Reload dashboards: `./grafana.py load .`
+1. Export existing dashboards with `./grafana.py dump .`.
+2. Edit the JSON files as needed. For MySQL, edit [generate.py](mysql/generate.py) and regenerate the dashboards.
+3. Run `../../bin/check-grafana.py` from this directory to check panel IDs, layout, thresholds, and internal links offline. The check covers both classic dashboards and v2 tabs. Verify query results and rendered panels in Grafana.
+4. Reload dashboards with `./grafana.py load .`.
 
 On an infra node, imports read the inventory release from `/infra/dashboards/.pigsty-version`.
 From a checkout, `init` and `load` retain the release on the installed Home dashboard and use the

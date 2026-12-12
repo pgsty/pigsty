@@ -100,7 +100,7 @@
             "thresholdsStyle":{"mode":"off"}
           },
           "thresholds":{"mode":"absolute","steps":[{"color":"#c4895c","value":0}]},
-          "unit":"short"
+          "unit":"suffix: spans/s"
         }
       },
       "gridPos":{"h":6,"w":4,"x":20,"y":1},
@@ -132,14 +132,14 @@
       "id":212,
       "options":{"colorMode":"background_solid","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":12,"valueSize":18},"textMode":"value_and_name","wideLayout":true},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","exemplar":false,"expr":"sum(vt_storage_rows{ins=~\"$ins\"})","format":"time_series","instant":true,"interval":"","legendFormat":"Traces","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","exemplar":false,"expr":"sum(vt_storage_rows{ins=~\"$ins\"})","format":"time_series","instant":true,"interval":"","legendFormat":"Stored Spans","refId":"A"}],
       "title":"",
       "type":"stat"
     },
     {
       "datasource":{"type":"prometheus","uid":"$ds"},
       "description":"Current trace ingestion rate in spans per second",
-      "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"#c4895c","value":0}]},"unit":"short"}},
+      "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"#c4895c","value":0}]},"unit":"suffix: spans/s"}},
       "gridPos":{"h":3,"w":3,"x":6,"y":8},
       "id":213,
       "options":{"colorMode":"background_solid","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":12,"valueSize":18},"textMode":"value_and_name","wideLayout":true},
@@ -186,25 +186,25 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"$ds"},
-      "description":"Rate of incoming query requests",
+      "description":"HTTP requests per second to /select/ endpoints, including metadata queries.",
       "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"#c4895c","value":0}]},"unit":"reqps"}},
       "gridPos":{"h":3,"w":3,"x":18,"y":8},
       "id":217,
       "options":{"colorMode":"background_solid","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":12,"valueSize":18},"textMode":"value_and_name","wideLayout":true},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","exemplar":false,"expr":"sum(rate(vt_select_requests_total{ins=~\"$ins\"}[$__rate_interval]))","format":"time_series","instant":true,"interval":"","legendFormat":"Query Rate","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","exemplar":false,"expr":"sum(rate(vt_http_requests_total{ins=~\"$ins\", path=~\"/select/.*\"}[$__rate_interval]))","format":"time_series","instant":true,"interval":"","legendFormat":"Query Rate","refId":"A"}],
       "title":"",
       "type":"stat"
     },
     {
       "datasource":{"type":"prometheus","uid":"$ds"},
-      "description":"Number of active traces",
+      "description":"Queries currently running on the selected instance.",
       "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"#c4895c","value":0}]},"unit":"short"}},
       "gridPos":{"h":3,"w":3,"x":21,"y":8},
       "id":218,
       "options":{"colorMode":"background_solid","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":12,"valueSize":18},"textMode":"value_and_name","wideLayout":true},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","exemplar":false,"expr":"sum(vt_active_traces{ins=~\"$ins\"})","format":"time_series","instant":true,"interval":"","legendFormat":"Active Traces","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","exemplar":false,"expr":"sum(vt_concurrent_select_current{ins=~\"$ins\"})","format":"time_series","instant":true,"interval":"","legendFormat":"Active Queries","refId":"A"}],
       "title":"",
       "type":"stat"
     },
@@ -239,15 +239,15 @@
           "type":"stat"
         },{
           "datasource":{"type":"prometheus","uid":"$ds"},
-          "description":"Average ingestion rate of trace spans.",
-          "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"green","value":0}]},"unit":"short"}},
+          "description":"Insert requests per second, including OTLP trace export calls. A request can carry multiple spans.",
+          "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"green","value":0}]},"unit":"reqps"}},
           "gridPos":{"h":4,"w":5,"x":9,"y":12},
           "id":135,
           "maxDataPoints":100,
           "options":{"colorMode":"value","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"auto","wideLayout":true},
           "pluginVersion":"12.3.0",
-          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","exemplar":false,"expr":"sum(rate(vt_rows_ingested_total{ins=~\"$ins\"}[$__rate_interval]))","format":"time_series","instant":true,"interval":"","intervalFactor":1,"legendFormat":"total","refId":"A"}],
-          "title":"Insert req/s",
+          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","exemplar":false,"expr":"sum(rate(vt_http_requests_total{ins=~\"$ins\", path=~\"/insert/.*|/opentelemetry[.]proto[.]collector[.]trace[.]v1[.]TraceService/Export\"}[$__rate_interval]))","format":"time_series","instant":true,"interval":"","intervalFactor":1,"legendFormat":"total","refId":"A"}],
+          "title":"Insert Requests/s",
           "type":"stat"
         },{
           "datasource":{"type":"prometheus","uid":"$ds"},
@@ -276,18 +276,18 @@
         },{
           "datasource":{"type":"prometheus","uid":"$ds"},
           "description":"How many spans are ingested per second.",
-          "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"green","value":0}]},"unit":"short"}},
+          "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"green","value":0}]},"unit":"suffix: spans/s"}},
           "gridPos":{"h":4,"w":4,"x":0,"y":16},
           "id":144,
           "maxDataPoints":100,
           "options":{"colorMode":"value","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"auto","wideLayout":true},
           "pluginVersion":"12.3.0",
-          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","exemplar":false,"expr":"sum(rate(vt_storage_rows{ins=~\"$ins\"}[$__rate_interval]))","format":"time_series","instant":true,"interval":"","intervalFactor":1,"legendFormat":"total","refId":"A"}],
+          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","exemplar":false,"expr":"sum(rate(vt_rows_ingested_total{ins=~\"$ins\"}[$__rate_interval]))","format":"time_series","instant":true,"interval":"","intervalFactor":1,"legendFormat":"total","refId":"A"}],
           "title":"Ingested spans/s",
           "type":"stat"
         },{
           "datasource":{"type":"prometheus","uid":"$ds"},
-          "description":"The cumulative number of trace spans ingested over the last 24h. \n\nThe size is calculated before compression.",
+          "description":"Bytes of uncompressed trace data ingested over the last 24 hours.",
           "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"thresholds":{"mode":"absolute","steps":[{"color":"green","value":0}]},"unit":"bytes"}},
           "gridPos":{"h":4,"w":5,"x":4,"y":16},
           "id":139,
@@ -341,7 +341,7 @@
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":12},"id":222,"title":"Overview","type":"row"},
     {
       "datasource":{"type":"prometheus","uid":"$ds"},
-      "description":"Ingestion rate in number of trace spans and bytes per second.",
+      "description":"Incoming trace spans and bytes per second by ingestion type.",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"palette-classic"},
@@ -370,9 +370,9 @@
           },
           "min":0,
           "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
-          "unit":"short"
+          "unit":"suffix: spans/s"
         },
-        "overrides":[{"matcher":{"id":"byRegexp","options":"/.*(bytes)/"},"properties":[{"id":"custom.axisPlacement","value":"right"},{"id":"unit","value":"bytes"}]}]
+        "overrides":[{"matcher":{"id":"byRegexp","options":"/.*(bytes)/"},"properties":[{"id":"custom.axisPlacement","value":"right"},{"id":"unit","value":"binBps"}]}]
       },
       "gridPos":{"h":8,"w":12,"x":0,"y":13},
       "id":2,
@@ -518,7 +518,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"$ds"},
-      "description":"Amount of on-disk space occupied by all the data stored in the storage.\n\nSee how to [control disk usage](https://docs.victoriametrics.com/victoriatraces/#retention-by-disk-space-usage).",
+      "description":"Disk space used by stored data and its index on each instance.",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"palette-classic"},
@@ -556,7 +556,7 @@
       "id":6,
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["mean","lastNotNull","max"],"displayMode":"table","placement":"bottom","showLegend":true,"sortBy":"Last *","sortDesc":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"desc"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","expr":"max(vt_total_disk_space_bytes{ins=~\"$ins\"}) by (instance)","format":"time_series","interval":"","intervalFactor":1,"legendFormat":"{{instance}}","range":true,"refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","expr":"sum by (instance) (vt_data_size_bytes{ins=~\"$ins\"})","format":"time_series","interval":"","intervalFactor":1,"legendFormat":"{{instance}}","range":true,"refId":"A"}],
       "title":"Disk space usage",
       "type":"timeseries"
     },
@@ -970,7 +970,7 @@
                 "thresholdsStyle":{"mode":"off"}
               },
               "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
-              "unit":"bytes"
+              "unit":"binBps"
             },
             "overrides":[{"matcher":{"id":"byName","options":"read"},"properties":[{"id":"custom.transform","value":"negative-Y"}]}]
           },
@@ -1620,7 +1620,7 @@
           "id":86,
           "options":{"legend":{"calcs":["mean","lastNotNull","max"],"displayMode":"table","placement":"bottom","showLegend":true,"sortBy":"Last *","sortDesc":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "targets":[{"datasource":{"type":"prometheus","uid":"${ds}"},"editorMode":"code","exemplar":true,"expr":"max(vl_merge_duration_seconds{ins=~\"$ins\", quantile=\"0.9\"}) by (type) > 0","interval":"","legendFormat":"{{type}}","range":true,"refId":"A"}],
+          "targets":[{"datasource":{"type":"prometheus","uid":"${ds}"},"editorMode":"code","exemplar":true,"expr":"max(vt_merge_duration_seconds{ins=~\"$ins\", quantile=\"0.99\"}) by (type) > 0","interval":"","legendFormat":"{{type}}","range":true,"refId":"A"}],
           "title":"Merge duration p99 ($ins)",
           "type":"timeseries"
         },{
@@ -1662,7 +1662,7 @@
           "id":109,
           "options":{"legend":{"calcs":["mean","lastNotNull","max"],"displayMode":"table","placement":"bottom","showLegend":true,"sortBy":"Last *","sortDesc":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
           "pluginVersion":"12.3.0",
-          "targets":[{"datasource":{"type":"prometheus","uid":"${ds}"},"editorMode":"code","exemplar":true,"expr":"max(vl_merge_bytes{ins=~\"$ins\", quantile=\"0.99\"}) by (type) > 0","interval":"","legendFormat":"{{type}}","range":true,"refId":"A"}],
+          "targets":[{"datasource":{"type":"prometheus","uid":"${ds}"},"editorMode":"code","exemplar":true,"expr":"max(vt_merge_bytes{ins=~\"$ins\", quantile=\"0.99\"}) by (type) > 0","interval":"","legendFormat":"{{type}}","range":true,"refId":"A"}],
           "title":"Merge bytes p99 ($ins)",
           "type":"timeseries"
         }
@@ -1677,7 +1677,7 @@
       "panels":[
         {
           "datasource":{"type":"prometheus","uid":"$ds"},
-          "description":"Rate of incoming trace span insertion requests by endpoint path. This metric tracks the ingestion load on VictoriaTraces, including different insertion methods and protocols.\n\nHigher rates indicate increased trace span ingestion activity. Monitor for sudden spikes that might indicate new sources, application deployments, or potential issues requiring capacity planning. Sustained high rates may require scaling ingestion capacity.",
+          "description":"Incoming trace spans and bytes per second by ingestion type.",
           "fieldConfig":{
             "defaults":{
               "color":{"mode":"palette-classic"},
@@ -1706,9 +1706,9 @@
               },
               "min":0,
               "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
-              "unit":"short"
+              "unit":"suffix: spans/s"
             },
-            "overrides":[{"matcher":{"id":"byRegexp","options":"/.*(bytes)/"},"properties":[{"id":"custom.axisPlacement","value":"right"},{"id":"unit","value":"bytes"}]}]
+            "overrides":[{"matcher":{"id":"byRegexp","options":"/.*(bytes)/"},"properties":[{"id":"custom.axisPlacement","value":"right"},{"id":"unit","value":"binBps"}]}]
           },
           "gridPos":{"h":8,"w":12,"x":0,"y":41},
           "id":113,
@@ -1759,7 +1759,7 @@
           "id":117,
           "options":{"legend":{"calcs":["mean","lastNotNull","max"],"displayMode":"table","placement":"bottom","showLegend":true,"sortBy":"Last *","sortDesc":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"desc"}},
           "pluginVersion":"12.3.0",
-          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","expr":"sum(rate(vt_http_requests_total{ins=~\"$ins\",path=~\"^/(internal/)?insert.*\"}[$__rate_interval])) by (path) > 0","format":"time_series","interval":"","intervalFactor":1,"legendFormat":"{{path}}","range":true,"refId":"A"}],
+          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","expr":"sum(rate(vt_http_requests_total{ins=~\"$ins\",path=~\"^/(internal/)?insert.*|/opentelemetry[.]proto[.]collector[.]trace[.]v1[.]TraceService/Export\"}[$__rate_interval])) by (path) > 0","format":"time_series","interval":"","intervalFactor":1,"legendFormat":"{{path}}","range":true,"refId":"A"}],
           "title":"Insert request rate",
           "type":"timeseries"
         },{
@@ -1800,7 +1800,7 @@
           "id":103,
           "options":{"legend":{"calcs":["mean","lastNotNull","max"],"displayMode":"table","placement":"bottom","showLegend":true,"sortBy":"Last *","sortDesc":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"desc"}},
           "pluginVersion":"12.3.0",
-          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","expr":"max(vt_http_request_duration_seconds{ins=~\"$ins\", quantile=\"0.99\", path=~\"^/(internal/)?insert.*\"}) by (path) > 0","format":"time_series","intervalFactor":1,"legendFormat":"{{path}}","range":true,"refId":"A"}],
+          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","expr":"max(vt_http_request_duration_seconds{ins=~\"$ins\", quantile=\"0.99\", path=~\"^/(internal/)?insert.*|/opentelemetry[.]proto[.]collector[.]trace[.]v1[.]TraceService/Export\"}) by (path) > 0","format":"time_series","intervalFactor":1,"legendFormat":"{{path}}","range":true,"refId":"A"}],
           "title":"Insert duration p99",
           "type":"timeseries"
         },{
@@ -1842,7 +1842,7 @@
           "id":116,
           "options":{"legend":{"calcs":["mean","lastNotNull","max"],"displayMode":"table","placement":"bottom","showLegend":true,"sortBy":"Last *","sortDesc":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"desc"}},
           "pluginVersion":"12.3.0",
-          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","expr":"max(vt_http_request_duration_seconds{ins=~\"$ins\", quantile=\"0.99\", path=~\"^/(internal/)?insert.*\"}) by (path) > 0","format":"time_series","intervalFactor":1,"legendFormat":"{{path}}","range":true,"refId":"A"}],
+          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","expr":"max(vt_http_request_duration_seconds{ins=~\"$ins\", quantile=\"0.99\", path=~\"^/(internal/)?insert.*|/opentelemetry[.]proto[.]collector[.]trace[.]v1[.]TraceService/Export\"}) by (path) > 0","format":"time_series","intervalFactor":1,"legendFormat":"{{path}}","range":true,"refId":"A"}],
           "title":"Insert request duration p99 ($ins)",
           "type":"timeseries"
         },{
@@ -2052,7 +2052,7 @@
           "id":115,
           "options":{"legend":{"calcs":["mean","lastNotNull","max"],"displayMode":"table","placement":"bottom","showLegend":true,"sortBy":"Last *","sortDesc":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"desc"}},
           "pluginVersion":"12.3.0",
-          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","expr":"sum(vt_insert_flush_duration_seconds{ins=~\"$ins\", quantile=\"0.99\"}) by (type) > 0","format":"time_series","intervalFactor":1,"legendFormat":"{{type}}","range":true,"refId":"A"}],
+          "targets":[{"datasource":{"type":"prometheus","uid":"$ds"},"editorMode":"code","expr":"max(vt_insert_flush_duration_seconds{ins=~\"$ins\", quantile=\"0.99\"}) by (type) > 0","format":"time_series","intervalFactor":1,"legendFormat":"{{type}}","range":true,"refId":"A"}],
           "title":"Flush duration p99",
           "type":"timeseries"
         }
@@ -2276,7 +2276,7 @@
               "min":0,
               "noValue":"0",
               "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
-              "unit":"bytes"
+              "unit":"short"
             }
           },
           "gridPos":{"h":8,"w":12,"x":0,"y":43},

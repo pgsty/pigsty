@@ -108,9 +108,10 @@
       "id":203,
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":false},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"sum(grafana_stat_active_sessions{ins=~\"$ins\"})","format":"time_series","intervalFactor":1,"legendFormat":"Active Sessions","range":true,"refId":"A"}],
-      "title":"Active Sessions",
-      "type":"timeseries"
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"sum(grafana_stat_active_users{ins=~\"$ins\"})","format":"time_series","intervalFactor":1,"legendFormat":"Active Users","range":true,"refId":"A"}],
+      "title":"Active Users",
+      "type":"timeseries",
+      "description":"Active users reported by Grafana. A user can have multiple sessions."
     },
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":7},"id":221,"title":"Stats","type":"row"},
     {
@@ -363,15 +364,16 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]},
+          "unit":"reqps"
         }
       },
       "gridPos":{"h":5,"w":14,"x":10,"y":47},
       "id":95,
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"rate(grafana_plugin_request_total{ins=\"$ins\"}[1m])","legendFormat":"{{ plugin_id }}.{{ endpoint }}","range":true,"refId":"A"}],
-      "title":"Plugin QPS",
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"sum by (plugin_id, endpoint) (rate(grafana_plugin_request_total{ins=\"$ins\"}[$__rate_interval]))","legendFormat":"{{ plugin_id }} · {{ endpoint }}","range":true,"refId":"A"}],
+      "title":"Plugin Request Rate",
       "type":"timeseries"
     },
     {
@@ -403,15 +405,15 @@
             "thresholdsStyle":{"mode":"off"}
           },
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
-          "unit":"ms"
+          "unit":"s"
         }
       },
       "gridPos":{"h":5,"w":14,"x":10,"y":52},
       "id":96,
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"increase(grafana_plugin_request_duration_milliseconds_sum{ins=\"$ins\"}[1m]) /\nincrease(grafana_plugin_request_duration_milliseconds_count{ins=\"$ins\"}[1m])","legendFormat":"{{ plugin_id }}.{{ endpoint }}","range":true,"refId":"A"}],
-      "title":"Plugin RT",
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"sum by (plugin_id, endpoint) (rate(grafana_plugin_request_duration_seconds_sum{ins=\"$ins\"}[$__rate_interval])) / sum by (plugin_id, endpoint) (rate(grafana_plugin_request_duration_seconds_count{ins=\"$ins\"}[$__rate_interval]))","legendFormat":"{{ plugin_id }} · {{ endpoint }}","range":true,"refId":"A"}],
+      "title":"Mean Plugin Request Duration",
       "type":"timeseries"
     },
     {
@@ -442,16 +444,18 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]},
+          "unit":"reqps"
         }
       },
       "gridPos":{"h":5,"w":14,"x":10,"y":57},
       "id":93,
       "options":{"legend":{"calcs":[],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"rate(grafana_datasource_request_total{ins=\"$ins\"}[1m])","legendFormat":"{{ datasource }}:{{ method }}:{{ code }}","range":true,"refId":"A"}],
-      "title":"Data Source QPS",
-      "type":"timeseries"
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"sum by (plugin_id) (rate(grafana_plugin_request_total{ins=\"$ins\", endpoint=\"queryData\"}[$__rate_interval]))","legendFormat":"{{ plugin_id }}","range":true,"refId":"A"}],
+      "title":"Data Source Query Rate",
+      "type":"timeseries",
+      "description":"Grafana backend queryData calls grouped by data source plugin. A call may batch multiple queries."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
@@ -489,9 +493,10 @@
       "id":94,
       "options":{"legend":{"calcs":[],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"increase(grafana_datasource_request_duration_seconds_sum{ins=\"$ins\"}[1m]) / increase(grafana_datasource_request_duration_seconds_count{ins=\"$ins\"}[1m])","legendFormat":"{{ datasource }}:{{ method }}:{{ code }}","range":true,"refId":"A"}],
-      "title":"Data Source RT",
-      "type":"timeseries"
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"sum by (plugin_id) (rate(grafana_plugin_request_duration_seconds_sum{ins=\"$ins\", endpoint=\"queryData\"}[$__rate_interval])) / sum by (plugin_id) (rate(grafana_plugin_request_duration_seconds_count{ins=\"$ins\", endpoint=\"queryData\"}[$__rate_interval]))","legendFormat":"{{ plugin_id }}","range":true,"refId":"A"}],
+      "title":"Mean Data Source Query Duration",
+      "type":"timeseries",
+      "description":"Grafana backend queryData calls grouped by data source plugin. A call may batch multiple queries."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
@@ -522,16 +527,17 @@
             "thresholdsStyle":{"mode":"off"}
           },
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
-          "unit":"decbytes"
+          "unit":"bytes"
         }
       },
       "gridPos":{"h":5,"w":14,"x":10,"y":67},
       "id":97,
       "options":{"legend":{"calcs":[],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"increase(grafana_datasource_response_size_bytes_sum{ins=\"$ins\"}[1m]) / increase(grafana_datasource_response_size_bytes_count{ins=\"$ins\"}[1m])","legendFormat":"{{ datasource }}:{{ method }}:{{ code }}","range":true,"refId":"A"}],
-      "title":"Data Source Batch Size",
-      "type":"timeseries"
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","expr":"sum by (plugin_id) (rate(grafana_plugin_request_size_bytes_sum{ins=\"$ins\", endpoint=\"queryData\"}[$__rate_interval])) / sum by (plugin_id) (rate(grafana_plugin_request_size_bytes_count{ins=\"$ins\", endpoint=\"queryData\"}[$__rate_interval]))","legendFormat":"{{ plugin_id }}","range":true,"refId":"A"}],
+      "title":"Mean Data Source Request Size",
+      "type":"timeseries",
+      "description":"Grafana backend queryData calls grouped by data source plugin. A call may batch multiple queries. Size measures the request payload."
     }
   ],
   "preload":false,

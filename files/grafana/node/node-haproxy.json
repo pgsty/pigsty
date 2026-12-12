@@ -23,7 +23,7 @@
       },
       "gridPos":{"h":7,"w":6,"x":0,"y":1},
       "id":225,
-      "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"value_and_name","wideLayout":true},
+      "options":{"colorMode":"background","graphMode":"none","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":13,"valueSize":13},"textMode":"value_and_name","wideLayout":true},
       "pluginVersion":"13.4.0",
       "targets":[
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"1","instant":true,"interval":"","legendFormat":"Instance"  ,"queryType":"measurements","refId":"B" },
@@ -169,9 +169,10 @@
       "id":174,
       "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"auto","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"auto","wideLayout":true},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum(haproxy_backend_current_sessions{ins=\"$ins\", proxy!=\"stats\"})","interval":"","intervalFactor":1,"legendFormat":"Backends","metric":"","refId":"B","step":30}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum(haproxy_backend_current_sessions{ins=\"$ins\", proxy!=\"stats\"})","interval":"","intervalFactor":1,"legendFormat":"BE Sessions","metric":"","refId":"B","step":30}],
       "title":"",
-      "type":"stat"
+      "type":"stat",
+      "description":"Current backend sessions on the selected HAProxy instance, excluding the stats endpoint."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
@@ -180,9 +181,10 @@
       "id":175,
       "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"auto","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"auto","wideLayout":true},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum(haproxy_frontend_current_sessions{ins=\"$ins\"})","interval":"","intervalFactor":1,"legendFormat":"Frontend","metric":"","range":true,"refId":"B","step":30}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum(haproxy_frontend_current_sessions{ins=\"$ins\", proxy!=\"stats\"})","interval":"","intervalFactor":1,"legendFormat":"FE Sessions","metric":"","range":true,"refId":"B","step":30}],
       "title":"",
-      "type":"stat"
+      "type":"stat",
+      "description":"Current frontend sessions on the selected HAProxy instance, excluding the stats endpoint."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
@@ -212,103 +214,47 @@
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
       "fieldConfig":{
-        "defaults":{
-          "color":{"mode":"palette-classic"},
-          "custom":{
-            "axisBorderShow":false,
-            "axisCenteredZero":false,
-            "axisColorMode":"text",
-            "axisLabel":"",
-            "axisPlacement":"auto",
-            "barAlignment":0,
-            "barWidthFactor":0.6,
-            "drawStyle":"line",
-            "fillOpacity":50,
-            "gradientMode":"none",
-            "hideFrom":{"legend":false,"tooltip":false,"viz":false},
-            "insertNulls":false,
-            "lineInterpolation":"linear",
-            "lineWidth":1,
-            "pointSize":5,
-            "scaleDistribution":{"type":"linear"},
-            "showPoints":"never",
-            "showValues":false,
-            "spanNulls":true,
-            "stacking":{"group":"A","mode":"none"},
-            "thresholdsStyle":{"mode":"off"}
-          },
-          "max":2,
-          "min":-2,
-          "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]},
-          "unit":"short"
-        }
+        "defaults":{"color":{"mode":"palette-classic"},"custom":{"axisBorderShow":false,"axisCenteredZero":true,"axisColorMode":"text","axisLabel":"","axisPlacement":"auto","barAlignment":0,"barWidthFactor":0.6,"drawStyle":"line","fillOpacity":50,"gradientMode":"none","hideFrom":{"legend":false,"tooltip":false,"viz":false},"insertNulls":false,"lineInterpolation":"linear","lineWidth":1,"pointSize":5,"scaleDistribution":{"type":"linear"},"showPoints":"never","showValues":false,"spanNulls":false,"stacking":{"group":"A","mode":"none"},"thresholdsStyle":{"mode":"off"}},"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]},"unit":"short"},
+        "overrides":[{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.transform","value":"negative-Y"}]}]
       },
       "gridPos":{"h":5,"w":12,"x":0,"y":12},
       "id":85,
-      "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["min"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
+      "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["lastNotNull"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"count(haproxy_frontend_status{ins=\"$ins\", proxy!=\"stats\"} == 1)" ,"interval":"","intervalFactor":2,"legendFormat":"Frontends Up","refId":"A","step":60 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"- count(haproxy_backend_status{ins=\"$ins\", proxy!=\"stats\"} == 1)","interval":"","intervalFactor":2,"legendFormat":"Backends Up" ,"refId":"B","step":60 }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum(haproxy_frontend_status{ins=\"$ins\", proxy!=\"stats\", state=\"UP\"})" ,"interval":"","intervalFactor":2,"legendFormat":"Frontends Up","refId":"A","step":60 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"sum(haproxy_backend_status{ins=\"$ins\", proxy!=\"stats\", state=\"UP\"})","interval":"","intervalFactor":2,"legendFormat":"Backends Up" ,"refId":"B","step":60 }
       ],
       "title":"Service Status",
-      "type":"timeseries"
+      "type":"timeseries",
+      "description":"Number of frontends and backends in the UP state. Backends are plotted below zero."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
       "fieldConfig":{
-        "defaults":{
-          "color":{"mode":"palette-classic"},
-          "custom":{
-            "axisBorderShow":false,
-            "axisCenteredZero":false,
-            "axisColorMode":"text",
-            "axisLabel":"",
-            "axisPlacement":"auto",
-            "barAlignment":0,
-            "barWidthFactor":0.6,
-            "drawStyle":"line",
-            "fillOpacity":40,
-            "gradientMode":"opacity",
-            "hideFrom":{"legend":false,"tooltip":false,"viz":false},
-            "insertNulls":false,
-            "lineInterpolation":"linear",
-            "lineWidth":1,
-            "pointSize":5,
-            "scaleDistribution":{"type":"linear"},
-            "showPoints":"never",
-            "showValues":false,
-            "spanNulls":true,
-            "stacking":{"group":"A","mode":"none"},
-            "thresholdsStyle":{"mode":"off"}
-          },
-          "decimals":0,
-          "max":1,
-          "min":0,
-          "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]},
-          "unit":"short"
-        }
+        "defaults":{"color":{"mode":"palette-classic"},"custom":{"axisBorderShow":false,"axisCenteredZero":false,"axisColorMode":"text","axisLabel":"","axisPlacement":"auto","barAlignment":0,"barWidthFactor":0.6,"drawStyle":"line","fillOpacity":0,"gradientMode":"none","hideFrom":{"legend":false,"tooltip":false,"viz":false},"insertNulls":false,"lineInterpolation":"stepAfter","lineWidth":1,"pointSize":5,"scaleDistribution":{"type":"linear"},"showPoints":"never","showValues":false,"spanNulls":false,"stacking":{"group":"A","mode":"none"},"thresholdsStyle":{"mode":"off"}},"decimals":0,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"red","value":80}]},"unit":"short"}
       },
       "gridPos":{"h":5,"w":12,"x":12,"y":12},
       "id":187,
-      "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["min"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
+      "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["lastNotNull"],"displayMode":"table","placement":"right","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"max by (server) (haproxy_server_status{ins=\"$ins\", proxy!=\"stats\"})","interval":"","intervalFactor":2,"legendFormat":"{{ server }}","refId":"A","step":60}],
-      "title":"Server Status",
-      "type":"timeseries"
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"sum by (proxy) (haproxy_server_status{ins=\"$ins\", proxy!=\"stats\", state=\"UP\"})","interval":"","intervalFactor":2,"legendFormat":"{{ proxy }}","refId":"A","step":60}],
+      "title":"UP Servers by Service",
+      "type":"timeseries",
+      "description":"Number of servers in the UP state for each service on the selected proxy. Proxy Routes shows the individual servers."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Service map tells whether a server can be used as a specific service/role/svc.\ne.g Offline marks this server can be used as offline server",
+      "description":"Green means at least one proxy in the cluster reports this route as UP. Gray means no proxy reports it as UP. An empty cell means no route was reported.",
       "fieldConfig":{
-        "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"mode":"gradient","type":"color-background"},"footer":{"reducers":[]},"inspect":false,"minWidth":60},"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":0},{"color":"#e02f44bf","value":1}]}},
+        "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"mode":"gradient","type":"color-background"},"footer":{"reducers":[]},"inspect":false,"minWidth":60},"thresholds":{"mode":"absolute","steps":[{"color":"#e3e3e3e0","value":null},{"color":"#346f36cc","value":1}]}},
         "overrides":[{"matcher":{"id":"byName","options":"Server"},"properties":[{"id":"unit","value":"string"},{"id":"links","value":[{"title":"PGSQL Instance for ${__data.fields.Server}","url":"/d/pgsql-instance?var-ins=${__data.fields.Server}&${__url_time_range}"}]},{"id":"custom.minWidth","value":100}]}]
       },
       "gridPos":{"h":8,"w":24,"x":0,"y":17},
       "id":218,
       "options":{"cellHeight":"sm","showHeader":true,"showRowNumbers":false,"sortBy":[{"desc":false,"displayName":"Server"}],"zebraStriping":false},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (proxy,server) (\n    haproxy_server_current_sessions{cls=\"$cls\"}\n)","format":"time_series","instant":true,"interval":"","legendFormat":"","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (proxy, server) (haproxy_server_status{cls=\"$cls\", proxy!=\"stats\", state=\"UP\"})","format":"time_series","instant":true,"interval":"","legendFormat":"","refId":"A"}],
       "title":"Route Matrix",
       "transformations":[{"id":"labelsToFields","options":{"valueLabel":"proxy"}},{"id":"merge","options":{}},{"id":"organize","options":{"excludeByName":{"Time":true,"cls":true,"ins":true,"instance":true,"ip":true,"job":true},"indexByName":{"Time":1,"cls":6,"job":7,"server":0},"renameByName":{"proxy":"","server":"Server"}}}],
       "type":"table"
@@ -353,7 +299,8 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"bps"
         }
       },
       "gridPos":{"h":10,"w":12,"x":0,"y":33},
@@ -366,7 +313,7 @@
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},                 "expr":"sum(irate(haproxy_backend_bytes_in_total{ins=\"$ins\", proxy!=\"stats\"}[5m])*8) by (instance)"  ,"interval":"","intervalFactor":2,"legendFormat":"IN Back"  ,            "refId":"C","step":240 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},                 "expr":"sum(irate(haproxy_backend_bytes_out_total{ins=\"$ins\", proxy!=\"stats\"}[5m])*8) by (instance)" ,              "intervalFactor":2,"legendFormat":"OUT Back" ,            "refId":"D","step":240 }
       ],
-      "title":"Current total of incoming / outgoing bytes",
+      "title":"Incoming / Outgoing Traffic",
       "type":"timeseries"
     },
     {
@@ -456,7 +403,7 @@
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"sum(haproxy_backend_current_queue{ins=\"$ins\", proxy!=\"stats\"}) by (instance)"                       ,"interval":"","intervalFactor":2,"legendFormat":"Backend queued requests"    ,            "refId":"G","step":60 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"sum(irate(haproxy_backend_http_requests_total{ins=\"$ins\", proxy!=\"stats\"}[5m])) by (instance)"      ,"interval":"","intervalFactor":1,"legendFormat":"Backend requests"           ,"metric":"","refId":"H","step":30 }
       ],
-      "title":"Total received requests / responses",
+      "title":"Request and Response Rates / Queue Depth",
       "type":"timeseries"
     },
     {
@@ -495,8 +442,8 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"sum(irate(haproxy_frontend_current_sessions{ins=\"$ins\", proxy!=\"stats\"}[5m])) by (instance)","interval":"","intervalFactor":1,"legendFormat":"Frontend current sessions","metric":"","refId":"B","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"sum(irate(haproxy_backend_current_sessions{ins=\"$ins\", proxy!=\"stats\"}[5m])) by (instance)" ,"interval":"","intervalFactor":1,"legendFormat":"Backend current sessions" ,"metric":"","refId":"A","step":30 }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"sum(haproxy_frontend_current_sessions{ins=\"$ins\", proxy!=\"stats\"}) by (instance)","interval":"","intervalFactor":1,"legendFormat":"Frontend current sessions","metric":"","refId":"B","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"sum(haproxy_backend_current_sessions{ins=\"$ins\", proxy!=\"stats\"}) by (instance)" ,"interval":"","intervalFactor":1,"legendFormat":"Backend current sessions" ,"metric":"","refId":"A","step":30 }
       ],
       "title":"Number of active sessions",
       "type":"timeseries"
@@ -541,7 +488,7 @@
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_backend_connection_attempts_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Attempts {{ proxy }}","metric":"","refId":"B","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_backend_connection_errors_total{ins=\"$ins\", proxy!=\"stats\"}[5m])"  ,"interval":"","intervalFactor":2,"legendFormat":"Error {{ proxy }}"   ,            "refId":"A","step":60 }
       ],
-      "title":"Back - Total number of connections",
+      "title":"Back - Connection Attempts and Errors per Second",
       "type":"timeseries"
     },
     {
@@ -572,7 +519,8 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"bps"
         }
       },
       "gridPos":{"h":15,"w":12,"x":12,"y":54},
@@ -583,7 +531,7 @@
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_backend_bytes_in_total{ins=\"$ins\", proxy!=\"stats\"}[5m])*8" ,"interval":"","intervalFactor":1,"legendFormat":"IN {{ proxy }}" ,"metric":"haproxy_backend_","refId":"A","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_backend_bytes_out_total{ins=\"$ins\", proxy!=\"stats\"}[5m])*8","interval":"","intervalFactor":2,"legendFormat":"OUT {{ proxy }}",                            "refId":"B","step":60 }
       ],
-      "title":"Back - Current total of incoming / outgoing bytes",
+      "title":"Back - Incoming / Outgoing Traffic",
       "type":"timeseries"
     },
     {
@@ -614,7 +562,8 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"bps"
         }
       },
       "gridPos":{"h":15,"w":12,"x":0,"y":69},
@@ -625,7 +574,7 @@
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_frontend_bytes_in_total{ins=\"$ins\", proxy!=\"stats\"}[5m])*8" ,"interval":"","intervalFactor":1,"legendFormat":"IN {{ proxy }}" ,"metric":"","refId":"A","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_frontend_bytes_out_total{ins=\"$ins\", proxy!=\"stats\"}[5m])*8","interval":"","intervalFactor":2,"legendFormat":"OUT {{ proxy }}",            "refId":"B","step":60 }
       ],
-      "title":"Front - Current total of incoming / outgoing bytes",
+      "title":"Front - Incoming / Outgoing Traffic",
       "type":"timeseries"
     },
     {
@@ -667,7 +616,7 @@
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_frontend_connections_total{ins=\"$ins\", proxy!=\"stats\"}[5m])"       ,"interval":"","intervalFactor":1,"legendFormat":"Total {{ proxy }}" ,"metric":"haproxy_backe","refId":"B","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_frontend_denied_connections_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Denied {{ proxy }}","metric":"haproxy_backe","refId":"A","step":30 }
       ],
-      "title":"Front - Total number of connections",
+      "title":"Front - Connections per Second",
       "type":"timeseries"
     },
     {
@@ -706,7 +655,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_backend_connection_reuses_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":2,"legendFormat":"Reuses {{ proxy }}","refId":"C","step":60}],
-      "title":"Back - Total number of connections reuses",
+      "title":"Back - Connection Reuses per Second",
       "type":"timeseries"
     },
     {
@@ -785,10 +734,10 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_backend_sessions_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Total {{ proxy }}"         ,"metric":"","refId":"A","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_backend_sessions_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Sessions/s {{ proxy }}"         ,"metric":"","refId":"A","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_backend_current_sessions{ins=\"$ins\", proxy!=\"stats\"}"         ,"interval":"","intervalFactor":1,"legendFormat":"Current active {{ proxy }}","metric":"","refId":"B","step":30 }
       ],
-      "title":"Back - Total number of sessions",
+      "title":"Back - Session Rate and Active Sessions",
       "type":"timeseries"
     },
     {
@@ -827,11 +776,11 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_frontend_sessions_total{ins=\"$ins\", proxy!=\"stats\"}[5m])"       ,"interval":"","intervalFactor":1,"legendFormat":"Total {{ proxy }}"                                  ,"metric":"","refId":"A","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_frontend_denied_sessions_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Denied by \"tcp-request session\" rules {{ proxy }}","metric":"","refId":"B","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_frontend_sessions_total{ins=\"$ins\", proxy!=\"stats\"}[5m])"       ,"interval":"","intervalFactor":1,"legendFormat":"Sessions/s {{ proxy }}"                                  ,"metric":"","refId":"A","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_frontend_denied_sessions_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Denied/s {{ proxy }}","metric":"","refId":"B","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_frontend_current_sessions{ins=\"$ins\", proxy!=\"stats\"}"                ,"interval":"","intervalFactor":1,"legendFormat":"Current active {{ proxy }}"                         ,"metric":"","refId":"C","step":30 }
       ],
-      "title":"Front - Total number of sessions",
+      "title":"Front - Session Rates and Active Sessions",
       "type":"timeseries"
     },
     {
@@ -870,7 +819,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_backend_max_sessions{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Max {{ proxy }}"  ,"metric":"","refId":"A","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_backend_max_sessions{ins=\"$ins\", proxy!=\"stats\"}","interval":"","intervalFactor":1,"legendFormat":"Max {{ proxy }}"  ,"metric":"","refId":"A","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_backend_limit_sessions{ins=\"$ins\", proxy!=\"stats\"}"         ,"interval":"","intervalFactor":2,"legendFormat":"Limit {{ proxy }}",            "refId":"B","step":60 }
       ],
       "title":"Back - Maximum observed number of active sessions and limit",
@@ -912,7 +861,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_frontend_max_sessions{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Max {{ proxy }}"  ,"metric":"","refId":"A","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_frontend_max_sessions{ins=\"$ins\", proxy!=\"stats\"}","interval":"","intervalFactor":1,"legendFormat":"Max {{ proxy }}"  ,"metric":"","refId":"A","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_frontend_limit_sessions{ins=\"$ins\", proxy!=\"stats\"}"         ,"interval":"","intervalFactor":2,"legendFormat":"Limit {{ proxy }}",            "refId":"B","step":60 }
       ],
       "title":"Front - Maximum observed number of active sessions and limit",
@@ -1027,7 +976,8 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"s"
         }
       },
       "gridPos":{"h":13,"w":12,"x":0,"y":139},
@@ -1035,7 +985,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_backend_last_session_seconds{ins=\"$ins\", proxy!=\"stats\"}","interval":"","intervalFactor":1,"legendFormat":"{{ proxy }}","metric":"","refId":"A","step":30}],
-      "title":"Back - Last session assigned",
+      "title":"Back - Seconds Since Last Session",
       "type":"timeseries"
     },
     {
@@ -1117,7 +1067,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_backend_check_up_down_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"{{ proxy }}","metric":"","refId":"A","step":30}],
-      "title":"Back - Total number of UP->DOWN transitions",
+      "title":"Back - UP to DOWN Transitions per Second",
       "type":"timeseries"
     },
     {
@@ -1187,15 +1137,16 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"s"
         }
       },
       "gridPos":{"h":14,"w":12,"x":0,"y":167},
       "id":142,
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_backend_last_session_seconds{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"{{ proxy }}","metric":"","refId":"A","step":30}],
-      "title":"Back - Number of seconds since last session assigned to server/backend",
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_backend_check_last_change_seconds{ins=\"$ins\", proxy!=\"stats\"}","interval":"","intervalFactor":1,"legendFormat":"{{ proxy }}","metric":"","refId":"A","step":30}],
+      "title":"Back - Seconds Since Last State Change",
       "type":"timeseries"
     },
     {
@@ -1266,7 +1217,8 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"bps"
         }
       },
       "gridPos":{"h":13,"w":8,"x":0,"y":182},
@@ -1277,7 +1229,7 @@
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_server_bytes_in_total{ins=\"$ins\", proxy!=\"stats\"}[5m])*8" ,"interval":"","intervalFactor":1,"legendFormat":"IN {{ proxy }} / {{ server }}" ,"metric":"","refId":"A","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_server_bytes_out_total{ins=\"$ins\", proxy!=\"stats\"}[5m])*8","interval":"","intervalFactor":2,"legendFormat":"OUT {{ proxy }} / {{ server }}",            "refId":"B","step":60 }
       ],
-      "title":"Server - Current total of incoming / outgoing bytes",
+      "title":"Server - Incoming / Outgoing Traffic",
       "type":"timeseries"
     },
     {
@@ -1320,7 +1272,7 @@
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_server_connection_errors_total{ins=\"$ins\", proxy!=\"stats\"}[5m])"  ,"interval":"","intervalFactor":2,"legendFormat":"Error {{ proxy }} / {{ server }}"   ,            "refId":"A","step":60 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_server_connection_reuses_total{ins=\"$ins\", proxy!=\"stats\"}[5m])"  ,"interval":"","intervalFactor":2,"legendFormat":"Reuses {{ proxy }} / {{ server }}"  ,            "refId":"C","step":60 }
       ],
-      "title":"Server - Total number of connections",
+      "title":"Server - Connection Attempts, Errors and Reuses per Second",
       "type":"timeseries"
     },
     {
@@ -1359,7 +1311,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_server_current_queue{ins=\"$ins\", proxy!=\"stats\"}[5m])",            "interval":"","intervalFactor":1,"legendFormat":"Current {{ proxy }} / {{ server }}","metric":"","refId":"A","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_current_queue{ins=\"$ins\", proxy!=\"stats\"}",            "interval":"","intervalFactor":1,"legendFormat":"Current {{ proxy }} / {{ server }}","metric":"","refId":"A","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_max_queue{ins=\"$ins\", proxy!=\"stats\"}"               ,"hide":true,"interval":"","intervalFactor":1,"legendFormat":"Max {{ proxy }} / {{ server }}"    ,"metric":"","refId":"B","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_queue_limit{ins=\"$ins\", proxy!=\"stats\"}"             ,            "interval":"","intervalFactor":1,"legendFormat":"Limit {{ proxy }} / {{ server }}"  ,"metric":"","refId":"C","step":30 }
       ],
@@ -1404,11 +1356,11 @@
       "pluginVersion":"13.4.0",
       "targets":[
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_current_sessions{ins=\"$ins\", proxy!=\"stats\"}"         ,"hide":true,"interval":"","intervalFactor":1,"legendFormat":"Current {{ proxy }} / {{ server }}","metric":"","refId":"A","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_server_sessions_total{ins=\"$ins\", proxy!=\"stats\"}[5m])",            "interval":"","intervalFactor":1,"legendFormat":"Total {{ proxy }} / {{ server }}"  ,"metric":"","refId":"B","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_server_max_sessions{ins=\"$ins\", proxy!=\"stats\"}[5m])"  ,"hide":true,"interval":"","intervalFactor":1,"legendFormat":"Max {{ proxy }} / {{ server }}"    ,"metric":"","refId":"C","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_server_sessions_total{ins=\"$ins\", proxy!=\"stats\"}[5m])",            "interval":"","intervalFactor":1,"legendFormat":"Sessions/s {{ proxy }} / {{ server }}"  ,"metric":"","refId":"B","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_max_sessions{ins=\"$ins\", proxy!=\"stats\"}"  ,"hide":true,"interval":"","intervalFactor":1,"legendFormat":"Max {{ proxy }} / {{ server }}"    ,"metric":"","refId":"C","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_limit_sessions{ins=\"$ins\", proxy!=\"stats\"}"           ,            "interval":"","intervalFactor":1,"legendFormat":"Limit {{ proxy }} / {{ server }}"  ,"metric":"","refId":"D","step":30 }
       ],
-      "title":"Server - Number of active sessions",
+      "title":"Server - Sessions, Limits and Session Rate",
       "type":"timeseries"
     },
     {
@@ -1447,10 +1399,10 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_max_session_rate{ins=\"$ins\", proxy!=\"stats\"}"  ,"interval":"","intervalFactor":1,"legendFormat":"Rate {{ proxy }} / {{ server }}" ,"metric":"","refId":"A","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_max_session_rate{ins=\"$ins\", proxy!=\"stats\"}"  ,"interval":"","intervalFactor":1,"legendFormat":"Peak {{ proxy }} / {{ server }}" ,"metric":"","refId":"A","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_limit_session_rate{ins=\"$ins\", proxy!=\"stats\"}","interval":"","intervalFactor":1,"legendFormat":"Limit {{ proxy }} / {{ server }}","metric":"","refId":"B","step":30 }
       ],
-      "title":"Server - Number of sessions per second and limit",
+      "title":"Server - Peak Session Rate and Limit",
       "type":"timeseries"
     },
     {
@@ -1524,7 +1476,8 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"s"
         }
       },
       "gridPos":{"h":15,"w":12,"x":0,"y":213},
@@ -1571,10 +1524,10 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"increase(haproxy_server_check_failures_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Total number of failed check {{ proxy }} / {{ server }}"        ,"metric":"","refId":"A","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"increase(haproxy_server_check_up_down_total{ins=\"$ins\", proxy!=\"stats\"}[5m])" ,"interval":"","intervalFactor":1,"legendFormat":"Total number of UP->DOWN transitions {{ proxy }} / {{ server }}","metric":"","refId":"B","step":30 }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"increase(haproxy_server_check_failures_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Failed checks {{ proxy }} / {{ server }}"        ,"metric":"","refId":"A","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"increase(haproxy_server_check_up_down_total{ins=\"$ins\", proxy!=\"stats\"}[5m])" ,"interval":"","intervalFactor":1,"legendFormat":"UP to DOWN {{ proxy }} / {{ server }}","metric":"","refId":"B","step":30 }
       ],
-      "title":"Server - Checks history",
+      "title":"Server - Check Failures and State Changes (5m)",
       "type":"timeseries"
     },
     {
@@ -1613,7 +1566,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_server_connection_errors_total{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"{{ proxy }} / {{ server }}","metric":"","refId":"A","step":30}],
-      "title":"Server - Total of connection errors",
+      "title":"Server - Connection Errors per Second",
       "type":"timeseries"
     },
     {
@@ -1644,7 +1597,8 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"percent"
         }
       },
       "gridPos":{"h":15,"w":12,"x":12,"y":228},
@@ -1691,7 +1645,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_loadbalanced_total{ins=\"$ins\", proxy!=\"stats\"}","interval":"","intervalFactor":1,"legendFormat":"Total number of times a service was selected {{ proxy }} / {{ server }}","metric":"","refId":"A","step":30}],
-      "title":"Server - Loadbalanced",
+      "title":"Server - Total Load-Balanced Requests",
       "type":"timeseries"
     },
     {
@@ -1761,15 +1715,16 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"s"
         }
       },
       "gridPos":{"h":9,"w":24,"x":0,"y":258},
       "id":144,
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_server_last_session_seconds{ins=\"$ins\", proxy!=\"stats\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"{{ proxy }} / {{ server }}","metric":"","refId":"A","step":30}],
-      "title":"Server - Number of seconds since last session assigned to server/backend",
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_server_last_session_seconds{ins=\"$ins\", proxy!=\"stats\"}","interval":"","intervalFactor":1,"legendFormat":"{{ proxy }} / {{ server }}","metric":"","refId":"A","step":30}],
+      "title":"Server - Seconds Since Last Session",
       "type":"timeseries"
     },
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":267},"id":241,"title":"HAProxy Process","type":"row"},
@@ -1801,7 +1756,8 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"bytes"
         }
       },
       "gridPos":{"h":13,"w":12,"x":0,"y":268},
@@ -1810,8 +1766,8 @@
       "pluginVersion":"13.4.0",
       "targets":[
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_max_memory_bytes{ins=\"$ins\"}"               ,"interval":"","intervalFactor":1,"legendFormat":"Per-process memory limit (in bytes); 0=unset"        ,"metric":"","refId":"A","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_pool_allocated_bytes{ins=\"$ins\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Total amount of memory allocated in pools (in bytes)","metric":"","refId":"B","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_pool_used_bytes{ins=\"$ins\"}[5m])"     ,"interval":"","intervalFactor":1,"legendFormat":"Total amount of memory used in pools (in bytes)"     ,"metric":"","refId":"C","step":30 }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_pool_allocated_bytes{ins=\"$ins\"}","interval":"","intervalFactor":1,"legendFormat":"Total amount of memory allocated in pools (in bytes)","metric":"","refId":"B","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_pool_used_bytes{ins=\"$ins\"}"     ,"interval":"","intervalFactor":1,"legendFormat":"Total amount of memory used in pools (in bytes)"     ,"metric":"","refId":"C","step":30 }
       ],
       "title":"Process - Memory",
       "type":"timeseries"
@@ -1852,7 +1808,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_current_tasks{ins=\"$ins\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Current number of tasks"                 ,"metric":"","refId":"A","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_current_tasks{ins=\"$ins\"}","interval":"","intervalFactor":1,"legendFormat":"Current number of tasks"                 ,"metric":"","refId":"A","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_current_run_queue{ins=\"$ins\"}"       ,"interval":"","intervalFactor":1,"legendFormat":"Current number of tasks in the run-queue","metric":"","refId":"B","step":30 },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_stopping{ins=\"$ins\"}"                ,"interval":"","intervalFactor":1,"legendFormat":"Non zero means stopping in progress"     ,"metric":"","refId":"C","step":30 }
       ],
@@ -1896,7 +1852,7 @@
       "pluginVersion":"13.4.0",
       "targets":[
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_max_fds{ins=\"$ins\"}"    ,"interval":"","intervalFactor":1,"legendFormat":"Maximum number of open file descriptors; 0=unset","metric":"","refId":"A","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_max_sockets{ins=\"$ins\"}","interval":"","intervalFactor":1,"legendFormat":"Maximum numer of open sockets"                   ,"metric":"","refId":"B","step":30 }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_max_sockets{ins=\"$ins\"}","interval":"","intervalFactor":1,"legendFormat":"Maximum number of open sockets"                   ,"metric":"","refId":"B","step":30 }
       ],
       "title":"Process - Maximum open files / sockets",
       "type":"timeseries"
@@ -1938,8 +1894,8 @@
       "pluginVersion":"13.4.0",
       "targets":[
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_max_pipes{ins=\"$ins\"}"                  ,"interval":"","intervalFactor":1,"legendFormat":"Configured maximum number of pipes","metric":"","refId":"A","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_pipes_used_total{ins=\"$ins\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Number of pipes in used"           ,"metric":"","refId":"B","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_pipes_free_total{ins=\"$ins\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Number of pipes unused"            ,"metric":"","refId":"C","step":30 }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_pipes_used_total{ins=\"$ins\"}","interval":"","intervalFactor":1,"legendFormat":"Pipes in use"           ,"metric":"","refId":"B","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_pipes_free_total{ins=\"$ins\"}","interval":"","intervalFactor":1,"legendFormat":"Unused pipes"            ,"metric":"","refId":"C","step":30 }
       ],
       "title":"Process - Pipes",
       "type":"timeseries"
@@ -2019,7 +1975,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_pool_failures_total{ins=\"$ins\"}","interval":"","intervalFactor":1,"legendFormat":"Total number of failed pool allocations","metric":"","refId":"A","step":30}],
-      "title":"Process - Pool allocations",
+      "title":"Process - Failed Pool Allocations",
       "type":"timeseries"
     },
     {
@@ -2050,7 +2006,8 @@
             "stacking":{"group":"A","mode":"none"},
             "thresholdsStyle":{"mode":"off"}
           },
-          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]}
+          "thresholds":{"mode":"absolute","steps":[{"color":"green","value":0},{"color":"red","value":80}]},
+          "unit":"percent"
         }
       },
       "gridPos":{"h":13,"w":12,"x":0,"y":307},
@@ -2097,9 +2054,9 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_jobs{ins=\"$ins\"}[5m])"            ,"interval":"","intervalFactor":1,"legendFormat":"Current number of active jobs (listeners, sessions, open devices)"     ,"metric":"","refId":"A","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_unstoppable_jobs{ins=\"$ins\"}[5m])","interval":"","intervalFactor":1,"legendFormat":"Current number of active jobs that can't be stopped during a soft stop","metric":"","refId":"B","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_listeners{ins=\"$ins\"}[5m])"       ,"interval":"","intervalFactor":1,"legendFormat":"Current number of active listeners"                                    ,"metric":"","refId":"C","step":30 }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_jobs{ins=\"$ins\"}"            ,"interval":"","intervalFactor":1,"legendFormat":"Current number of active jobs (listeners, sessions, open devices)"     ,"metric":"","refId":"A","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_unstoppable_jobs{ins=\"$ins\"}","interval":"","intervalFactor":1,"legendFormat":"Current number of active jobs that can't be stopped during a soft stop","metric":"","refId":"B","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_listeners{ins=\"$ins\"}"       ,"interval":"","intervalFactor":1,"legendFormat":"Current number of active listeners"                                    ,"metric":"","refId":"C","step":30 }
       ],
       "title":"Process - Jobs",
       "type":"timeseries"
@@ -2182,7 +2139,7 @@
       "options":{"legend":{"calcs":[],"displayMode":"list","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"single","sort":"none"}},
       "pluginVersion":"13.4.0",
       "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_dropped_logs_total{ins=\"$ins\"}","interval":"","intervalFactor":1,"legendFormat":"Total number of dropped logs","metric":"","refId":"A","step":30}],
-      "title":"Process - Logs",
+      "title":"Process - Dropped Logs",
       "type":"timeseries"
     },
     {
@@ -2265,10 +2222,10 @@
       "pluginVersion":"13.4.0",
       "targets":[
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"haproxy_process_current_connections{ins=\"$ins\"}"         ,"hide":true,"interval":"","intervalFactor":1,"legendFormat":"Number of active sessions"             ,"metric":"","refId":"A","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_connections_total{ins=\"$ins\"}[5m])",            "interval":"","intervalFactor":1,"legendFormat":"Total number of created sessions"      ,"metric":"","refId":"B","step":30 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_requests_total{ins=\"$ins\"}[5m])"   ,            "interval":"","intervalFactor":1,"legendFormat":"Total number of requests (TCP or HTTP)","metric":"","refId":"C","step":30 }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_connections_total{ins=\"$ins\"}[5m])",            "interval":"","intervalFactor":1,"legendFormat":"Connections/s"      ,"metric":"","refId":"B","step":30 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"expr":"irate(haproxy_process_requests_total{ins=\"$ins\"}[5m])"   ,            "interval":"","intervalFactor":1,"legendFormat":"Requests/s","metric":"","refId":"C","step":30 }
       ],
-      "title":"Process - Total sessions / requests",
+      "title":"Process - Connections and Requests per Second",
       "type":"timeseries"
     },
     {
@@ -2421,7 +2378,7 @@
       "options":{"dedupStrategy":"none","enableInfiniteScrolling":false,"enableLogDetails":true,"fontSize":"small","prettifyLogMessage":false,"showCommonLabels":false,"showControls":true,"showFieldSelector":false,"showLabels":true,"showLevel":true,"showLogAttributes":true,"showTime":true,"sortOrder":"Descending","timestampResolution":"ms","unwrappedColumns":false,"wrapLogMessage":false},
       "pluginVersion":"13.4.0",
       "targets":[{"datasource":{"type":"victoriametrics-logs-datasource","uid":"ds-vlogs"},"editorMode":"code","expr":"ip:$ip job:syslog _msg:~\"haproxy\" NOT app:haproxy | fields _time,level,unit,_msg","instant":false,"legendFormat":"","queryType":"instant","range":true,"refId":"A"}],
-      "title":"Search Haproxy in Syslog",
+      "title":"Search HAProxy in Syslog",
       "type":"logs"
     }
   ],
@@ -2493,7 +2450,7 @@
         "current":{},
         "datasource":{"type":"prometheus","uid":"ds-prometheus"},
         "definition":"label_values(haproxy_process_idle_time_percent{ins=\"$ins\"} , instance)",
-        "description":"Unique instance identifier (e.g pg-meta-1)",
+        "description":"IP address of the selected proxy",
         "hide":2,
         "includeAll":false,
         "label":"IP",

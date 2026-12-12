@@ -228,7 +228,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Append rate per partition (`rate(kafka_topic_partition_current_offset)` clamped \u22650, deduplicated). With keyed producers, persistent imbalance here is key skew \u2014 the hottest partition caps effective topic throughput and consumer parallelism.",
+      "description":"Estimated log-end offset growth per partition. The slope is calculated over the rate interval, deduplicated across exporters and clamped at zero.",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"palette-classic"},
@@ -265,7 +265,7 @@
       "id":15,
       "options":{"legend":{"calcs":["lastNotNull","mean","max"],"displayMode":"table","placement":"bottom","showLegend":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"desc"}},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max without (ins, ip, instance) (clamp_min(rate(kafka_topic_partition_current_offset{job=\"$job\",cls=\"$cls\",topic=\"$topic\"}[$__rate_interval]), 0))","instant":false,"interval":"","legendFormat":"partition {{partition}}","range":true,"refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"max without (ins, ip, instance) (clamp_min(deriv(kafka_topic_partition_current_offset{job=\"$job\",cls=\"$cls\",topic=\"$topic\"}[$__rate_interval]), 0))","instant":false,"interval":"","legendFormat":"partition {{partition}}","range":true,"refId":"A"}],
       "title":"Partition Append Rate",
       "type":"timeseries"
     },
@@ -694,12 +694,7 @@
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"none"
         },
-        "overrides":[
-          { "matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"custom.fillOpacity","value":70},{"id":"mappings","value":[{"options":{"1":{"index":0,"text":"Firing\ud83d\udd25"}},"type":"value"}]}]                                                                                        },
-          { "matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.fillOpacity","value":30},{"id":"color","value":{"fixedColor":"rgba(128, 128, 128, 0.5)","mode":"fixed"}},{"id":"mappings","value":[{"options":{"1":{"color":"gray","index":0,"text":"Pend\u23f0"}},"type":"value"}]}] },
-          { "matcher":{"id":"byName","options":"Alert"}  ,"properties":[{"id":"color","value":{"fixedColor":"#cc4637d9","mode":"fixed"}}]                                                                                                                                                                   },
-          { "matcher":{"id":"byType","options":"time"}   ,"properties":[{"id":"custom.axisPlacement","value":"auto"}]                                                                                                                                                                                       }
-        ]
+        "overrides":[{"matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"custom.fillOpacity","value":70},{"id":"mappings","value":[{"options":{"1":{"index":0,"text":"Firing🔥"}},"type":"value"}]}]},{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.fillOpacity","value":30},{"id":"color","value":{"fixedColor":"rgba(128, 128, 128, 0.5)","mode":"fixed"}},{"id":"mappings","value":[{"options":{"1":{"color":"gray","index":0,"text":"Pend⏰"}},"type":"value"}]}]},{"matcher":{"id":"byName","options":"Alert"},"properties":[{"id":"color","value":{"fixedColor":"#cc4637d9","mode":"fixed"}}]},{"matcher":{"id":"byType","options":"time"},"properties":[{"id":"custom.axisPlacement","value":"auto"}]},{"matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[]}]}]
       },
       "gridPos":{"h":5,"w":24,"x":0,"y":56},
       "id":200,

@@ -46,7 +46,7 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Service among cluster. Number of routes from proxy to server",
+      "description":"Sessions and UP routes per service across all proxies in this cluster.",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]}},
         "overrides":[
@@ -71,7 +71,7 @@
       "pluginVersion":"13.4.0",
       "targets":[
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (proxy) (haproxy_backend_current_sessions{proxy=~\"$pg_cls-.*\"})","format":"table","instant":true,"interval":"","legendFormat":"","refId":"A" },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (proxy) (haproxy_server_status{proxy=~\"$pg_cls-.*\"})"           ,"format":"table","instant":true,"interval":"","legendFormat":"","refId":"B" }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (proxy) (haproxy_server_status{state=\"UP\", proxy=~\"$pg_cls-.*\"})"           ,"format":"table","instant":true,"interval":"","legendFormat":"","refId":"B" }
       ],
       "title":"",
       "transformations":[{"id":"seriesToColumns","options":{"byField":"proxy"}},{"id":"organize","options":{"excludeByName":{"Time":true,"Time 1":true,"Time 2":true,"Value":false},"indexByName":{"Time 1":3,"Time 2":4,"Value #A":2,"Value #B":1,"proxy":0},"renameByName":{"Time":"","Value":"Session","Value #A":"Session","Value #B":"Route","proxy":"Service"}}}],
@@ -225,7 +225,7 @@
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":21},"id":105,"title":"HAProxy for ${svc}","type":"row"},
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"All haproxy instances in this cluster ${cls}",
+      "description":"Sessions and UP backend routes per proxy for the selected service.",
       "fieldConfig":{
         "defaults":{"color":{"mode":"thresholds"},"custom":{"align":"center","cellOptions":{"type":"auto"},"footer":{"reducers":[]},"inspect":false},"max":1.2,"min":0,"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]}},
         "overrides":[
@@ -266,7 +266,7 @@
       "targets":[
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"min by (ins) (haproxy_up{cls=\"$cls\"})"                                                      ,"format":"table","instant":true,"interval":"","legendFormat":"","refId":"D" },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},                    "exemplar":false,"expr":"sum without (proxy) (haproxy_backend_current_sessions{cls=\"$cls\", proxy=\"$svc\"})"         ,"format":"table","instant":true,"interval":"","legendFormat":"","refId":"A" },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins,ip) (haproxy_server_status{cls=\"$cls\", proxy=\"$svc\"})"                        ,"format":"table","instant":true,"interval":"","legendFormat":"","refId":"B" },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (ins,ip) (haproxy_server_status{state=\"UP\", cls=\"$cls\", proxy=\"$svc\"})"                        ,"format":"table","instant":true,"interval":"","legendFormat":"","refId":"B" },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},                    "exemplar":false,"expr":"max by (ins) ((100 - haproxy_process_idle_time_percent{cls=\"$cls\", proxy=\"$svc\"}))  / 100","format":"table","instant":true,"interval":"","legendFormat":"","refId":"C" }
       ],
       "title":"",
@@ -416,7 +416,7 @@
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":34},"id":106,"title":"PG Server for ${svc}","type":"row"},
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"All postgres instance among this cluster",
+      "description":"UP routes, server weight and sessions per backend for the selected service.",
       "fieldConfig":{
         "defaults":{"custom":{"align":"center","cellOptions":{"type":"auto"},"filterable":false,"footer":{"reducers":[]},"inspect":false},"thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]}},
         "overrides":[
@@ -449,7 +449,7 @@
       "options":{"cellHeight":"sm","showHeader":true,"showRowNumbers":false,"sortBy":[{"desc":false,"displayName":"Server"}],"zebraStriping":false},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (server)(haproxy_server_status{proxy=~\"$svc\"})"           ,"format":"table","instant":true,"interval":"","legendFormat":"Route","refId":"A" },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum by (server)(haproxy_server_status{state=\"UP\", proxy=~\"$svc\"})"           ,"format":"table","instant":true,"interval":"","legendFormat":"Route","refId":"A" },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},                    "exemplar":false,"expr":"max by (server) (haproxy_server_weight{proxy=~\"$svc\"})"          ,"format":"table","instant":true,"interval":"","legendFormat":""     ,"refId":"B" },
         { "datasource":{"type":"prometheus","uid":"ds-prometheus"},                    "exemplar":false,"expr":"sum by (server) (haproxy_server_current_sessions{proxy=~\"$svc\"})","format":"table","instant":true,"interval":"","legendFormat":""     ,"refId":"C" }
       ],

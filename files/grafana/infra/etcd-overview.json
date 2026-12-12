@@ -11,7 +11,7 @@
     {"collapsed":false,"gridPos":{"h":1,"w":24,"x":0,"y":0},"id":168,"title":"Overview","type":"row"},
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
-      "description":"Members: total number of instances in this cluster\n\nQuorum: minimum alive instances required, calculated as floor(total members / 2) + 1\n\nTolerance: max failed nodes allowed, calculated as members - quorum",
+      "description":"Scraped is the number of reachable scrape targets. Quorum and failure tolerance assume one configured target per voting member. Learners and incomplete discovery can invalidate this estimate.",
       "fieldConfig":{"defaults":{"color":{"mode":"thresholds"},"noValue":"N/A","thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},"unit":"none"}},
       "gridPos":{"h":7,"w":3,"x":0,"y":1},
       "id":129,
@@ -19,10 +19,10 @@
       "options":{"colorMode":"background","graphMode":"none","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":18,"valueSize":32},"textMode":"auto","wideLayout":true},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(etcd_up{job=\"etcd\", cls=\"$cls\"})"                                                                          ,"format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"Instance" ,"range":false,"refId":"D","step":600 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(etcd_server_id{job=\"etcd\", cls=\"$cls\"})"                                                                   ,"format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"Members"  ,"range":false,"refId":"B","step":600 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"ceil(count(etcd_server_id{job=\"etcd\", cls=\"$cls\"})/ 2 + 0.1)"                                                    ,"format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"Quorum"   ,"range":false,"refId":"A","step":600 },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(etcd_server_id{job=\"etcd\", cls=\"$cls\"}) - ceil(count(etcd_server_id{job=\"etcd\", cls=\"$cls\"})/ 2 + 0.1)","format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"Tolerance","range":false,"refId":"C","step":600 }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"sum(up{job=\"etcd\", cls=\"$cls\"})"                                                                          ,"format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"Scraped" ,"range":false,"refId":"D","step":600 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(up{job=\"etcd\", cls=\"$cls\"})"                                                                   ,"format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"Targets"  ,"range":false,"refId":"B","step":600 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"ceil(count(up{job=\"etcd\", cls=\"$cls\"})/ 2 + 0.1)"                                                    ,"format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"Est. Quorum"   ,"range":false,"refId":"A","step":600 },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(up{job=\"etcd\", cls=\"$cls\"}) - ceil(count(up{job=\"etcd\", cls=\"$cls\"})/ 2 + 0.1)","format":"time_series","instant":true,"intervalFactor":2,"legendFormat":"Est. Tolerance","range":false,"refId":"C","step":600 }
       ],
       "title":"ETCD Spec",
       "type":"stat"
@@ -358,16 +358,16 @@
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
       "fieldConfig":{
-        "defaults":{"color":{"mode":"thresholds"},"decimals":0,"max":1,"min":0,"noValue":"OK","thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#fcdb72","value":1},{"color":"#f79f64","value":4},{"color":"#b783af","value":8},{"color":"text","value":16}]},"unit":"none"},
+        "defaults":{"color":{"mode":"thresholds"},"decimals":0,"max":1,"min":0,"noValue":"OK","thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#865910","value":1},{"color":"#99491f","value":4},{"color":"#824d7e","value":8},{"color":"text","value":16}]},"unit":"none"},
         "overrides":[{"matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"links","value":[{"targetBlank":true,"title":"Pigsty Alertmanager","url":"/alertmgr/"}]}]}]
       },
       "gridPos":{"h":4,"w":3,"x":0,"y":18},
       "id":158,
-      "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{},"textMode":"auto","wideLayout":true},
+      "options":{"colorMode":"background","graphMode":"none","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":15,"valueSize":30},"textMode":"auto","wideLayout":true},
       "pluginVersion":"13.4.0",
       "targets":[
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(ALERTS{alertstate=\"firing\", cls=\"$cls\", job=\"etcd\"}) or on() vector(0)","interval":"","legendFormat":"Firing Alert" ,"range":true,"refId":"A" },
-        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(ALERTS{alertstate=\"pending\", cls=\"$cls\", job=\"etcd\"})"                 ,"interval":"","legendFormat":"Pending Alert","range":true,"refId":"B" }
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(ALERTS{alertstate=\"firing\", cls=\"$cls\", job=\"etcd\"}) or on() vector(0)","interval":"","legendFormat":"Firing" ,"range":false,"refId":"A","instant":true },
+        { "datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(ALERTS{alertstate=\"pending\", cls=\"$cls\", job=\"etcd\"}) or on() vector(0)"                 ,"interval":"","legendFormat":"Pending","range":false,"refId":"B","instant":true }
       ],
       "title":"",
       "type":"stat"
@@ -382,17 +382,18 @@
           "max":1,
           "min":0,
           "noValue":"OK",
-          "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#fcdb72","value":1},{"color":"#f79f64","value":2},{"color":"#b783af","value":4}]},
+          "thresholds":{"mode":"absolute","steps":[{"color":"#3e668f","value":0},{"color":"#865910","value":1},{"color":"#99491f","value":2},{"color":"#824d7e","value":4}]},
           "unit":"none"
         }
       },
-      "gridPos":{"h":4,"w":4,"x":3,"y":18},
+      "gridPos":{"h":4,"w":6,"x":3,"y":18},
       "id":157,
-      "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":12},"textMode":"auto","wideLayout":true},
+      "options":{"colorMode":"background","graphMode":"none","justifyMode":"auto","orientation":"horizontal","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":12,"valueSize":25},"textMode":"auto","wideLayout":false},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(ALERTS{job=\"etcd\", cls=\"etcd\"}) by (alertname, severity)","interval":"","legendFormat":"{{ alertname }}","range":true,"refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"editorMode":"code","exemplar":false,"expr":"count(ALERTS{alertstate=\"firing\", job=\"etcd\", cls=\"$cls\"}) by (alertname, severity)","interval":"","legendFormat":"{{ alertname }}","range":false,"refId":"A","instant":true}],
       "title":"",
-      "type":"stat"
+      "type":"stat",
+      "description":"Firing alerts by name and severity at the end of the selected time range. Resolved alerts appear only in the history chart."
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
@@ -436,14 +437,9 @@
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0}]},
           "unit":"none"
         },
-        "overrides":[
-          { "matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"custom.fillOpacity","value":70},{"id":"mappings","value":[{"options":{"1":{"index":0,"text":"Firing\ud83d\udd25"}},"type":"value"}]}]                                                                                        },
-          { "matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.fillOpacity","value":30},{"id":"color","value":{"fixedColor":"rgba(128, 128, 128, 0.5)","mode":"fixed"}},{"id":"mappings","value":[{"options":{"1":{"color":"gray","index":0,"text":"Pend\u23f0"}},"type":"value"}]}] },
-          { "matcher":{"id":"byName","options":"Alert"}  ,"properties":[{"id":"color","value":{"fixedColor":"#cc4637d9","mode":"fixed"}}]                                                                                                                                                                   },
-          { "matcher":{"id":"byType","options":"time"}   ,"properties":[{"id":"custom.axisPlacement","value":"auto"}]                                                                                                                                                                                       }
-        ]
+        "overrides":[{"matcher":{"id":"byFrameRefID","options":"A"},"properties":[{"id":"custom.fillOpacity","value":70},{"id":"mappings","value":[{"options":{"1":{"index":0,"text":"Firing🔥"}},"type":"value"}]}]},{"matcher":{"id":"byFrameRefID","options":"B"},"properties":[{"id":"custom.fillOpacity","value":30},{"id":"color","value":{"fixedColor":"rgba(128, 128, 128, 0.5)","mode":"fixed"}},{"id":"mappings","value":[{"options":{"1":{"color":"gray","index":0,"text":"Pend⏰"}},"type":"value"}]}]},{"matcher":{"id":"byName","options":"Alert"},"properties":[{"id":"color","value":{"fixedColor":"#cc4637d9","mode":"fixed"}}]},{"matcher":{"id":"byType","options":"time"},"properties":[{"id":"custom.axisPlacement","value":"auto"}]},{"matcher":{"id":"byFrameRefID","options":"C"},"properties":[{"id":"links","value":[]}]}]
       },
-      "gridPos":{"h":4,"w":17,"x":7,"y":18},
+      "gridPos":{"h":4,"w":15,"x":9,"y":18},
       "id":124,
       "options":{"annotations":{"clustering":-1,"multiLane":false},"legend":{"calcs":["last"],"displayMode":"table","placement":"right","showLegend":true,"sortBy":"Last","sortDesc":true},"tooltip":{"hideZeros":false,"mode":"multi","sort":"none"}},
       "pluginVersion":"13.4.0",
