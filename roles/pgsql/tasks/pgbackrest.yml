@@ -40,7 +40,10 @@
 # create an initial backup on primary when cluster is bootstrapped
 - name: create pgbackrest initial backup
   tags: [ pgbackrest, pgbackrest_backup ]
-  when: pgbackrest_init_backup|bool and pg_role == 'primary' and pg_upstream is not defined
+  when:
+    - pgbackrest_init_backup|bool and pg_role == 'primary' and pg_upstream is not defined
+    - not stanza_result.failed|default(false)
+  register: backup_result
   ignore_errors: true
   become: true
   become_user: "{{ pg_dbsu }}"
