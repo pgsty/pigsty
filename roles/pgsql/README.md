@@ -305,6 +305,11 @@ pg_rto_plan:  # [ttl, loop, retry, start, margin, inter, fastinter, downinter, r
 | 8     | `rise`                  | HAProxy   | Successful checks to mark UP         |
 | 9     | `fall`                  | HAProxy   | Failed checks to mark DOWN           |
 
+On new clusters, `pg_default_roles` sets `pg_stat_statements.track` to `none`
+for the dedicated `dbuser_monitor` login. Keep this setting when overriding
+the default roles. See [Query Statistics](../pg_monitor/README.md#query-statistics)
+for existing clusters and verification.
+
 ### Backup
 
 | Variable                 | Default | Description                           |
