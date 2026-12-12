@@ -6,7 +6,14 @@ Pigsty-managed PostgreSQL as the durable backend database.
 
 Full documentation: https://pigsty.io/docs/app/jumpserver
 
-This template follows the [official v5.1.1 CE installer](https://github.com/jumpserver/installer/tree/83facb768be7b60e7d38d498ed24214538899c67), checked on 2026-11-06. Core, Celery, KoKo, Chen, Kael, and Web use the same `v5.1.1-ce` release. There is no separate Lion container in 5.x. The default image namespace is the official Aliyun mirror. On 2026-11-06 both the Aliyun mirror and Docker Hub (`IMAGE_PULL_PREFIX=docker.io/jumpserver`) served all five `v5.1.1-ce` tags; the two registries publish separate builds with different digests.
+This template follows the [v5.2.1 CE installer](https://github.com/jumpserver/installer/tree/9bb59562f3b7e7476781d7a980c7ba1790f162a6).
+Core, Celery, KoKo, Chen, Kael, and Web use `v5.2.1-ce`. There is no separate Lion
+container in 5.x. The Aliyun mirror and Docker Hub (`IMAGE_PULL_PREFIX=docker.io/jumpserver`)
+served all five image tags on 2026-12-12. Keep one registry throughout a rollout.
+
+This template retains Redis 7.4.12 for existing data directories. The
+[upstream installer](https://github.com/jumpserver/installer/blob/v5.2.1/compose/redis.yml)
+uses Redis 8.10.3. Test a Redis major upgrade and restore separately.
 
 The selected application images are `linux/amd64`; ARM64 is not validated. Allow at least 4 CPUs, 8 GB RAM, and 100 GB disk. JumpServer is GPLv3; this Pigsty template is Apache-2.0.
 
@@ -85,7 +92,7 @@ Key settings:
 
 ```ini
 IMAGE_PULL_PREFIX=registry.cn-beijing.aliyuncs.com/jumpservice
-JUMPSERVER_VERSION=v5.1.1-ce
+JUMPSERVER_VERSION=v5.2.1-ce
 REDIS_VERSION=7.4.12-bookworm
 JUMPSERVER_DATA=/data/jumpserver
 DOMAINS=10.10.10.10:8080,10.10.10.10,jump.pigsty
@@ -146,7 +153,10 @@ make migrate   # ordered stop / init / start, same as restart (brief outage)
 make exec      # enter the core container
 ```
 
-Job Center is disabled by default upstream. If you enable it under System Settings → Feature Settings, keep Ansible Docker Isolation disabled for this template. `ANSIBLE_DOCKER_ENABLED=false` uses in-container execution; host Docker isolation requires a separate executor image, host socket access, and upstream host paths. Celery runs without full privileged mode. `KOKO_PRIVILEGED=true` preserves the upstream default for the expanded KoKo component; the SSH path was also tested with it disabled. RDP/VNC privilege requirements were not validated.
+Leave Job Center disabled. Upstream 5.2 moved isolated Ansible jobs to a
+separate SSH executor with its own network and trust material. This template
+does not install that optional service, mount the Docker socket, or enable
+privileged Celery. KoKo retains its existing privilege setting.
 
 ## PostgreSQL
 
@@ -167,6 +177,18 @@ Back up both layers:
 
 `SECRET_KEY` and `BOOTSTRAP_TOKEN` must be generated once and preserved. Losing
 the original `SECRET_KEY` can make encrypted account secrets unrecoverable.
+
+## Upgrade from 5.1.1 to 5.2.1
+
+Check [5.2.0](https://github.com/jumpserver/jumpserver/releases/tag/v5.2.0) and
+[5.2.1](https://github.com/jumpserver/jumpserver/releases/tag/v5.2.1) before upgrading.
+Sites using isolated jobs need a separate executor migration first. Back up
+the database, data directory, and configuration together. Preserve existing
+keys, stop the old services, update both `JUMPSERVER_VERSION` and
+`CURRENT_VERSION` to `v5.2.1-ce`, and run the new Makefile's `make up`.
+The Go version of Chen uses its own health command and requires a longer
+shutdown window. Verify login, database sessions, and terminal access before
+reopening traffic. Rollback requires the matching database and files.
 
 ## Upgrade from 5.0.0 to 5.1.1
 
@@ -192,6 +214,11 @@ The [pinned official upgrade script](https://github.com/jumpserver/installer/blo
 If a migration fails, preserve logs, fix the cause, and retry. After 5.x migrations, rollback requires restoring the pre-upgrade database, files, and original keys; changing image tags back is insufficient. To restore, use the full Compose version corresponding to the backup and start through init.
 
 ## Validation scope
+
+On 2026-12-12, a fresh `v5.2.1-ce` installation completed migrations against
+PostgreSQL 18.7. All seven services became healthy using the amd64 images
+under emulation on ARM64. Native ARM64 images, SSH and RDP sessions and the
+in-place upgrade were outside this check.
 
 The runtime tests below were run against `v5.0.0-ce`. On 2026-11-30, a fresh amd64 installation of `v5.1.1-ce` on Pigsty PostgreSQL 18.7 completed its database migrations. All seven services became healthy, and the API responded through Nginx.
 

@@ -4,10 +4,10 @@
 # File      :   docker-compose.yml
 # Desc      :   JumpServer docker compose with Pigsty PostgreSQL
 # Ctime     :   2026-07-09
-# Mtime     :   2026-11-06
+# Mtime     :   2026-12-12
 # Path      :   app/jumpserver/docker-compose.yml
 # Docs      :   https://pigsty.io/docs/app/jumpserver
-# Source    :   https://github.com/jumpserver/installer/tree/83facb768be7b60e7d38d498ed24214538899c67
+# Source    :   https://github.com/jumpserver/installer/tree/9bb59562f3b7e7476781d7a980c7ba1790f162a6
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
@@ -26,7 +26,7 @@ services:
   init:
     container_name: jms_init
     hostname: jms_init
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/core:${JUMPSERVER_VERSION:-v5.1.1-ce}
+    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/core:${JUMPSERVER_VERSION:-v5.2.1-ce}
     restart: "no"
     entrypoint: ["/bin/bash", "/opt/pigsty-init.sh"]
     command: []
@@ -53,7 +53,7 @@ services:
   core:
     container_name: jms_core
     hostname: jms_core
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/core:${JUMPSERVER_VERSION:-v5.1.1-ce}
+    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/core:${JUMPSERVER_VERSION:-v5.2.1-ce}
     restart: unless-stopped
     command: start web
     ulimits:
@@ -89,7 +89,7 @@ services:
   celery:
     container_name: jms_celery
     hostname: jms_celery
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/core:${JUMPSERVER_VERSION:-v5.1.1-ce}
+    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/core:${JUMPSERVER_VERSION:-v5.2.1-ce}
     restart: unless-stopped
     command: start task
     ulimits:
@@ -99,6 +99,7 @@ services:
     environment:
       <<: *redis-client-env
       LC_ALL: C.UTF-8
+      TIME_ZONE: ${TZ:-Asia/Shanghai}
     extra_hosts:
       - "redis:${REDIS_IP:-192.168.250.2}"
     volumes:
@@ -126,7 +127,7 @@ services:
   koko:
     container_name: jms_koko
     hostname: jms_koko
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/koko:${JUMPSERVER_VERSION:-v5.1.1-ce}
+    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/koko:${JUMPSERVER_VERSION:-v5.2.1-ce}
     restart: unless-stopped
     privileged: ${KOKO_PRIVILEGED:-true}
     ulimits:
@@ -165,7 +166,7 @@ services:
   kael:
     container_name: jms_kael
     hostname: jms_kael
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/kael:${JUMPSERVER_VERSION:-v5.1.1-ce}
+    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/kael:${JUMPSERVER_VERSION:-v5.2.1-ce}
     restart: unless-stopped
     ulimits:
       core: 0
@@ -197,7 +198,8 @@ services:
   chen:
     container_name: jms_chen
     hostname: jms_chen
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/chen:${JUMPSERVER_VERSION:-v5.1.1-ce}
+    stop_grace_period: 55s
+    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/chen:${JUMPSERVER_VERSION:-v5.2.1-ce}
     restart: unless-stopped
     ulimits:
       core: 0
@@ -214,7 +216,7 @@ services:
       core:
         condition: service_healthy
     healthcheck:
-      test: "check http://localhost:8082/chen/healthy"
+      test: ["CMD-SHELL", "if command -v chen-go >/dev/null 2>&1; then chen-go healthcheck; else check http://localhost:8082/chen/healthy; fi"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -229,7 +231,7 @@ services:
   web:
     container_name: jms_web
     hostname: jms_web
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/web:${JUMPSERVER_VERSION:-v5.1.1-ce}
+    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/web:${JUMPSERVER_VERSION:-v5.2.1-ce}
     restart: unless-stopped
     ulimits:
       core: 0
