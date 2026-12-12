@@ -36,8 +36,12 @@ Access points after deployment:
 
 - UI: `http://hs.pigsty`
 - API: `http://hs-api.pigsty`
-- Direct API port: `http://<your-ip>:8888`
+- Direct API port: `http://<your-ip>:8892`
 - Direct UI port: `http://<your-ip>:9999`
+
+The API still listens on port 8888 inside the container. Set
+`HINDSIGHT_API_PUBLISH_PORT` and the API portal endpoint together to retain
+the former host port 8888 on systems without Jupyter.
 
 
 -------
@@ -52,7 +56,7 @@ Access points after deployment:
 - Persistent named volume `hindsight-cache` for preloaded/downloaded embedding and reranker models
 - Two Pigsty portals:
   - `hs.pigsty` -> Hindsight control plane UI (`9999`)
-  - `hs-api.pigsty` -> Hindsight REST API (`8888`)
+  - `hs-api.pigsty` -> Hindsight REST API (`8892`)
 
 
 -------

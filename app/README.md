@@ -23,7 +23,7 @@ time when a controlled rollout or rollback window is required.
 * [Dify](dify/) : Open Source AI Workflow Platform for GenAI Apps.
 * [Immich](immich/) : High performance self-hosted photo and video management
 * [Metabase](metabase/) : Fast analytics with the friendly UX and integrated tooling
-* [Maybe](maybe/) : Self-hosted personal finance app with Pigsty PostgreSQL
+* [Maybe](maybe/) : Personal finance app for existing installations (upstream archived)
 * [JumpServer](jumpserver/) : Open-source PAM / bastion host with Pigsty PostgreSQL
 * [Jupyter](jupyter/) : Run jupyter notebook, the data analysis IDE with docker
 * [Electric](electric/) : Postgres sync engine for frontend applications
@@ -80,6 +80,29 @@ is configured. Docker can publish ports independently of Nginx.
 Hand-edited `.env` files retain Docker Compose's usual interpolation rules.
 Application Makefiles use Compose to resolve their configuration instead of
 parsing dotenv files as Make syntax.
+
+## Running multiple apps on one host
+
+Check the resolved host ports before launch. A portal pointing at loopback
+does not change Docker's published interfaces. For a local Nginx upstream,
+use a loopback bind when the template accepts an address and port, and update
+the corresponding portal if the port changes. Keep service-internal ports
+numeric. These defaults separate services that previously shared a host port.
+Existing explicit settings still take precedence. When upgrading, keep your
+old values in the inventory or update the portal, firewall and clients together.
+
+| Service | Former host port | New host port | Setting |
+|---------|-----------------:|--------------:|---------|
+| JumpServer KoKo | 5001 (Dify) | 5005 | `KOKO_WEB_PROXY_PORT` |
+| Hindsight API | 8888 (Jupyter) | 8892 | `HINDSIGHT_API_PUBLISH_PORT` |
+| Standalone Kong HTTP | 8000 (Supabase) | 8800 | `KONG_PORT` |
+| Standalone Kong HTTPS | 8443 (Mattermost Calls) | 8843 | `KONG_PORT_SSL` |
+| Supabase optional Kong HTTPS | 8443 (Mattermost Calls) | 127.0.0.1:8844 | `KONG_HTTPS_PORT` |
+
+Use `docker compose config -q` to validate settings without printing secrets.
+Check `docker compose ps` and exercise a real application request through the
+portal. A running container alone does not confirm successful migrations,
+working background jobs or access to object storage.
 
 **Portals**
 

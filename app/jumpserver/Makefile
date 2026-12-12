@@ -2,7 +2,11 @@
 # Pigsty JumpServer App
 ###############################################################
 
-DOCKER_COMPOSE := docker compose --env-file .env -f docker-compose.yml
+SHELL := /bin/bash -e -o pipefail
+DOCKER_COMPOSE := docker compose -f docker-compose.yml
+
+# Resolve the actual published address, including shell and Compose overrides.
+WEB_URL = $$($(DOCKER_COMPOSE) config --format json | jq -er '.services.web.ports[] | select(.target == 80) | (.host_ip // "") as $$ip | (if ($$ip == "" or $$ip == "0.0.0.0") then "127.0.0.1" elif $$ip == "::" then "[::1]" elif ($$ip | contains(":")) then "[\($$ip)]" else $$ip end) as $$host | "http://\($$host):\(.published)"')
 
 default: up view
 start: up
@@ -14,8 +18,7 @@ run:
 	$(DOCKER_COMPOSE) up
 
 view:
-	@echo "visit http://jump.pigsty or http://10.10.10.10:$$(grep -E '^HTTP_PORT=' .env | cut -d= -f2)"
-	@grep -E '^(JUMPSERVER_VERSION|HTTP_PORT|SSH_PORT|DB_HOST|DB_PORT|DB_USER|DB_NAME|REDIS_HOST|DOCKER_SUBNET)=' .env
+	@url="$(WEB_URL)"; echo "visit http://jump.pigsty or $$url"
 
 pull:
 	$(DOCKER_COMPOSE) pull
@@ -42,7 +45,7 @@ status ps:
 	$(DOCKER_COMPOSE) ps
 
 health:
-	curl -fsS "http://127.0.0.1:$$(grep -E '^HTTP_PORT=' .env | cut -d= -f2)/api/health/"
+	@url="$(WEB_URL)"; curl --noproxy '*' -fsS --max-time 10 "$$url/api/health/"
 
 exec:
 	$(DOCKER_COMPOSE) exec core bash

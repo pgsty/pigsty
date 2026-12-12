@@ -112,7 +112,7 @@ CORE_HOST=http://192.168.250.4:8080
 
 HTTP_PORT=8080
 SSH_PORT=2222
-KOKO_WEB_PROXY_PORT=5001
+KOKO_WEB_PROXY_PORT=5005
 KOKO_PRIVILEGED=true
 WEB_PROXY_ALLOWED_HOSTS=localhost,127.0.0.1
 ANSIBLE_DOCKER_ENABLED=false
@@ -134,7 +134,9 @@ Since 5.1.0, Core rejects browser WebSocket connections (task logs, site message
 Kael 5.1 forwards the user's Core session instead of signing delegation tokens, so 5.1 no longer uses `CHAT_AI_DELEGATION_SECRET`.
 
 `HTTP_PORT` changes the published host port only. The official Web image always
-listens on port `80` inside the container.
+listens on port `80` inside the container. KoKo now publishes host port
+`5005` to container port `5001` so it can share a host with Dify. Keep
+`KOKO_WEB_PROXY_PORT=5001` if existing clients require the old mapping.
 
 `WEB_PROXY_ALLOWED_HOSTS` allows Website asset target hosts. Add the hostnames or IPs of those assets while retaining `localhost,127.0.0.1` for KoKo's session-control API. Set the JumpServer Endpoint's Web proxy port to match `KOKO_WEB_PROXY_PORT`.
 

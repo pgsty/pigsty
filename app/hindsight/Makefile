@@ -8,7 +8,7 @@ up: view
 	docker compose up -d
 
 view:
-	cat .env | grep -E '^(HINDSIGHT_(API_PUBLISH_PORT|UI_PUBLISH_PORT|DB_NAME|DB_USER|API_LLM_PROVIDER|API_LLM_MODEL|API_VECTOR_EXTENSION|API_TEXT_SEARCH_EXTENSION))='
+	@docker compose config --format json | jq -er '.services.hindsight.ports[] | "host port \(.published) -> container port \(.target)"'
 
 log:
 	docker compose logs -f

@@ -15,9 +15,11 @@ log logs:
 info:
 	docker compose ps
 
-down: stop
-stop:
+down:
 	docker compose down
+
+stop:
+	docker compose stop
 
 start:
 	docker compose start

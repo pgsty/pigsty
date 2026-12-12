@@ -8,7 +8,9 @@ platform.
 The OSS template follows the official `kong:latest` image; the 2026-08-27
 validation snapshot resolved to `3.9.3`. The Admin API is published only on host
 loopback; use an SSH tunnel for remote administration. The proxy HTTP and HTTPS
-listeners remain on ports 8000 and 8443.
+listeners use ports 8800 and 8843 to avoid conflicts with Supabase and
+Mattermost. To retain the previous ports, set `KONG_PORT=8000` and
+`KONG_PORT_SSL=8443` before recreating the container.
 
 ## TL;DR
 
@@ -21,8 +23,8 @@ KONG_PG_HOST=10.10.10.10
 KONG_PG_USER=dbuser_kong
 KONG_PG_DATABASE=kong
 KONG_PG_PASSWORD=DBUser.Kong
-KONG_PORT=8000
-KONG_PORT_SSL=8443
+KONG_PORT=8800
+KONG_PORT_SSL=8843
 KONG_ADMIN_PORT=8001
 ```
 
@@ -54,8 +56,8 @@ make load       # load kong image from /tmp/docker/kong.tgz
 
 ## Scripts
 
-* Default Port: 8000
-* Default SSL Port: 8443
+* Default Port: 8800
+* Default SSL Port: 8843
 * Default Admin Port: 8001
 * Default Postgres Database: `postgres://dbuser_kong:DBUser.Kong@10.10.10.10:5432/kong`
 

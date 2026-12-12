@@ -146,7 +146,7 @@ See the [0.8.5 and 0.8.6 release notes](https://github.com/supabase/supabase/blo
    or the fresh-install baseline `files/supabase.sql` for this upgrade.**
    Upstream database initialization files did not change between these tags.
 2. For a colocated proxy, explicitly set `API_GW_HTTP_PORT: "127.0.0.1:8000"`
-   and `KONG_HTTPS_PORT: "127.0.0.1:8443"`. Old numeric overrides publish on
+   and `KONG_HTTPS_PORT: "127.0.0.1:8844"`. Old numeric overrides publish on
    all interfaces. Match the Nginx upstream, enforce HTTPS and apply the new
    portal settings separately. Use `overwrite_forwarded_headers` only when
    Pigsty Nginx terminates client TLS. Check your existing signup settings.
@@ -226,7 +226,7 @@ same Compose override combination as before. For the default Envoy + HS256 stack
 The old template used a Compose service named `kong`; this release calls the
 gateway `api-gw`. Before replacing the old Compose files, run `docker compose
 down` with the **old** configuration, without `-v`. This stops the old gateway
-and releases ports 8000/8443 while preserving named volumes and the external
+and releases the published gateway ports while preserving named volumes and the external
 Pigsty databases/S3 data. Then update the files and start the new stack. Merely
 running the new `up -d` leaves the old `kong` service as an orphan and can cause
 port/container-name conflicts. Review any locally added services first; do not

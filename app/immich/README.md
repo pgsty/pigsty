@@ -137,6 +137,8 @@ make logs     # follow logs
 make info     # show container status
 make pull     # pull images
 make restart  # restart containers
+make stop     # stop and retain containers
+make start    # start the stopped containers
 make down     # stop and remove containers
 ```
 
