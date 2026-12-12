@@ -80,6 +80,11 @@ ALTER USER "{{ user.name }}" CONNECTION LIMIT {{ user.connlimit | int }};
 {% if value is not none %}
 {% if value | string | upper == 'DEFAULT' %}
 ALTER USER "{{ user.name }}" SET "{{ key }}" = DEFAULT;
+{% elif key == 'pg_stat_statements.track' and value == 'none' and user.name == pg_monitor_username %}
+-- OrioleDB can reserve the pg_stat_statements prefix even when PGSS is not loaded.
+SELECT format('ALTER USER %I SET pg_stat_statements.track = %L', '{{ user.name | replace("'", "''") }}', 'none')
+FROM pg_catalog.pg_settings
+WHERE name = 'pg_stat_statements.track' AND 'none' = ANY (enumvals) \gexec
 {% elif key | string | lower in list_params %}
 ALTER USER "{{ user.name }}" SET "{{ key }}" = {{ value }};
 {% else %}

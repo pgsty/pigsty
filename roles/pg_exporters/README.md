@@ -158,7 +158,9 @@ pg_exporters:
 
 ## Remote PostgreSQL Setup
 
-Before monitoring, configure the remote PostgreSQL:
+Run the setup in the exporter's main database (usually `postgres`). This
+example assumes `pg_stat_statements` is preloaded. If the extension already
+exists, use its schema in the grant and search path below.
 
 ```sql
 -- Create monitoring user
@@ -168,9 +170,25 @@ COMMENT ON ROLE dbuser_monitor IS 'system monitor user';
 -- Grant monitoring permissions
 GRANT pg_monitor TO dbuser_monitor;
 
--- Create required extension
+-- Make pg_stat_statements(false) visible to the collector
+CREATE SCHEMA IF NOT EXISTS monitor;
 CREATE EXTENSION IF NOT EXISTS "pg_stat_statements" WITH SCHEMA "monitor";
+GRANT USAGE ON SCHEMA monitor TO dbuser_monitor;
+ALTER ROLE dbuser_monitor SET search_path = monitor, public;
 ```
+
+For a dedicated monitoring login, ask the database administrator to apply
+the following setting if the provider allows it and
+[`pg_settings` lists the option](../pg_monitor/README.md#query-statistics).
+This keeps collector SQL out of the `pg_query` top 128. Skip it for shared
+application accounts.
+
+```sql
+ALTER ROLE dbuser_monitor SET pg_stat_statements.track = 'none';
+```
+
+Reconnect the exporters for the change to take effect. See
+[Query Statistics](../pg_monitor/README.md#query-statistics) for verification.
 
 For PostgreSQL 10–13, the subscription collector also reads the subscription OID.
 Before upgrading the exporter configuration, run this grant in its main connection
