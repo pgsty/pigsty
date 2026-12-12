@@ -56,3 +56,10 @@ ssh -L 8883:127.0.0.1:8883 -L 8884:127.0.0.1:8884 your-server
 ```
 
 Then visit [http://127.0.0.1:8883/](http://127.0.0.1:8883/).
+
+## Readiness
+
+The template uses the PostgREST 16 native `--ready` command to check the
+connection pool and schema cache. The admin listener stays on container
+loopback. Set `POSTGREST_ADMIN_PORT` if your API already uses port 3001.
+Pull the current image before applying this check to an older installation.

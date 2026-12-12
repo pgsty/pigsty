@@ -4,7 +4,10 @@ This is an example of running `pg_exporter` inside Docker. Documentation: https:
 
 Which expose meta sample database on (10.10.10.10) on local port 9632. 
 
-Change `.env` file to adapt to your own postgres targets
+Change `.env` to select your PostgreSQL target. The default image has no
+shell or HTTP client. `make up` and `make health` check the published
+`/up` endpoint from the Docker host using Python 3 and curl. They fail if
+the exporter cannot reach PostgreSQL. `make view` prints the metrics.
 
 `PG_EXPORTER_PORT` selects the published host port. The container listener
 `PG_EXPORTER_LISTEN_ADDRESS` must use the `:PORT` form (for example, `:9730`),

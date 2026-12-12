@@ -11,5 +11,14 @@ services:
       PGRST_DB_ANON_ROLE  : ${POSTGREST_DB_ANON_ROLE}
       PGRST_SERVER_PORT   : ${POSTGREST_SERVER_PORT}
       PGRST_JWT_SECRET    : ${POSTGREST_JWT_SECRET}
+      # The native readiness probe checks the DB connection and schema cache.
+      PGRST_ADMIN_SERVER_HOST: 127.0.0.1
+      PGRST_ADMIN_SERVER_PORT: ${POSTGREST_ADMIN_PORT:-3001}
+    healthcheck:
+      test: ["CMD", "/bin/postgrest", "--ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
     ports:
       - "127.0.0.1:${POSTGREST_SERVER_PORT}:${POSTGREST_SERVER_PORT}"

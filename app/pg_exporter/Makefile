@@ -4,11 +4,13 @@ default: up
 
 up:
 	docker compose up -d
+	@$(MAKE) --no-print-directory health
 
 run: up
 
-view:
-	@url=$$(docker compose config --format json | python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]["pg_exporter"]; p=s["ports"][0]; h=p.get("host_ip") or "127.0.0.1"; h="127.0.0.1" if h=="0.0.0.0" else "::1" if h=="::" else h; h="["+h+"]" if ":" in h else h; print("http://"+h+":"+str(p["published"])+s["environment"].get("PG_EXPORTER_TELEMETRY_PATH", "/metrics").replace("$$$$", "$$"))'); curl -fsS "$$url"
+# The distroless image has no HTTP client. Probe the published address.
+view health:
+	@docker compose config --format json | python3 probe.py $@
 
 log:
 	docker logs -f pg_exporter
@@ -41,4 +43,4 @@ save:
 load:
 	cat /tmp/docker/pg_exporter.tgz | gzip -d -c - | docker load
 
-.PHONY: default up run view log info stop clean pull rmi save load
+.PHONY: default up run view health log info stop clean pull rmi save load
