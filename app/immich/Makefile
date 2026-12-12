@@ -1,10 +1,15 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 600
+
 default: up view
 
 DOCKER_IMAGE_DIR=/tmp/docker/immich
 up: view
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
+
+health:
+	@docker compose ps --format '{{.Health}}' immich-server | grep -qx healthy
 
 view:
 	@docker compose config --format json | jq -r '.services["immich-server"] as $$app | "visit http://photo.pigsty or http://10.10.10.10:\($$app.ports[] | select(.target == 2283) | .published)", "image: \($$app.image)", "media: \($$app.volumes[] | select(.target == "/data") | .source)", "vector extension: \($$app.environment.DB_VECTOR_EXTENSION // "default")", "redis: \($$app.environment.REDIS_HOSTNAME):\($$app.environment.REDIS_PORT)" | split("$$$$") | join("$$")'
@@ -67,4 +72,4 @@ load:
 	cat $(DOCKER_IMAGE_DIR)/immich-machine-learning.tgz | gzip -d -c - | docker load
 	cat $(DOCKER_IMAGE_DIR)/valkey.tgz | gzip -d -c - | docker load
 
-.PHONY: default up view log logs info down stop start restart pull clean save tarball load
+.PHONY: default up view log logs info down stop start restart pull clean save tarball load health

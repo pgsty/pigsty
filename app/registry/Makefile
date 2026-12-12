@@ -9,6 +9,8 @@ export APP_DIR
 # Docker Registry Mirror Management
 #==============================================================#
 
+WAIT_TIMEOUT ?= 300
+
 default: up
 
 # create required directories
@@ -22,14 +24,20 @@ conf:
 
 # launch the registry service
 up: dir conf
-	cd "$$APP_DIR" && docker compose up -d
+	cd "$$APP_DIR" && docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
+
+start: up
+
+stop:
+	cd "$$APP_DIR" && docker compose stop
 
 # stop the registry service  
 down:
 	cd "$$APP_DIR" && docker compose down
 
 # restart the registry service
-restart: down up
+restart: down
+	@$(MAKE) --no-print-directory up
 
 # remove the registry service; cached data is preserved
 clean:
@@ -90,4 +98,4 @@ help:
 	@echo "  backup   - Backup registry data"
 	@echo "  du       - Show disk usage"
 
-.PHONY: default dir conf up down restart clean purge status log pull health catalog backup du help
+.PHONY: default dir conf up down restart clean purge status log pull health catalog backup du help start stop

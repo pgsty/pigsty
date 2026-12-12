@@ -1,12 +1,19 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 300
+
 default: up
 
 up: mkdir
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 
 mkdir:
 	bash ./prepare.sh
+
+start: up
+
+down:
+	docker compose down
 
 view:
 	@echo "visit http://mm.pigsty  or  http://10.10.10.10:8065"
@@ -21,7 +28,7 @@ health:
 	docker compose exec -T mattermost /mattermost/bin/mmctl system status --local
 
 stop:
-	docker stop mattermost;
+	docker compose stop
 
 clean:
 	docker stop mattermost; docker rm -f mattermost
@@ -51,4 +58,4 @@ save:
 load:
 	cat /tmp/docker/mattermost.tgz | gzip -d -c - | docker load
 
-.PHONY: default up mkdir view log info health stop clean edit restart pull rmi save load
+.PHONY: default up mkdir view log info health stop clean edit restart pull rmi save load start down

@@ -1,12 +1,16 @@
+WAIT_TIMEOUT ?= 300
+
 default: up view
 
 IMG_DIR=/tmp/docker/supabase
 
 up:
-	docker compose up -d --wait --wait-timeout 300
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 start: up
 
-stop: down
+stop:
+	docker compose stop
+
 down:
 	docker compose down
 
@@ -18,6 +22,9 @@ log:
 
 info:
 	docker compose ps
+
+health:
+	@docker compose ps --format '{{.Health}}' api-gw | grep -qx healthy
 
 restart:
 	docker compose restart
@@ -49,4 +56,4 @@ copy:
 load:
 	bash bin/load
 
-.PHONY: default up down start stop view log info restart clean edit pull dump save load tz tarball
+.PHONY: default up down start stop view log info restart clean edit pull dump save load tz tarball health

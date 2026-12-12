@@ -1,14 +1,21 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 300
+
 default: up view
 
 up: data view
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 
 data:
 	@path="$$(docker compose config --format json | jq -er '.services.silo.volumes[] | select(.type == "bind" and .target == "/data") | .source | split("$$$$") | join("$$")')"; sudo mkdir -p "$$path"
 
 run: up
+
+start: up
+
+restart:
+	docker compose restart
 
 view:
 	@docker compose config --format json | jq -r '.services.silo.ports as $$ports | "API: http://10.10.10.10:\($$ports[] | select(.target == 9000) | .published); console: http://10.10.10.10:\($$ports[] | select(.target == 9001) | .published)"'
@@ -27,7 +34,7 @@ health:
 stop:
 	docker compose stop
 
-clean:
+down clean:
 	docker compose down
 
 pull:
@@ -49,4 +56,4 @@ save:
 load:
 	cat /tmp/docker/silo.tgz | gzip -d -c - | docker load
 
-.PHONY: default up data run view log info health stop clean pull rmi save load
+.PHONY: default up data run view log info health stop clean pull rmi save load start restart down

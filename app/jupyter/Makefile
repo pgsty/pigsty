@@ -1,15 +1,28 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 300
+
 default: up view
 
 up: dir view
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 
 # make a /data/jupyter dir and change owner to default
 dir:
 	sudo mkdir -p /data/jupyter; sudo chown -R 1000:100 /data/jupyter
 
 run: up
+
+start: up
+
+down:
+	docker compose down
+
+restart:
+	docker compose restart
+
+health:
+	@docker compose ps --format '{{.Health}}' jupyter | grep -qx healthy
 
 view:
 	@docker compose config --format json | jq -r '.services.jupyter.ports[] | select(.target == 8888) | "visit http://lab.pigsty or http://10.10.10.10:\(.published)"'
@@ -21,7 +34,7 @@ info:
 	docker inspect jupyter | jq
 
 stop:
-	docker stop jupyter;
+	docker compose stop
 
 clean:
 	docker stop jupyter; docker rm -f jupyter
@@ -49,4 +62,4 @@ save:
 load:
 	cat /tmp/docker/jupyter.tgz | gzip -d -c - | docker load
 
-.PHONY: default up dir run view log info stop clean purge pull rmi save load
+.PHONY: default up dir run view log info stop clean purge pull rmi save load start down restart health

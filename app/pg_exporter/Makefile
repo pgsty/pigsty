@@ -8,6 +8,14 @@ up:
 
 run: up
 
+start: up
+
+down:
+	docker compose down
+
+restart:
+	docker compose restart
+
 # The distroless image has no HTTP client. Probe the published address.
 view health:
 	@docker compose config --format json | python3 probe.py $@
@@ -19,7 +27,7 @@ info:
 	docker inspect pg_exporter | jq
 
 stop:
-	docker stop pg_exporter;
+	docker compose stop
 
 clean:
 	docker stop pg_exporter; docker rm -f pg_exporter
@@ -43,4 +51,4 @@ save:
 load:
 	cat /tmp/docker/pg_exporter.tgz | gzip -d -c - | docker load
 
-.PHONY: default up run view health log info stop clean pull rmi save load
+.PHONY: default up run view health log info stop clean pull rmi save load start down restart

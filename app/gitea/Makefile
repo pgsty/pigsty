@@ -1,9 +1,22 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 300
+
 default: up view
 
 up: view
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
+
+start: up
+
+down:
+	docker compose down
+
+restart:
+	docker compose restart
+
+health:
+	@docker compose ps --format '{{.Health}}' server | grep -qx healthy
 
 view:
 	@echo "visit http://git.pigsty  or  http://10.10.10.10:8889"
@@ -21,7 +34,7 @@ pg:
 	@echo "bin/pgsql-user pg-meta dbuser_gitea ; bin/pgsql-db pg-meta gitea"
 
 stop:
-	docker stop gitea;
+	docker compose stop
 
 clean:
 	docker stop gitea; docker rm -f gitea
@@ -48,4 +61,4 @@ save:
 load:
 	cat /tmp/docker/gitea.tgz | gzip -d -c - | docker load
 
-.PHONY: default up view log info pg stop clean pull rmi rmdata save load
+.PHONY: default up view log info pg stop clean pull rmi rmdata save load start down restart health

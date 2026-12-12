@@ -1,13 +1,20 @@
-.PHONY: default up start down stop restart pull log info
+WAIT_TIMEOUT ?= 300
+
+.PHONY: default up start down stop restart pull log info health
 
 default: up
 start: up
 up:
-	docker compose up -d --wait --wait-timeout 300
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 
-stop: down
+stop:
+	docker compose stop
+
 down:
 	docker compose down
+
+health:
+	@docker compose ps --format '{{.Health}}' keycloak | grep -qx healthy
 
 restart:
 	docker compose restart

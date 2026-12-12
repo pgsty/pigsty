@@ -1,13 +1,18 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 300
+
 default: up view
+
+health:
+	@docker compose ps --format '{{.Health}}' electric | grep -qx healthy
 
 view:
 	@docker compose config --format json | jq -r '.services.electric as $$app | $$app.ports[] | select(.target == ($$app.environment.ELECTRIC_PORT | tonumber)) | "visit http://10.10.10.10:\(.published)"'
 
 # administration
 up:
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 down:
 	docker compose down
 stop:
@@ -46,4 +51,4 @@ save:
 load:
 	cat /tmp/docker/electric.tgz | gzip -d -c - | docker load
 
-.PHONY: default view up down stop start restart pause resume pull rm log logs port conf info save load
+.PHONY: default view up down stop start restart pause resume pull rm log logs port conf info save load health

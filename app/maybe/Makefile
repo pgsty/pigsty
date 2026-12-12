@@ -8,11 +8,13 @@ DOCKER_COMPOSE := docker compose -f docker-compose.yml
 # Resolve the actual published address, including shell and Compose overrides.
 WEB_URL = $$($(DOCKER_COMPOSE) config --format json | jq -er '.services.web.ports[] | select(.target == 3000) | (.host_ip // "") as $$ip | (if ($$ip == "" or $$ip == "0.0.0.0") then "127.0.0.1" elif $$ip == "::" then "[::1]" elif ($$ip | contains(":")) then "[\($$ip)]" else $$ip end) as $$host | "http://\($$host):\(.published)"')
 
+WAIT_TIMEOUT ?= 300
+
 default: up view
 start: up
 
 up:
-	$(DOCKER_COMPOSE) up -d
+	$(DOCKER_COMPOSE) up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 
 run:
 	$(DOCKER_COMPOSE) up
@@ -29,7 +31,9 @@ config:
 restart:
 	$(DOCKER_COMPOSE) restart
 
-stop: down
+stop:
+	$(DOCKER_COMPOSE) stop
+
 down:
 	$(DOCKER_COMPOSE) down
 

@@ -1,12 +1,25 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 300
+
 default: up view
 
 up: view
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 
 # run with local data dir & external pg
 run: up
+
+start: up
+
+down:
+	docker compose down
+
+restart:
+	docker compose restart
+
+health:
+	@docker compose ps --format '{{.Health}}' bytebase | grep -qx healthy
 
 view:
 	@echo "visit http://ddl.pigsty  or  http://10.10.10.10:8887"
@@ -24,7 +37,7 @@ pg:
 	@echo "bin/pgsql-user pg-meta dbuser_bytebase ; bin/pgsql-db pg-meta bytebase"
 
 stop:
-	docker stop bytebase;
+	docker compose stop
 
 clean:
 	docker stop bytebase; docker rm -f bytebase
@@ -48,4 +61,4 @@ save:
 load:
 	cat /tmp/docker/bytebase.tgz | gzip -d -c - | docker load
 
-.PHONY: default up run view log info pg stop clean pull rmi save load
+.PHONY: default up run view log info pg stop clean pull rmi save load start down restart health

@@ -1,12 +1,25 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 300
+
 default: up view
 
 bootstrap:
 	docker compose --profile bootstrap run --rm kong-migration
 
 up: view
-	docker compose up -d kong
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT) kong
+
+start: up
+
+down:
+	docker compose down
+
+restart:
+	docker compose restart
+
+health:
+	@docker compose ps --format '{{.Health}}' kong | grep -qx healthy
 
 view:
 	@docker compose config --format json | jq -r '.services.kong.ports[] | select(.host_ip == "127.0.0.1") | "admin url: http://127.0.0.1:\(.published) (use an SSH tunnel for remote administration)"'
@@ -25,7 +38,7 @@ info:
 	docker inspect kong | jq
 
 stop:
-	docker stop kong;
+	docker compose stop
 
 clean:
 	docker stop kong; docker rm -f kong
@@ -50,4 +63,4 @@ save:
 load:
 	cat /tmp/docker/kong.tgz | gzip -d -c - | docker load
 
-.PHONY: default bootstrap up view ui rmui log info stop clean pull rmi save load
+.PHONY: default bootstrap up view ui rmui log info stop clean pull rmi save load start down restart health

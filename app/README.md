@@ -81,6 +81,31 @@ Hand-edited `.env` files retain Docker Compose's usual interpolation rules.
 Application Makefiles use Compose to resolve their configuration instead of
 parsing dotenv files as Make syntax.
 
+## Starting and checking applications
+
+Run Make from the installed directory. Use a recent Docker Compose plugin
+with `up --wait --wait-timeout` and JSON configuration output. Follow the
+app's README for initial migrations, notably Kong bootstrap and Odoo init.
+
+- `make up` applies configuration and waits for containers to become healthy
+  or running. It does not pull an updated copy of every local image. Use
+  `make pull` first for a planned upgrade. An application with an incomplete
+  migration can remain unhealthy after the command times out.
+- For templates defining `WAIT_TIMEOUT`, use `make up WAIT_TIMEOUT=900` to
+  allow 15 minutes for slow initial deployments. PG Exporter checks its
+  HTTP endpoint from the host. Discourse manages its own build and wait.
+- `make health` checks the main service or an application endpoint. Use
+  `docker compose ps -a` to inspect workers and one-shot jobs separately.
+  For services without a container probe, Compose checks only that the
+  process is running. Test a business request after each upgrade.
+- Use `make stop` to retain containers and `make start` to resume them.
+  `make down` removes the containers. To apply changed settings use
+  `make up`. Restart behavior varies for stacks with migration jobs.
+
+Dify, Hindsight, Immich, InsForge, JumpServer, Keycloak, Maybe, Supabase and
+Teable previously removed containers on `make stop`. Use `make down` when you
+need that behavior.
+
 ## Running multiple apps on one host
 
 Check the resolved host ports before launch. A portal pointing at loopback

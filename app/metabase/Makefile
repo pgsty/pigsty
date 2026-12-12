@@ -1,11 +1,24 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 300
+
 default: up view
 
 up: view
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 
 run: up
+
+start: up
+
+down:
+	docker compose down
+
+restart:
+	docker compose restart
+
+health:
+	@docker compose ps --format '{{.Health}}' metabase | grep -qx healthy
 
 view:
 	@echo "visit http://mtbs.pigsty  or  http://10.10.10.10:9004"
@@ -17,7 +30,7 @@ info:
 	docker inspect metabase | jq
 
 stop:
-	docker stop metabase;
+	docker compose stop
 
 clean:
 	docker stop metabase; docker rm -f metabase
@@ -41,4 +54,4 @@ save:
 load:
 	cat /tmp/docker/metabase.tgz | gzip -d -c - | docker load
 
-.PHONY: default up run view log info stop clean pull rmi save load
+.PHONY: default up run view log info stop clean pull rmi save load start down restart health

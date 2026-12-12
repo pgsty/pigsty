@@ -1,10 +1,15 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 600
+
 default: up view
 
 up:
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 start: up
+
+health:
+	@docker compose ps --format '{{.Health}}' insforge | grep -qx healthy
 
 view:
 	@docker compose config --format json | jq -r '.services.insforge.ports[] | select(.target == 7130) | "InsForge dashboard published on port \(.published)"'
@@ -15,8 +20,10 @@ log:
 info:
 	docker compose ps
 
-down: stop
 stop:
+	docker compose stop
+
+down:
 	docker compose down
 
 restart:
@@ -52,4 +59,4 @@ load:
 	cat /tmp/docker/insforge/insforge.tgz  | gzip -d -c - | docker load
 	cat /tmp/docker/insforge/deno.tgz      | gzip -d -c - | docker load
 
-.PHONY: default up down start stop view log info restart clean edit pull save load tarball
+.PHONY: default up down start stop view log info restart clean edit pull save load tarball health

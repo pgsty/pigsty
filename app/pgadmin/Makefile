@@ -1,13 +1,18 @@
 SHELL := /bin/bash -e -o pipefail
 
+WAIT_TIMEOUT ?= 300
+
 default: up view
 
 up:
-	docker compose up -d
+	docker compose up -d --wait --wait-timeout $(WAIT_TIMEOUT)
 	$(MAKE) pass
 down:
 	docker compose down
 run: up
+health:
+	@docker compose ps --format '{{.Health}}' pgadmin | grep -qx healthy
+
 view:
 	@echo "visit http://adm.pigsty or the published endpoint below"
 	@docker compose port pgadmin 80
@@ -64,4 +69,4 @@ save:
 load:
 	cat /tmp/docker/pgadmin4.tgz | gzip -d -c - | docker load
 
-.PHONY: default up down run view log info clean edit pull start stop restart exec reload conf list pass servers pgpass rmi dump save load
+.PHONY: default up down run view log info clean edit pull start stop restart exec reload conf list pass servers pgpass rmi dump save load health
