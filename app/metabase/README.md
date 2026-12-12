@@ -1,9 +1,10 @@
 # metabase
 
 The template defaults to `metabase/metabase:v0.64.x`, the official OSS image
-channel for the latest Metabase 64 release (also published as `v0.64-lts`;
-`0.64.5.2` as of 2026-11-06). The previous `v0.64.1.x` channel stopped at the
-64.1 line. `METABASE_IMAGE` can override that reference for a controlled
+channel for the latest Metabase 64 LTS release. On 2026-12-12 its manifest
+matched `v0.64-lts`. The newer `v0.65.x` channel follows the current feature
+release. Test metadata migrations on a restored copy before opting in.
+`METABASE_IMAGE` can override that reference for a controlled
 upgrade or rollback. The application metadata uses its own `metabase` database
 and `dbuser_metabase` role; it must not share the Pigsty CMDB database. Provision
 both before starting the container.

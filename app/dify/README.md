@@ -11,6 +11,14 @@ The Innovation Engine for GenAI Applications, Dify is an open-source LLM app dev
   updates from `apps.dify.conf`, and carries the required defaults in
   `docker-compose.yml`; it does not use upstream's `envs/` directory.
 - The [Dify inventory](../../conf/app/dify.yml) selects PostgreSQL 18.
+- Hold [1.21.0](https://github.com/langgenius/dify/releases/tag/1.21.0) for PostgreSQL.
+  On 2026-12-12 a fresh PostgreSQL 18.7 database reached Alembic head
+  `b7e4c9a21f58`. API setup and the Socket.IO handshake worked, but the
+  [human input timeout task](https://github.com/langgenius/dify/blob/1.21.0/api/tasks/human_input_timeout_tasks.py#L144-L189)
+  failed every minute joining `workflow_pause_reasons.form_id` (varchar) to
+  `human_input_forms.id` (uuid). Verify that task on a staging upgrade before
+  changing the pin. If you already migrated, restore a matching backup before
+  returning to 1.20.0.
 - Startup checked on 2026-11-30: the API and Socket.IO handshake passed for
   Dify v1.20.0 on amd64 with Pigsty PostgreSQL 18.7.
 - Historical validation: Dify v1.17.0 on 2026-08-27, Ubuntu 24.04 arm64,
@@ -25,6 +33,10 @@ The Innovation Engine for GenAI Applications, Dify is an open-source LLM app dev
 - `DIFY_PORT` changes only the published HTTP port; API/WebSocket services keep
   port 5001 internally. `SSRF_HTTP_PORT` also updates the bundled sandbox proxy
   URLs unless you explicitly override those URLs.
+- The plugin debugging port defaults to loopback. For remote debugging set
+  `PLUGIN_DEBUGGING_BIND_IP` to a trusted interface. Keep
+  `EXPOSE_PLUGIN_DEBUGGING_PORT` numeric and use `EXPOSE_PLUGIN_DEBUGGING_HOST`
+  for the advertised hostname.
 - Beat intentionally has no worker-ping healthcheck: a worker's response does
   not prove the scheduler is running. Monitor scheduled task cadence separately.
 - [Self-Hosting Dify](https://pigsty.io/docs/app/dify)
