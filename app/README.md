@@ -146,7 +146,12 @@ old values in the inventory or update the portal, firewall and clients together.
 | Standalone Kong HTTPS | 8443 (Mattermost Calls) | 8843 | `KONG_PORT_SSL` |
 | Supabase optional Kong HTTPS | 8443 (Mattermost Calls) | 127.0.0.1:8844 | `KONG_HTTPS_PORT` |
 
-Use `docker compose config -q` to validate settings without printing secrets.
+From the Pigsty root, run `bin/check-app` with Python 3, GNU Make, jq and the
+Docker Compose plugin. It renders each template with all profiles, checks
+the alternative Supabase gateway, exercises port overrides and checks the
+Make targets without launching containers. It ignores shell overrides to
+test the bundled defaults. Use `docker compose config -q` in an installed
+app directory to validate local settings without printing secrets.
 Check `docker compose ps` and exercise a real application request through the
 portal. A running container alone does not confirm successful migrations,
 working background jobs or access to object storage.

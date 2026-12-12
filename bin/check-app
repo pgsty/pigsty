@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Check the bundled app defaults with Docker Compose and GNU Make. No image pulls."""
+import json
+import os
+import re
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+APP = Path(__file__).resolve().parents[1] / "app"
+# Test the supplied defaults, independent of the caller's app and Compose settings.
+ENV = {k: os.environ[k] for k in ("HOME", "PATH", "LANG", "TMPDIR", "DOCKER_CONFIG") if k in os.environ}
+
+
+def run(app, args, overrides=None):
+    result = subprocess.run(args, cwd=str(APP / app), env=dict(ENV, **(overrides or {})),
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    if result.returncode:
+        # Resolved Compose configuration and Make output can contain credentials.
+        raise ValueError(f"{app}: {' '.join(args)} failed (exit {result.returncode})")
+    return result.stdout
+
+
+def services(app, kong=False, **overrides):
+    args = ["docker", "compose", "--profile", "*"]
+    if kong:
+        args.extend(["-f", "docker-compose.yml", "-f", "docker-compose.kong.yml"])
+    if app == "keycloak":
+        overrides["KC_DB_PASSWORD"] = "compose-validation-only"
+    return json.loads(run(app, args + ["config", "--format", "json"], overrides))["services"]
+
+
+def check_app(app):
+    resolved = services(app)
+    run(app, ["make", "-n", "start", "restart", "down", "health"])
+    stop = run(app, ["make", "-n", "stop"])
+    if re.search(r"\b(down|rm)\b", stop) or not re.search(r"\bstop\b", stop):
+        raise ValueError(f"{app}: make stop must preserve containers")
+    up = run(app, ["make", "-n", "up"])
+    # Discourse delegates its build and wait to manage.py. PG Exporter probes from the host.
+    if app not in ("discourse", "pg_exporter") and not ("--wait " in up and "--wait-timeout " in up):
+        raise ValueError(f"{app}: make up lacks a bounded readiness wait")
+    if app == "dify":
+        debug = resolved["plugin_daemon"]["ports"][0]
+        if debug.get("host_ip") != "127.0.0.1" or debug["target"] != 5003:
+            raise ValueError("dify: plugin debugging must default to loopback on port 5003")
+    if app == "postgrest":
+        rest = resolved["postgrest"]
+        if rest["environment"].get("PGRST_ADMIN_SERVER_HOST") != "127.0.0.1":
+            raise ValueError("postgrest: --ready requires a concrete internal admin listener")
+    return app, resolved
+
+
+def check_ports(apps):
+    used = {}
+    for app, group in apps.items():
+        for name, service in group.items():
+            for port in service.get("ports", []):
+                if not port.get("published"):
+                    continue
+                key = (port["published"], port.get("protocol", "tcp"))
+                owner = f"{app}/{name}"
+                if key in used:
+                    raise ValueError(f"host port {key[0]}/{key[1]} shared by {owner} and {used[key]}")
+                used[key] = owner
+    return len(used)
+
+
+def check_overrides():
+    for app, setting, value, target in [
+        ("jumpserver", "KOKO_WEB_PROXY_PORT", "5001", 5001),
+        ("hindsight", "HINDSIGHT_API_PUBLISH_PORT", "8888", 8888),
+        ("kong", "KONG_PORT", "8000", 8000),
+        ("kong", "KONG_PORT_SSL", "8443", 8443),
+        ("supabase", "KONG_HTTPS_PORT", "127.0.0.1:8443", 8443),
+    ]:
+        group = services(app, kong=app == "supabase", **{setting: value})
+        ports = [p for s in group.values() for p in s.get("ports", []) if p["target"] == target]
+        if len(ports) != 1 or str(ports[0]["published"]) != value.split(":")[-1]:
+            raise ValueError(f"{app}: ignored {setting}")
+        if ":" in value and ports[0].get("host_ip") != "127.0.0.1":
+            raise ValueError(f"{app}: lost loopback binding for {setting}")
+    pin = "example.invalid/kong@sha256:" + "a" * 64
+    kong = services("kong", KONG_IMAGE=pin)
+    if {service["image"] for service in kong.values()} != {pin}:
+        raise ValueError("kong: bootstrap and runtime must use the same image override")
+    for app, key in [("jumpserver", "HTTP_PORT"), ("maybe", "MAYBE_PORT")]:
+        output = run(app, ["make", "-s", "view"], {key: "127.0.0.1:18080"})
+        if "http://127.0.0.1:18080" not in output:
+            raise ValueError(f"{app}: make view ignored {key}")
+
+
+def main():
+    names = sorted(f.parent.name for f in APP.glob("*/docker-compose.yml"))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        apps = dict(pool.map(check_app, names))
+    ports = check_ports(apps)
+    apps["supabase"] = services("supabase", kong=True)
+    kong_ports = check_ports(apps)
+    check_overrides()
+    print(f"OK: {len(apps)} Compose templates and Makefiles, {ports} host ports "
+          f"({kong_ports} with Supabase Kong), legacy port overrides")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as error:
+        raise SystemExit(str(error))
