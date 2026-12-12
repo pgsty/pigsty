@@ -11,6 +11,21 @@
     fail_msg: "Select the entire {{ pg_cluster }} cluster and use the same PITR source and target for all members."
   tags: [ down, pause, stop, backup, restore, pgbackrest, recovery, pitr, up, etcd, pg_meta, start, primary, resume, replica ]
 
+- name: check pitr backup path
+  tags: [ down, pause, stop, stop_patroni, stop_replica, stop_primary, stop_postgres, pitr, backup ]
+  when: pg_role == 'primary' and pg_pitr.backup | default(false) | bool
+  block:
+    - name: stat backup path
+      stat: { path: "{{ pitr_data }}-backup", get_checksum: false, get_mime: false, get_attributes: false }
+      register: pitr_backup_path
+
+    - name: reject existing backup path
+      assert:
+        that: not pitr_backup_path.stat.exists
+        fail_msg: >-
+          {{ pitr_data }}-backup already exists. Set "backup: false" in pg_pitr to retry in place
+          with --delta. To keep the current data too, check disk space and rename the previous backup first.
+
 - import_tasks: pause.yml
   tags: [ down, pause ]
 
