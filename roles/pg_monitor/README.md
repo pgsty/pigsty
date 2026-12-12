@@ -189,6 +189,62 @@ When enabled, pg_exporter will:
 3. Collect per-database metrics from each
 
 
+## Query Statistics
+
+`pg_query` ranks up to 128 database and query ID pairs by total calls across
+the instance. With auto-discovery, the same collector SQL can take one slot
+per database.
+
+On new clusters, Pigsty sets `pg_stat_statements.track` to `none` for
+`dbuser_monitor` when the server exposes this option. The role can still read
+application statistics. The setting excludes Grafana queries using the same
+login from `pg_stat_statements`. Other collectors such as `pg_stat_monitor`
+track statements independently.
+
+If you override `pg_default_roles`, keep the setting in the dedicated monitoring
+user's `parameters`. Never apply it to a shared application login.
+
+If the server package lacks `pg_stat_statements`, omit it from both `pg_libs`
+and `pg_default_extensions`. The role check only skips the user setting.
+PostgreSQL still requires every library listed in `shared_preload_libraries`
+at startup.
+
+For an existing cluster, or if you preload `pg_stat_statements` later, check
+the primary as a superuser. An empty result means the server has no active
+setting to change, even if `SHOW` returns a placeholder value.
+
+```sql
+SELECT setting FROM pg_catalog.pg_settings
+WHERE name = 'pg_stat_statements.track' AND 'none' = ANY (enumvals);
+```
+
+If the query returns a row, run the following statement once on the primary.
+Substitute the actual monitoring login for `dbuser_monitor`.
+
+```sql
+ALTER ROLE dbuser_monitor SET pg_stat_statements.track = 'none';
+```
+
+Reconnect the exporters on each instance (`pg_exporter_launch` in `pgsql.yml`)
+and refresh any other connections using that login. Verify that
+`SHOW pg_stat_statements.track` returns `none` in a new monitoring session.
+
+Before removing `pg_stat_statements` from the preload list on OrioleDB,
+run `ALTER ROLE dbuser_monitor RESET pg_stat_statements.track` while the module
+is still loaded. OrioleDB 1.10.3 reserves the prefix and can warn at login
+if the role setting remains.
+
+Existing entries can remain in the top 128 until other queries overtake
+them or PostgreSQL evicts them. If you need to remove them immediately,
+the following optional command discards **all statistics for this login**
+across databases on the current instance. It assumes Pigsty's default
+extension schema. Avoid a global reset.
+
+```sql
+SELECT monitor.pg_stat_statements_reset('dbuser_monitor'::regrole, 0, 0);
+```
+
+
 ## Registered Targets
 
 ### Victoria Metrics
