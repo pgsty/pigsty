@@ -103,10 +103,14 @@
   tags:  [repo_url_pkg, repo_new ]
   ignore_errors: true
   environment: "{{ proxy_env | default({}) }}"
-  get_url: dest={{ file_dest }} url={{ package_url | replace('${releasever}', os_version|string) | replace('${arch}', os_arch|string ) | replace('${distro_codename}', os_codename) }}
-  vars:
-    package_url: "{% if item is string %}{% if region == 'china' %}{{ item | replace('pigsty.io', 'pigsty.cc') }}{% else %}{{ item }}{% endif %}{% elif item is mapping and 'url' in item %}{% if region == 'china' %}{{ item.url | replace('pigsty.io', 'pigsty.cc') }}{% else %}{{ item.url }}{% endif %}{% endif %}"
-    file_dest: "{% if item is string %}{{ repo_home }}/{{ repo_name }}/{% elif item is mapping and 'name' in item %}{{ repo_home }}/{{ repo_name }}/{{ item.name }}{% endif %}"
+  get_url:
+    dest: "{{ repo_home }}/{{ repo_name }}/{{ item.name | default('') }}"
+    url: >-
+      {{ (item if item is string else item.url)
+         | replace('pigsty.io', 'pigsty.cc' if region == 'china' else 'pigsty.io')
+         | replace('${releasever}', os_version | string)
+         | replace('${arch}', os_arch)
+         | replace('${distro_codename}', os_codename) }}
   with_items: "{{ repo_url_packages }}"
 
 
@@ -141,42 +145,28 @@
 
 
 #--------------------------------------------------------------#
-# 3.7 Download rpm Packages                           [repo_pkg]
+# 3.7 Download Packages                               [repo_pkg]
 #--------------------------------------------------------------#
 - name: download repo packages
   tags: [repo_pkg,repo_new]
-  block:
-
-    - name: calculate repo packages
-      become: false
-      connection: local
-      set_fact:
-        repo_packages_list: "{{ lookup('template', 'packages.j2') | trim }}"
-
-    - name: download repo packages
-      environment: "{{ proxy_env | default({}) }}"
-      shell:
-        chdir: "{{ repo_home }}/{{ repo_name }}"
-        cmd: |
-          cd "{{ repo_home }}/{{ repo_name }}"
-          {% if os_package == 'rpm' %}
-          {% if os_version|int >= 8 %}
-          repotrack --arch {{ os_arch|default('x86_64') }},noarch {% if '*' in item %}{% for arg in item.split() %}'{{ arg }}' {% endfor %}{% else %}{{ item }}{% endif %};
-          {% else %}
-          repotrack {% if '*' in item %}{% for arg in item.split() %}'{{ arg }}' {% endfor %}{% else %}{{ item }}{% endif %}
-          {% endif %}
-
-          {% elif os_package == 'deb' %}
-          rm -rf /tmp/deb_package_list
-          {% for arg in item.split() %}
-          echo "{{ arg }}" >> /tmp/deb_package_list
-          apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances '{{ arg }}' | grep "^\w" >> "/tmp/deb_package_list"
-          {% endfor %}
-          candidates=$(cat "/tmp/deb_package_list" | sort -u | uniq)
-          apt-get download $candidates;
-          {% endif %}
-      args: { executable: /bin/bash }
-      with_items: "{{ repo_packages_list | trim | regex_findall('[^\\n]+') | map('regex_replace', '(,|\\s)+', ' ' ) | list }}"
+  environment: "{{ proxy_env | default({}) }}"
+  shell:
+    chdir: "{{ repo_home }}/{{ repo_name }}"
+    cmd: |
+      {% set packages = item.split() | map('quote') | join(' ') %}
+      {% if os_package == 'rpm' %}
+      repotrack {% if os_version|int >= 8 %}--arch {{ os_arch|default('x86_64') }},noarch {% endif %}{{ packages }}
+      {% elif os_package == 'deb' %}
+      candidates=$(
+        for pkg in {{ packages }}; do
+          echo "$pkg"
+          apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances "$pkg" | grep '^\w'
+        done | sort -u
+      )
+      apt-get download $candidates
+      {% endif %}
+  args: { executable: /bin/bash }
+  loop: "{{ lookup('template', 'packages.j2').splitlines() | reject('equalto', '') | list }}"
 
 
 #--------------------------------------------------------------#

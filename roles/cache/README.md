@@ -33,7 +33,7 @@ Before running the cache role:
 1. **Pigsty must be installed** on the target node (infra node)
 2. **Local repo must exist** at `{{ repo_home }}/{{ repo_name }}` (default: `/www/pigsty`)
 3. **`rsync` must be installed** on both control and target nodes (for `synchronize` module)
-4. Install a SOW build with `create --pigsty --trim` on the builder. Check `sow help create` before packaging.
+4. Install SOW 0.10.0 or later on the builder. Check that `sow help create` lists `--trim`.
 5. The repo should contain all required packages (run `./infra.yml -t repo` first)
 6. To include source in an air-gapped build, stage `dist/<version>/pigsty-<version>.tgz` first
 

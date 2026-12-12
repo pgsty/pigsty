@@ -97,8 +97,8 @@ repo                           # Full role execution
 > `/data/nginx`. An existing directory or symlink is preserved. Keep `repo_home`
 > aligned with `nginx_home` (`/www` by default) so Nginx serves the local repo.
 
-Install SOW from Pigsty INFRA on the builder. For offline packaging,
-check that `sow help create` lists `--trim` before running `cache_create`.
+Install SOW from Pigsty INFRA on the builder. Single-repository offline
+packaging requires SOW 0.10.0 or later for `create --pigsty --trim`.
 
 ### Package Sources
 
