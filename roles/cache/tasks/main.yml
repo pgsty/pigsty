@@ -48,52 +48,30 @@
 #--------------------------------------------------------------#
 # 3. Create Repo                                  [cache_create]
 #--------------------------------------------------------------#
-# Clean up dirty packages and recreate repository metadata
-#
-# DIRTY PACKAGE CLEANUP:
-# Before creating the cache, unwanted packages are removed to
-# reduce tarball size and avoid installation conflicts:
-#
-# - *.i686.rpm (RPM): 32-bit packages from multilib repos
-# - *i386.deb (DEB): 32-bit packages not needed on x86_64
-# - patroni*3.0.4*: Old version that conflicts with newer patroni
-# - proj-data* (EL9+): Large optional geospatial data (~500MB)
-# - pinentry alternatives (DEB): Keep pinentry-curses for gpg-agent and
-#   drop other pinentry providers along with their exclusive dependencies
-#
-# Keep documentation packages: other RPMs may require them (e.g. annobin-docs).
-# Sow creates RPM/DEB metadata; --pigsty removes 32-bit and Patroni 3.0.4 packages
-#--------------------------------------------------------------#
+# SOW trims and indexes in one pass. A multi-repo bundle may have
+# consumers outside this directory, so retain its optional dependencies.
 - name: create and trim local repo
   tags: cache_create
   become: true
   when: repo_name in cache_repo_list
-  shell: |
-    set -euo pipefail
-    {% if os_package | default('rpm') == 'rpm' %}
-    rm -f patroni-etcd-3.0.4-*.rpm
-    {% if os_version | int >= 9 %}rm -rf proj-data*;{% endif %}
-    {% endif %}
-    sow create --pigsty --timeout 10m -- .
-  args: { executable: /bin/bash, chdir: "{{ repo_home }}/{{ repo_name }}" }
-
-- name: trim exclusive pinentry dependencies
-  tags: cache_create
-  become: true
-  when: os_package | default('rpm') == 'deb' and cache_repo_list == [repo_name]
   command:
-    cmd: /usr/bin/python3 -I -
     chdir: "{{ repo_home }}/{{ repo_name }}"
-    stdin: "{{ lookup('template', 'deb-trim.py') }}"
-  register: cache_trim
-  changed_when: cache_trim.stdout | default('') | length > 0
-
-- name: refresh trimmed repository metadata
-  tags: cache_create
-  become: true
-  when: cache_trim is changed
-  command: sow create --pigsty --timeout 10m -- .
-  args: { chdir: "{{ repo_home }}/{{ repo_name }}" }
+    cmd: >-
+      sow create --pigsty --timeout 10m
+      {% if cache_repo_list == [repo_name] %}
+      --trim
+      {% for name in lookup('template', role_path ~ '/../repo/templates/packages.j2').split() | unique(case_sensitive=true) %}
+      --protect={{ name | quote }}
+      {% endfor %}
+      {% set urls = repo_url_packages | default([], true) %}
+      {% for item in ([urls] if urls is string or urls is mapping else urls) %}
+      {% set url = item if item is string else item.name | default(item.url) %}
+      --protect=./{{ url.split('?')[0].split('#')[0] | basename | default('*', true) | regex_replace('[$][{][^}]+[}]', '*') | quote }}
+      {% endfor %}
+      {% endif %}
+      -- .
+  register: cache_create_result
+  changed_when: "'noop=true' not in cache_create_result.stdout"
 
 
 #--------------------------------------------------------------#

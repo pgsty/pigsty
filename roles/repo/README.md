@@ -46,6 +46,7 @@ roles/repo/
 │   ├── build.yml             # [repo_build] Download packages & create repo
 │   └── nginx.yml             # [repo_nginx] Setup temporary Nginx server
 └── templates/
+    ├── packages.j2           # Package batches shared by repo and cache
     ├── nginx.conf.j2         # Nginx main configuration
     ├── default.conf.j2       # Nginx server block for repo
     └── index.html.j2         # Repo landing page (shown during install)
@@ -96,9 +97,8 @@ repo                           # Full role execution
 > `/data/nginx`. An existing directory or symlink is preserved. Keep `repo_home`
 > aligned with `nginx_home` (`/www` by default) so Nginx serves the local repo.
 
-SOW is required to rebuild repository metadata. Refresh offline archives and
-existing local repositories made before this change, or install SOW 0.3.0 from
-the Pigsty INFRA repository before running `repo_create` or `cache_create`.
+Install SOW from Pigsty INFRA on the builder. For offline packaging,
+check that `sow help create` lists `--trim` before running `cache_create`.
 
 ### Package Sources
 
@@ -171,27 +171,16 @@ repo_check ─────► repo_prepare ─────► repo_nginx
 ```
 
 
-## Dirty Package Cleanup
+## Package cleanup
 
-When downloading packages from upstream repositories, some unwanted packages may be pulled in.
-These "dirty" packages are automatically cleaned up before creating repository metadata:
+`repo_create` runs `sow create --pigsty`. It removes i386 DEBs, Patroni
+3.0.4 RPMs and DEBs, and the matching `patroni-etcd` 3.0.4 RPMs. SOW keeps
+32-bit RPMs and documentation packages. For example, EL10's
+`annobin-plugin-gcc` requires the matching `annobin-docs`.
 
-| Pattern           | Platform       | Reason                                      |
-|-------------------|----------------|---------------------------------------------|
-| `*.i686.rpm`      | All RPM        | 32-bit packages from multilib repos         |
-| `*i386.deb`       | Debian/Ubuntu  | 32-bit packages not needed on x86_64        |
-| `patroni*3.0.4*`  | All            | Old version conflicts with newer patroni    |
-
-These packages can cause:
-- Package conflicts during installation
-- Unnecessary disk space usage
-- Confusion when multiple versions exist
-
-The cleanup and metadata publication happen atomically in `repo_create`
-through `sow create --pigsty`.
-
-Documentation packages are retained because other RPMs may require them.
-For example, EL10's `annobin-plugin-gcc` requires the matching `annobin-docs`.
+The [cache role](../cache/README.md#offline-package-trimming) adds `--trim`
+when packaging a single offline repository. Normal repository creation
+keeps optional geospatial data and pinentry providers.
 
 
 ## Common Commands
