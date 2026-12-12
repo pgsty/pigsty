@@ -81,6 +81,28 @@ Hand-edited `.env` files retain Docker Compose's usual interpolation rules.
 Application Makefiles use Compose to resolve their configuration instead of
 parsing dotenv files as Make syntax.
 
+## Pinning images
+
+For reproducible rollouts set a full image reference in `apps.<app>.conf`
+or in the standalone `.env`. For instance, set `PGWEB_IMAGE` to the tested
+repository and tag, or use `repository@sha256:...` with the complete digest.
+Unset overrides keep the existing release channels. Review the resolved
+list with `docker compose config --images` before pulling or building a cache.
+
+| Template | Full image reference |
+|----------|----------------------|
+| Bytebase, Electric, Gitea | `BB_IMAGE`, `ELECTRIC_IMAGE`, `GITEA_IMAGE` |
+| Kong gateway and bootstrap | `KONG_IMAGE` |
+| NocoDB, Teable, Wiki.js | `NC_IMAGE`, `TEABLE_IMAGE`, `WIKI_IMAGE` |
+| pgAdmin, pgweb | `PGADMIN_IMAGE`, `PGWEB_IMAGE` |
+| PG Exporter, PostgREST | `PG_EXPORTER_IMAGE`, `POSTGREST_IMAGE` |
+| Dify auxiliary containers | `DIFY_INIT_IMAGE`, `DIFY_REDIS_IMAGE`, `DIFY_SQUID_IMAGE`, `DIFY_NGINX_IMAGE` |
+
+Both Dify proxies use the same Squid image. Keep the application components
+on their coordinated versions. A replacement image must provide the runtime
+and health commands used by its template, including any image health check.
+Record the tested digest with the inventory and back up data before upgrades.
+
 ## Starting and checking applications
 
 Run Make from the installed directory. Use a recent Docker Compose plugin
