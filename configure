@@ -139,6 +139,7 @@ function check_version(){
     case "${mode}" in
         fat|rich|vibe|docker|supabase|app/supa|fork/pgsql|demo/demo|demo/saas) supported="15 16 17 18" ;;
         ha/citus|build/oss) supported="15 16 17 18 19" ;;
+        app/keycloak) supported="14 15 16 17 18" ;;
         fork/mongo|app/jumpserver) supported="16 17 18 19" ;;
         fork/oriole) supported="16 17 18" ;;
         fork/pgedge) supported="15 16 17 18" ;;
@@ -790,11 +791,13 @@ function check_config(){
 
     # replace default passwords with random ones if -g is specified
     case "${mode}" in
-        supabase|app/supa)
+        supabase|app/supa|app/keycloak)
             # Keep generated app and database credentials in the 0600 inventory.
             if [[ "${GENERATE_PASSWORD}" == "true" ]]; then
-                replace_passwords "${config_dst}" >/dev/null
-                python3 "${pigsty_home}/app/supabase/bin/gen-keys" "${config_dst}" || exit 12
+                replace_passwords "${config_dst}" "${mode}" >/dev/null
+                if [[ "${mode}" != "app/keycloak" ]]; then
+                    python3 "${pigsty_home}/app/supabase/bin/gen-keys" "${config_dst}" || exit 12
+                fi
                 log_info "generated credentials in ${config_dst}, keep this file safe"
             fi
             ;;
@@ -839,6 +842,9 @@ function replace_passwords(){
         "mysql_cluster_password"
     )
 
+    if [[ "${2:-}" == "app/keycloak" ]]; then
+        prefix_keys+=(keycloak_db_password KC_BOOTSTRAP_ADMIN_PASSWORD)
+    fi
     for key in "${prefix_keys[@]}"; do
         local new_pass
         new_pass=$(generate_password 24)

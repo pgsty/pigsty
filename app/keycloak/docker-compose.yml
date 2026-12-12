@@ -1,0 +1,48 @@
+services:
+  keycloak:
+    image: ${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.8.2}
+    command: ["start"]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: ${KEYCLOAK_MEMORY_LIMIT:-2g}
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8891}:8080"
+    environment:
+      KC_HOSTNAME: ${KC_HOSTNAME:?Set the public https URL}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_DB: postgres
+      KC_DB_URL_HOST: ${KC_DB_URL_HOST:?Set the PostgreSQL writer address}
+      KC_DB_URL_PORT: ${KC_DB_URL_PORT:-5436}
+      KC_DB_URL_DATABASE: ${KC_DB_URL_DATABASE:-keycloak}
+      KC_DB_USERNAME: ${KC_DB_USERNAME:-keycloak}
+      KCRAW_DB_PASSWORD: ${KC_DB_PASSWORD:?Set the Keycloak database password}
+      KC_DB_POOL_MAX_SIZE: ${KC_DB_POOL_MAX_SIZE:-20}
+      KC_DB_TLS_MODE: verify-server
+      KC_DB_TLS_TRUST_STORE_FILE: /opt/keycloak/conf/pigsty-ca.crt
+      KCRAW_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:-}
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+      KC_HTTP_MANAGEMENT_HOST: 127.0.0.1
+    volumes:
+      - type: bind
+        source: ${KEYCLOAK_CA_FILE:-/etc/pki/ca.crt}
+        target: /opt/keycloak/conf/pigsty-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      # The official image provides bash but no curl or wget.
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/9000
+          printf 'HEAD /health/ready HTTP/1.1\r\nHost: 127.0.0.1:9000\r\nConnection: close\r\n\r\n' >&3
+          read -r status <&3
+          [[ "$$status" == HTTP/*" 200 "* ]]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s

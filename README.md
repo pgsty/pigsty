@@ -503,7 +503,7 @@ You can define [**Users**](https://pigsty.io/docs/pgsql/config/user), [**Databas
 
 --------
 
-You can also self-host [**Supabase**](https://pigsty.io/docs/app/supabase), [**Odoo**](https://pigsty.io/docs/app/odoo), [**Dify**](https://pigsty.io/docs/app/dify), and [other PostgreSQL applications](app/) with Pigsty.
+You can also self-host [**Supabase**](https://pigsty.io/docs/app/supabase), [**Keycloak**](app/keycloak/), [**Odoo**](https://pigsty.io/docs/app/odoo), [**Dify**](https://pigsty.io/docs/app/dify), and [other PostgreSQL applications](app/) with Pigsty.
 
 <details><summary>Example: Self-hosting Supabase</summary><br>
 

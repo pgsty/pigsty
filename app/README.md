@@ -9,6 +9,7 @@ snapshots that must move together. Pin a floating APP explicitly at deployment
 time when a controlled rollout or rollback window is required.
 
 * [Supabase](supabase/) : The open source Firebase alternative, built on Postgres
+* [Keycloak](keycloak/) : Identity and access management with Pigsty PostgreSQL
 * [FerretDB](ferretdb/) : MongoDB-compatible API backed by PostgreSQL and DocumentDB
 * [PgAdmin4](pgadmin/) : Postgres Admin Tools
 * [PgWeb](pgweb/) : Postgres Web Console
@@ -70,8 +71,9 @@ to the template and inventory values, even when run by itself. Use
 Recreate affected containers to pick up changes, for example with
 `-t app_config,app_launch`. Custom `src` directories keep recursive copying.
 
-For a fresh [Supabase](supabase/) installation, use `./configure -c supabase -g`.
-Store the generated inventory securely. Preserve it on upgrade. Restrict public
+For fresh [Supabase](supabase/) and [Keycloak](keycloak/) installations,
+use `./configure -c supabase -g` or `./configure -c app/keycloak -g`. Store
+the generated inventory securely. Preserve it on upgrade. Restrict public
 ports and management paths before enabling access, including when a portal
 is configured. Docker can publish ports independently of Nginx.
 
@@ -95,6 +97,7 @@ wiki      : { domain: wiki.pigsty ,endpoint: "127.0.0.1:9002"   }
 noco      : { domain: noco.pigsty ,endpoint: "127.0.0.1:9003"   }
 odoo      : { domain: odoo.pigsty ,endpoint: "127.0.0.1:8069" ,websocket: true }
 supa      : { domain: supa.pigsty ,endpoint: "127.0.0.1:8000" ,websocket: true ,enforce_https: true ,overwrite_forwarded_headers: true ,proxy_read_timeout: 300 }
+keycloak  : { domain: sso.pigsty  ,endpoint: "127.0.0.1:8891" ,enforce_https: true ,overwrite_forwarded_headers: true }
 dify      : { domain: dify.pigsty ,endpoint: "127.0.0.1:5001" ,websocket: true }
 immich    : { domain: photo.pigsty ,endpoint: "127.0.0.1:2283" ,websocket: true }
 maybe     : { domain: maybe.pigsty ,endpoint: "127.0.0.1:5002" ,websocket: true }
@@ -112,6 +115,7 @@ teable    : { domain: tea.pigsty   ,endpoint: "127.0.0.1:8890" ,websocket: true 
 
 ```bash
 docker pull dpage/pgadmin4
+docker pull quay.io/keycloak/keycloak:26.8.2
 docker pull sosedoff/pgweb
 docker pull pgsty/pg_exporter
 docker pull postgrest/postgrest
@@ -147,6 +151,7 @@ docker pull redis:7.4.12-bookworm
 
 ```bash
 mkdir -p /tmp/docker
+docker save quay.io/keycloak/keycloak:26.8.2 | gzip -9 -c > /tmp/docker/keycloak.tgz
 docker save dpage/pgadmin4                    | gzip -9 -c > /tmp/docker/pgadmin4.tgz
 docker save sosedoff/pgweb                    | gzip -9 -c > /tmp/docker/pgweb.tgz
 docker save pgsty/pg_exporter                 | gzip -9 -c > /tmp/docker/pg_exporter.tgz
@@ -184,6 +189,7 @@ docker save redis:7.4.12-bookworm                         | gzip -9 -c > /tmp/do
 cat /tmp/docker/pg_exporter.tgz  | gzip -d -c - | docker load;
 cat /tmp/docker/postgrest.tgz    | gzip -d -c - | docker load;
 cat /tmp/docker/pgweb.tgz        | gzip -d -c - | docker load;
+gzip -dc /tmp/docker/keycloak.tgz | docker load
 cat /tmp/docker/pgadmin4.tgz     | gzip -d -c - | docker load;
 cat /tmp/docker/bytebase.tgz     | gzip -d -c - | docker load;
 cat /tmp/docker/jupyter.tgz      | gzip -d -c - | docker load;
@@ -216,7 +222,6 @@ cat /tmp/docker/jumpserver-redis.tgz        | gzip -d -c - | docker load;
 
 There are lots of software using PostgreSQL / Redis.
 
-* KeyCloak : SSO Solution
 * Gitlab : Code Management
 * Jira : Project Management
 * Confluence: Document Management
@@ -227,7 +232,6 @@ There are lots of software using PostgreSQL / Redis.
 * Discourse : Community
 
 ```bash
-docker pull quay.io/keycloak/keycloak:18.0.0            # 18.0.0   # 562MB
 docker pull tootsuite/mastodon                          # latest   # 1.76GB
 docker pull cptactionhank/atlassian-confluence:7.7.3    # 7.7.3    # 835MB
 docker pull cptactionhank/atlassian-jira-software:8.1.0 # 8.1.0    # 531MB
@@ -239,7 +243,7 @@ docker pull grafana/grafana-oss                         # latest   # 286MB
 **Make Cache for Software**
 
 ```bash
-docker save quay.io/keycloak/keycloak:18.0.0 tootsuite/mastodon cptactionhank/atlassian-confluence:7.7.3 cptactionhank/atlassian-jira-software:8.1.0 quay.io/jupyter/scipy-notebook gitlab/gitlab-ee grafana/grafana-oss | gzip -c - > /tmp/docker.tgz
+docker save tootsuite/mastodon cptactionhank/atlassian-confluence:7.7.3 cptactionhank/atlassian-jira-software:8.1.0 quay.io/jupyter/scipy-notebook gitlab/gitlab-ee grafana/grafana-oss | gzip -c - > /tmp/docker.tgz
 cat /tmp/docker.tgz | gzip -d -c - | docker load
 ```
 
