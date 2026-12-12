@@ -34,7 +34,14 @@ Then launch gitea with `docker compose`:
 cd app/gitea; make up
 ```
 
-Visit [http://git.pigsty](http://git.pigsty) or http://10.10.10.10:8889 and follow the installation wizard.
+Keep the installer accessible only to trusted operators. Open
+[http://git.pigsty](http://git.pigsty) or the configured host and port and
+complete the installation wizard. `make health` checks `/api/healthz`, which
+can return HTTP 200 while the wizard is still waiting for input. Verify the
+database migration and sign in as the administrator before admitting users.
+
+The container uses the host's `/etc/localtime`. It does not need
+`/etc/timezone`, which may be absent on Debian 13 and Enterprise Linux.
 
 ## Makefile
 
@@ -54,7 +61,8 @@ make load    # load gitea image from /tmp/docker/gitea.tgz
 
 ## Use External PostgreSQL
 
-gitea use its internal sqlite database by default, You can use external PostgreSQL for higher durability.
+This template selects PostgreSQL by default. Create the role and database
+before running the wizard, then confirm the connection settings in the form.
 
 ```yaml
 # postgres://dbuser_gitea:DBUser.Gitea@10.10.10.10:5432/gitea
