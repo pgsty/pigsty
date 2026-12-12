@@ -4,13 +4,20 @@ This is a Docker Registry mirror service for caching Docker images, particularly
 
 Default images:
 
-- `registry:3.1.2`
+- `registry:3.1.4`
 - `joxit/docker-registry-ui:2.6.0`
 
-Registry 3.1.2 includes upstream manifest/blob digest validation fixes. Keep a
+Registry 3.1.4 changes how a pull-through cache follows upstream redirects.
+The registry must resolve redirected hostnames locally. If using a forward
+proxy, check that it accepts CONNECT to the numeric destination IP and port.
+Test a cold pull from the actual upstream before switching clients. Keep a
 copy of the registry configuration and cache before replacing an existing
 instance, then check `/v2/`, the UI backend, and cold/hot pulls by digest.
-See the [3.1.2 release notes](https://github.com/distribution/distribution/releases/tag/v3.1.2).
+See the [3.1.4 release notes](https://github.com/distribution/distribution/releases/tag/v3.1.4).
+
+A Debian 13 arm64 test on 2026-12-12 used an HTTP forward proxy, verified
+`/v2/` on both published ports and fetched a BusyBox layer twice. Both
+responses matched the manifest digest and the layer was present on disk.
 
 ## Features
 
@@ -117,7 +124,7 @@ curl http://your-domain.com:5000/v2/library/nginx/tags/list
 - `REGISTRY_DATA`: Data storage path (default: `/data/registry`)
 - `REGISTRY_PORT`: Registry service port (default: `5000`)
 - `REGISTRY_UI_PORT`: Web UI port (default: `5080`)
-- `REGISTRY_IMAGE`: Registry image (default: `registry:3.1.2`)
+- `REGISTRY_IMAGE`: Registry image (default: `registry:3.1.4`)
 - `REGISTRY_UI_IMAGE`: Web UI image (default: `joxit/docker-registry-ui:2.6.0`)
 - `REGISTRY_PROXY_REMOTEURL`: Upstream registry (default: `https://registry-1.docker.io`)
 - `REGISTRY_PROXY_TTL`: Proxy cache TTL (default: `168h`)
@@ -134,7 +141,7 @@ those credentials can otherwise make private upstream images accessible to all m
 
 The UI health check covers both its page and the `/v2/` backend proxy. A working
 static page alone does not establish registry availability. The upstream
-Registry 3.1.2 proxy also contacts its configured upstream during startup; even a populated
+Registry 3.1.4 proxy also contacts its configured upstream during startup; even a populated
 cache is not an offline registry if its upstream is unavailable when restarted.
 
 ### Advanced Configuration
