@@ -123,7 +123,8 @@
       {% set stanza_failed = stanza_result.failed|default(false) -%}
       {% if not ansible_check_mode and (stanza_failed or backup_result.failed|default(false)) -%}
       [WARN]: pgBackRest {{ 'stanza creation' if stanza_failed else 'initial backup' }} failed for {{ pg_cluster }} on {{ inventory_hostname }}.
-      Fix the error above and retry with ./pgsql.yml -l {{ pg_cluster }} -t pgbackrest_init,pgbackrest_backup,pg_done
+      Fix the error above and retry with ./pgsql.yml -i {{ ansible_inventory_sources | map('quote') | join(' -i ') }}
+      -l {{ inventory_hostname | quote }} -t pgbackrest_init,pgbackrest_backup,pg_done
       {%- else -%}
       [DONE] postgres://{{ inventory_hostname }}{% if pg_port|int != 5432 %}:{{ pg_port }}{% endif %}/{{ pg_primary_db|default('postgres') }} | {% for db in pg_databases %}{{ db.name }} {% endfor %} | {% for user in pg_users %}{{ user.name }} {% endfor %}
       {%- endif %}
