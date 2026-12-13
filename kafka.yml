@@ -4,92 +4,59 @@
 # File      :   kafka.yml
 # Desc      :   init kafka cluster / instance (dynamic KRaft)
 # Ctime     :   2024-01-01
-# Mtime     :   2026-08-06
+# Mtime     :   2026-12-13
 # Path      :   kafka.yml
 # Docs      :   https://pigsty.io/docs/kafka/playbook
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
-- name: KAFKA
-  become: true
-  hosts: all
-  gather_facts: no
-  any_errors_fatal: true
-  pre_tasks: [ { name: skip non-kafka hosts ,meta: end_host ,when: kafka_cluster is not defined ,tags: always } ]
-  roles:
-    - { role: node_id ,tags: [id, node-id] ,when: kafka_cluster is defined } # get node identity (always)
-    - { role: kafka   ,tags: kafka         ,when: kafka_cluster is defined } # init & converge kafka cluster
-
 
 #--------------------------------------------------------------#
 # Usage
 #--------------------------------------------------------------#
-#  Every selected kafka cluster must be complete: partial member selection is
-#  refused, while one cluster, several clusters, or a bare run over the whole
-#  inventory are all fine. The role converges each cluster to its declared
-#  state: fresh clusters bootstrap in parallel, healthy clusters roll changed
-#  nodes one at a time (serial within a cluster, concurrent across clusters),
-#  and a no-change run restarts nothing.
+# Select one or more complete clusters. Omit -l to deploy all Kafka clusters.
+#   ./kafka.yml -l kf-main --check              # preview deployment
+#   ./kafka.yml -l kf-main                      # deploy, expand or recover
+#   ./kafka.yml -l kf-main -t kafka_install     # install packages and OS user
+#   ./kafka.yml -l kf-main -t kafka_provision   # apply users, ACLs, quotas and topics
+#   ./kafka.yml -l kf-main -t register          # refresh monitoring targets
+#   ./kafka.yml -l kf-main -e kafka_restart=true
 #
-#  Init / converge kafka clusters
-#    ./kafka.yml                       # create / converge ALL kafka clusters
-#    ./kafka.yml -l kf-main            # bootstrap, or converge to declared state
-#    ./kafka.yml -l kf-main --check    # dry run first
-#
-#  Expand a cluster (new combined/broker/controller nodes declared in inventory)
-#    ./kafka.yml -l kf-main            # brokers are admitted and controllers
-#                                      # join the dynamic quorum, one at a time
-#
-#  Replace a dead node (keep its ip and kafka_seq):
-#    ./kafka-rm.yml -l 10.10.10.13     # retire dead voter & broker registration
-#    ./node.yml     -l 10.10.10.13     # provision the replacement machine
-#    ./kafka.yml    -l kf-main         # format, catch up, rejoin & promote
-#
-#  Rolling restart every node behind the quorum/minISR gates (package upgrade)
-#    ./kafka.yml -l kf-main -e kafka_restart=true
-#
-#  Reconcile topics/users, or refresh monitoring registration
-#    ./kafka.yml -l kf-main                          # reconcile everything (idempotent)
-#    ./kafka.yml -l kf-main --skip-tags kafka_launch # same, touching no service (degraded cluster)
-#    ./kafka.yml -l kf-main -t register              # re-register victoria targets only
-#
-#  Remove a cluster: use the separate teardown playbook
-#    ./kafka-rm.yml -l kf-main
-#
-#  Default combined cluster:
-#  kf-main:
-#    hosts:
-#      10.10.10.11: { kafka_seq: 1 }
-#      10.10.10.12: { kafka_seq: 2 }
-#      10.10.10.13: { kafka_seq: 3 }
-#    vars: { kafka_cluster: kf-main }
-#
-#  Split topology declares kafka_role (combined|broker|controller) on every node.
-#  Broker listens on 9092 and the kraft controller on 9093 by default.
-#
+# To replace a failed node, isolate it first. Keep its IP and kafka_seq.
+#   ./kafka-rm.yml -l 10.10.10.13 -e kafka_replace=true
+#   ./node.yml     -l 10.10.10.13
+#   ./kafka.yml    -l kf-main
+
 #--------------------------------------------------------------#
 # Tasks
 #--------------------------------------------------------------#
-# The phases below order one pass: each reads facts the earlier ones resolve,
-# so only kafka_install and register are standalone entrypoints.
-#
-# kafka-id        : derive & assert kafka cluster identity and topology (always)
-#
-# kafka_install   : create os user & install kafka packages
-#   - kafka_user        : create kafka os user & group
-#   - kafka_pkg         : install kafka-stack & java-runtime packages
-#
-# kafka_config    : resolve the bootstrap manifest, issue secrets & certs,
-#                   render config, format storage, pick converge or rolling
-#
-# kafka_launch    : bring services to the declared state
-#                   converge a fresh/unhealthy cluster in parallel, then one
-#                   gated step per node: enter (broker admission or quorum
-#                   join) and quorum/minISR-gated rolling restart
-#
-# kafka_provision : provision declared users, acls, quotas & topics
-#
-# kafka_monitor   : setup kafka_exporter and register targets to infra
-#   - kafka_register    : register kafka/kafka_exporter to victoria [add_metrics]
+# kafka-id           : check cluster identity and topology
+# kafka_install      : install Kafka
+#   - kafka_user     : create kafka user and group
+#   - kafka_pkg      : install kafka-stack and java-runtime
+# kafka_config       : prepare manifest, credentials, config and storage
+# kafka_launch       : start, join or restart nodes and check cluster health
+# kafka_provision    : apply users, ACLs, quotas and topics
+# kafka_monitor      : configure kafka_exporter
+#   - kafka_register : register targets to victoria [register, add_metrics]
+
 #--------------------------------------------------------------#
+# Init Kafka Cluster
+#--------------------------------------------------------------#
+- name: KAFKA
+  hosts: all
+  become: true
+  gather_facts: no
+  any_errors_fatal: true
+  pre_tasks:
+    - name: skip non-kafka hosts
+      meta: end_host
+      when: kafka_cluster is not defined
+      tags: always
+
+    - name: load kafka node identity
+      include_role: { name: node_id }
+      tags: [ id, node-id, kafka, kafka_install, kafka_pkg, kafka_config ]
+  roles:
+    - { role: kafka, tags: kafka, when: kafka_cluster is defined }
 ...

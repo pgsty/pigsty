@@ -1,0 +1,148 @@
+---
+- import_tasks: read.yml
+
+#--------------------------------------------------------------#
+# Kafka Cluster State
+#--------------------------------------------------------------#
+# Before first format an uncommissioned manifest can be discarded.
+- name: load kafka cluster state
+  no_log: true
+  vars:
+    formatted: >-
+      {{ kafka_cluster_members | map('extract', hostvars, 'kafka_formatted')
+         | map('bool') | select | list | length > 0 }}
+    kafka_manifest_best: >-
+      {%- set manifests = [] -%}
+      {%- for host in kafka_cluster_members -%}
+      {%-   set copy = hostvars[host].kafka_node_manifest | default({}) -%}
+      {%-   if copy and (formatted | bool or copy.commissioned | default(true) | bool) -%}
+      {%-     set _ = manifests.append(copy) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ (manifests | selectattr('commissioned', 'defined') | selectattr('commissioned') | list + manifests)
+         | first | default({}) }}
+    # The newer copy must identify its predecessor and retain the previous active slot.
+    copies: >-
+      {{ kafka_cluster_members | map('extract', hostvars, 'kafka_node_secrets') | select | list
+         if kafka_security == 'scram' else [] }}
+    distinct: "{{ copies | map('to_json', sort_keys=true) | unique(case_sensitive=true) | list }}"
+    newer: >-
+      {%- set candidates = [] -%}
+      {%- if distinct | length == 2 -%}
+      {%- for candidate in copies -%}
+      {%-   set old = (distinct | reject('eq', candidate | to_json(sort_keys=true)) | first) -%}
+      {%-   set prev = old | from_json -%}
+      {%-   set key = 'broker_' ~ prev.broker_active ~ '_password' -%}
+      {%-   if candidate.previous | default('') == old | hash('sha256') and
+               candidate.broker_active != prev.broker_active and candidate[key] == prev[key] -%}
+      {%-     set _ = candidates.append(candidate) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {{ candidates }}
+  set_fact:
+    kafka_any_formatted: "{{ formatted }}"
+    kafka_manifest: "{{ kafka_manifest_best }}"
+    kafka_saved_secrets: "{{ (newer if distinct | length > 1 else copies) | first | default({}) }}"
+    kafka_secret_conflict: "{{ distinct | length > 1 }}"
+
+- name: check kafka storage
+  vars:
+    frozen: "{{ kafka_node_manifest | dict2items | rejectattr('key','eq','commissioned') | list | items2dict }}"
+    expected: "{{ kafka_manifest | dict2items | rejectattr('key','eq','commissioned') | list | items2dict }}"
+  assert:
+    that:
+      - not kafka_any_formatted or not frozen or frozen == expected
+      - not kafka_node_manifest.commissioned | default(false) | bool or kafka_formatted
+      - not kafka_formatted or not kafka_old_config or
+        (kafka_old_config.get('listeners') == kafka_listeners and
+         kafka_old_config.get('process.roles') == kafka_process_roles and
+         kafka_old_config.get('log.dirs') == kafka_data ~ '/data' and
+         kafka_old_config.get('metadata.log.dir') == kafka_data ~ '/metadata')
+    fail_msg: >-
+      Inconsistent frozen manifest, storage identities or changed role/listeners on {{ inventory_hostname }}.
+      Check both disks and /etc/kafka against the original inventory. Listener, role and path migrations require a separate procedure.
+
+- name: check kafka manifest
+  when: kafka_manifest | length > 0
+  vars:
+    kafka_resuming: "{{ kafka_any_formatted and not kafka_commissioned }}"
+  assert:
+    that:
+      - kafka_manifest.security == kafka_security
+      - kafka_manifest.node_cn is not defined or kafka_manifest.node_cn == 'pigsty-kafka-' ~ kafka_cluster
+      - kafka_cluster_id is not defined or kafka_cluster_id == kafka_manifest.cluster_id
+      - kafka_manifest.initial_controllers | length > 0
+      - not kafka_formatted or kafka_meta['cluster.id'] | default('') == kafka_manifest.cluster_id
+      - not kafka_resuming or
+        (kafka_controller_nodes | map(attribute='seq') | sort) ==
+        (kafka_manifest.initial_controllers | map(attribute='node_id') | map('int') | sort)
+      - not (kafka_resuming and kafka_has_controller and kafka_formatted) or
+        ((kafka_manifest.initial_controllers | selectattr('node_id', 'equalto', kafka_seq | int)
+          | map(attribute='directory_id') | first | default('')) == kafka_meta['directory.id'] | default(''))
+    fail_msg: >-
+      The {{ kafka_cluster }} manifest conflicts with the inventory or storage.
+      Resume an interrupted bootstrap with its original controllers and directory IDs.
+
+- name: check kafka credentials
+  when: kafka_secret_conflict
+  assert:
+    that:
+      - kafka_saved_secrets | length > 0
+      - not kafka_rotating
+      - not kafka_resources_only
+    fail_msg: >-
+      Conflicting /etc/kafka/secrets.yml on {{ kafka_cluster }}. Resume a known interrupted rotation with a full run
+      without rotation flags. Otherwise verify the active credentials and restore consistent copies before retrying.
+
+- name: reject incomplete kafka state
+  when: >-
+    (kafka_manifest | length > 0) != (kafka_any_formatted) or
+    (kafka_security == 'scram' and kafka_any_formatted and kafka_saved_secrets | length == 0)
+  fail:
+    msg: >-
+      {% if kafka_any_formatted and kafka_manifest | length == 0 %}
+      Restore /etc/kafka/manifest.yml on one member of {{ kafka_cluster }} before rerunning.
+      Check cluster.id and node.id in meta.properties against the live quorum.
+      {% elif kafka_any_formatted %}
+      Restore /etc/kafka/secrets.yml on one member of {{ kafka_cluster }} before rerunning.
+      {% else %}
+      All disks in {{ kafka_cluster }} are empty. Refusing to reuse a commissioned manifest.
+      Check mounts and restore storage before retrying.
+      {% endif %}
+
+#--------------------------------------------------------------#
+# Kafka Resources
+#--------------------------------------------------------------#
+# Run local validation before package, configuration or credential changes.
+- name: check kafka provision target
+  when: kafka_resources_only
+  assert:
+    that:
+      - kafka_formatted and kafka_commissioned
+      - not (kafka_restart | default(false) | bool or kafka_rotating)
+    fail_msg: "Standalone kafka_provision requires a commissioned cluster without restart or rotation flags. Run kafka.yml first."
+
+- name: validate kafka users and topics
+  when: inventory_hostname == kafka_admin_host
+  become: false
+  delegate_to: localhost
+  check_mode: false
+  no_log: true
+  command:
+    argv: ["{{ ansible_playbook_python }}", "{{ role_path }}/files/kafka_provision.py", --validate]
+    stdin: >-
+      {{ {'users': kafka_users, 'topics': kafka_topics, 'security': kafka_security,
+          'broker_count': kafka_broker_nodes | length,
+          'min_insync_replicas': kafka_manifest.min_insync_replicas | default([1, ([3, kafka_broker_nodes | length] | min) - 1] | max)}
+          | to_json }}
+  register: kafka_validate
+  failed_when: false
+  changed_when: false
+
+- name: check kafka validation result
+  when: inventory_hostname == kafka_admin_host
+  assert:
+    that: kafka_validate.rc == 0
+    fail_msg: "{{ kafka_validate.stdout | default('Kafka resource validation failed', true) }}"
+...

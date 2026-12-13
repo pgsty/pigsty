@@ -1,0 +1,44 @@
+---
+#--------------------------------------------------------------#
+# Kafka Node State
+#--------------------------------------------------------------#
+# Read both storage IDs and the local recovery files in one call. Only replacement tolerates an unreachable host.
+- name: read kafka state
+  command:
+    argv:
+      - /usr/bin/python3
+      - '-'
+      - "{{ kafka_data }}"
+      - "{{ kafka_seq }}"
+      - "{{ 'wipe' if kafka_check_root | default(false) | bool else 'read' }}"
+    stdin: "{{ lookup('file', role_path ~ '/../kafka/files/kafka_state.py') }}"
+  any_errors_fatal: "{{ not (kafka_replacement_read | default(false) | bool) }}"
+  ignore_unreachable: "{{ kafka_replacement_read | default(false) | bool }}"
+  register: kafka_state_result
+  no_log: true
+  failed_when: false
+  check_mode: false
+  changed_when: false
+
+- name: check kafka state
+  assert:
+    that: >-
+      kafka_state_result.rc | default(1) == 0 or
+      (kafka_replacement_read | default(false) | bool and kafka_state_result is unreachable)
+    fail_msg: >-
+      Cannot verify {{ kafka_data }} or /etc/kafka on {{ inventory_hostname }}.
+      {{ kafka_state_result.stderr | default('Check the mount, files and permissions.', true) }}
+
+- name: set kafka node facts
+  no_log: true
+  vars:
+    node: "{{ kafka_state_result.stdout | default('{}', true) | from_json }}"
+  set_fact:
+    kafka_unreachable: "{{ kafka_state_result is unreachable }}"
+    kafka_mounted: "{{ node.mounted | default(false) }}"
+    kafka_meta: "{{ node.meta | default({}) }}"
+    kafka_formatted: "{{ node.meta | default({}) | length > 0 }}"
+    kafka_old_config: "{{ node.config | default({}) }}"
+    kafka_node_manifest: "{{ node.manifest | default('') | from_yaml or {} }}"
+    kafka_node_secrets: "{{ node.secrets | default('') | from_yaml or {} }}"
+...
