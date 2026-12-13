@@ -45,7 +45,7 @@ roles/node_id/
 │   └── main.yml              # Role dependencies
 ├── tasks/
 │   └── main.yml              # Identity derivation logic
-└── vars/                     # OS-specific variables (9 vars incl. ~670 package aliases; EL7: 8)
+└── vars/                     # OS-specific variables and package aliases
     ├── el7.x86_64.yml        # EL7 x86_64 (legacy, EOL)
     ├── el8.x86_64.yml        # EL8 x86_64
     ├── el8.aarch64.yml       # EL8 ARM64
@@ -145,7 +145,7 @@ The `node_cluster` follows similar logic:
 
 Each vars file (`vars/<os_code>.<arch>.yml`) defines 9 OS-specific variables:
 
-- `package_map`: ~670 package and PostgreSQL extension aliases (639 on EL8, 420 on EL7)
+- `package_map`: 673 package and PostgreSQL extension aliases (642 on EL8, 420 on EL7)
 - `repo_packages_default` / `repo_extra_packages_default`: Default repository package sets
 - `node_packages_default`: Default node packages to install
 - `infra_packages_default`: Infrastructure packages

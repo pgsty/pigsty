@@ -5,9 +5,9 @@
 [![Version: v4.7.0](https://img.shields.io/badge/version-v4.7.0-slategray?style=flat&logo=cilium&logoColor=white)](https://github.com/pgsty/pigsty/releases)
 [![License: Apache-2.0](https://img.shields.io/github/license/pgsty/pigsty?logo=opensourceinitiative&logoColor=green&color=slategray)](https://pigsty.io/docs/about/license/)
 [![GitHub Stars](https://img.shields.io/github/stars/pgsty/pigsty?style=flat&logo=github&logoColor=black&color=slategray)](https://star-history.com/#pgsty/pigsty&Date)
-[![Extensions: 632](https://img.shields.io/badge/extensions-632-%233E668F?style=flat&logo=postgresql&logoColor=white&labelColor=3E668F)](https://pigsty.io/ext/list)
+[![Extensions: 636](https://img.shields.io/badge/extensions-636-%233E668F?style=flat&logo=postgresql&logoColor=white&labelColor=3E668F)](https://pigsty.io/ext/list)
 
-Enterprise-Grade Open-Source **PostgreSQL** Distribution with HA, PITR, IaC, Monitor, and 632 PG extensions.
+Enterprise-Grade Open-Source **PostgreSQL** Distribution with HA, PITR, IaC, Monitor, and 636 PG extensions.
 
 > "**P**ostgreSQL **I**n **G**reat **STY**le": **P**ostgres, **I**nfras, **G**raphics, **S**ervice, **T**oolbox, it's all **Y**ours.
 
@@ -24,7 +24,7 @@ curl -fsSL https://repo.pigsty.io/get | bash -s v4.7.0
 
 ## Features
 
-- **Extensible**:   **632** [**PG Extensions**](https://pigsty.io/ext/list) & **13** [**PG Kernels**](https://pigsty.io/docs/pgsql/kernel) available, Packed for [**16 Linux Platforms**](https://pigsty.io/docs/ref/linux), Battery-Included.
+- **Extensible**:   **636** [**PG Extensions**](https://pigsty.io/ext/list) & **13** [**PG Kernels**](https://pigsty.io/docs/pgsql/kernel) available, Packed for [**16 Linux Platforms**](https://pigsty.io/docs/ref/linux), Battery-Included.
 - **Reliable**:     Self-healing [**HA**](https://pigsty.io/docs/concept/ha) clusters with pre-configured [**PITR**](https://pigsty.io/docs/pgsql/backup) and built-in [**ACL**](https://pigsty.io/docs/pgsql/config/acl), [**CA & SSL**](https://pigsty.io/docs/infra/admin/cert) secure best practice.
 - **Observable**:   SOTA monitoring for [**PG**](https://demo.pigsty.io/ui/d/pgrds-instance/pgrds-instance) / [**Infra**](https://pigsty.io/docs/infra) / [**Node**](https://pigsty.io/docs/node) based on the **Victoria** & **Grafana** stack: [**Demo**](https://demo.pigsty.io) & [**Gallery**](https://github.com/pgsty/pigsty/wiki/Gallery).
 - **Scalable**:     Auto-routed & pooled customizable database [**Services**](https://pigsty.io/docs/pgsql/service) [**Access**](https://pigsty.io/docs/pgsql/service#access-service) with **haproxy**, **pgbouncer**, and **VIP**.
@@ -54,7 +54,7 @@ You can even use many exotic [**PG Kernel Forks**](https://pigsty.io/docs/pgsql/
 
 |                            Kernel                            |           Key Feature           | Description                                      |
 |:------------------------------------------------------------:|:-------------------------------:|:-------------------------------------------------|
-|  [PostgreSQL](https://pigsty.io/docs/pgsql/kernel/postgres)  |      **Battery-Included**       | Original PGDG PostgreSQL with 632 extensions     |
+|  [PostgreSQL](https://pigsty.io/docs/pgsql/kernel/postgres)  |      **Battery-Included**       | Original PGDG PostgreSQL with 636 extensions     |
 |       [Supabase](https://pigsty.io/docs/app/supabase)        |     **Backend as Service**      | BaaS over PostgreSQL, Firebase alternative       |
 |      [Citus](https://pigsty.io/docs/pgsql/kernel/citus)      |     **Horizontal Scaling**      | Distributive PostgreSQL via native extension     |
 |                 [Mimus](conf/fork/mimus.yml)                 |  **Multi-protocol PostgreSQL**  | PG19 with TDE/MySQL/MSSQL/MONGO Compatibility    |
@@ -69,7 +69,7 @@ You can even use many exotic [**PG Kernel Forks**](https://pigsty.io/docs/pgsql/
 |     [pgEdge](https://pigsty.io/docs/pgsql/kernel/pgedge)     |  **Multi-Master Distributive**  | Geo-Distributive multi-writer Postgres           |
 | [Cloudberry](https://pigsty.io/docs/pgsql/kernel/cloudberry) |     **MPP Data Warehouse**      | Greenplum 7 Apache OSS Fork                      |
 
-And gather the synergistic superpowers of all [**632 PostgreSQL Extensions**](https://pigsty.io/ext/list) all together:
+The [**636 packaged PostgreSQL extensions**](https://pigsty.io/ext/list) span multiple PostgreSQL versions and Linux distributions. Availability depends on the target platform.
 
 [![ecosystem](https://github.com/user-attachments/assets/c952441e-5ff7-4acb-aace-dd3021d28622)](https://pigsty.io/ext)
 
@@ -341,7 +341,7 @@ The cluster keeps serving as long as **ANY** instance survives, with excellent [
 
 ## Customization
 
-Pigsty is highly customizable. You can describe the entire database and infra deployment with [**405 params**](https://pigsty.io/docs/ref/param/) in a single config file and materialize them with one command.
+Pigsty is highly customizable. You can describe the entire database and infra deployment with [**406 params**](https://pigsty.io/docs/ref/param/) in a single config file and materialize them with one command.
 There are many built-in config [**templates**](https://pigsty.io/docs/concept/iac/template).
 
 <details><summary>Example: Sandbox (4-node) with two PG cluster</summary><br>
@@ -497,7 +497,7 @@ pg-citus:
 
 
 You can deploy different kinds of PostgreSQL instance such as [`primary`](https://pigsty.io/docs/pgsql/config/cluster#primary), [`replica`](https://pigsty.io/docs/pgsql/config/cluster#replica), [`offline`](https://pigsty.io/docs/pgsql/config/cluster#offline), [`delayed`](https://pigsty.io/docs/pgsql/config/cluster#delayed), [`sync standby`](https://pigsty.io/docs/pgsql/config/cluster#sync-standby), etc.,
-and customize with scene-optimize [**config templates**](https://pigsty.io/docs/concept/iac/template) and all **632** [**extensions**](https://pigsty.io/ext/list) out-of-the-box.
+and customize each deployment with [**config templates**](https://pigsty.io/docs/concept/iac/template) and [**extensions**](https://pigsty.io/ext/list).
 
 You can define [**Users**](https://pigsty.io/docs/pgsql/config/user), [**Databases**](https://pigsty.io/docs/pgsql/config/db), [**Service**](https://pigsty.io/docs/pgsql/service), [**HBAs**](https://pigsty.io/docs/pgsql/config/hba) and other entities with code and provision them in one pass.
 
@@ -597,7 +597,7 @@ There are other pro, beta, or pilot modules, and there will be more coming in th
 
 ## Compatibility
 
-The v4.7.0 release baseline is PostgreSQL **18.7** and [PIG 1.13.0](https://github.com/pgsty/pig/releases/tag/v1.13.0).
+The v4.7.0 release baseline is PostgreSQL **18.7** and [PIG 1.13.0](https://github.com/pgsty/pig/releases/tag/v1.13.0). This PIG release embeds 632 extensions. The [online catalog](https://pigsty.io/ext/list) lists 636 as of December 13, 2026.
 PostgreSQL inventory parameters select the major version (`pg_version: 18`); package repositories supply minor updates.
 
 For new deployments, we recommend Rocky Linux 10.3 / 9.9, Debian 13.8 / 12.15, or Ubuntu 22.04.5 / 24.04.5 / 26.04.1.

@@ -7,7 +7,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ```bash
 ./configure                     # use the meta.yml config template by default
 ./configure -c meta             # use the meta.yml 1-node template explicitly
-./configure -c rich             # use the 1-node template with all extensions & minio
+./configure -c rich             # use the 1-node template with a local extension cache and MinIO
 ./configure -c slim             # use the minimal 1-node template
 
 # use different kernels
