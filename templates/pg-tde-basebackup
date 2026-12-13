@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Patroni starts with an empty PGDATA. Encrypted streaming requires staged
+# metadata, so fetch WAL at backup end when the source has current or past keys.
+set -euo pipefail
+bin={{ pg_bin_dir | quote }}
+guc={{ pg_tde_wal_guc | default('') | quote }}
+
+wal_method() {
+    local state
+    state=$("$bin/psql" -XAtqw -v ON_ERROR_STOP=1 -d "$1 dbname=replication replication=true" -c "SHOW $guc") || return 1
+    case "$state" in
+        off) echo stream ;;
+        on)  echo fetch ;;
+        *)   echo "Unexpected value for $guc" >&2; return 1 ;;
+    esac
+}
+
+[[ -n "$guc" ]] || exec "$bin/pg_basebackup" "$@"
+case "${1-}" in
+    --wal-method-for) wal_method "$2"; exit ;;  # PITR probes before clearing PGDATA
+    --version|-V|--help) exec "$bin/pg_basebackup" "$@" ;;
+esac
+if [[ ${1-} != --pgdata=* || ${2-} != -X || ${3-} != stream || ${4-} != --dbname=?* ]]; then
+    echo "Unexpected Patroni pg_basebackup arguments" >&2
+    exit 1
+fi
+method=$(wal_method "${4#--dbname=}")
+exec "$bin/pg_basebackup" "$1" -X "$method" "${@:4}"

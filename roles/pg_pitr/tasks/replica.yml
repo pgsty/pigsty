@@ -48,8 +48,9 @@
       poll: 3
       when: pitr_use_backup
 
-    - name: install replica clone helper
-      copy: { src: pg-clone-replica, dest: /pg/bin/pg-clone-replica, owner: root, group: postgres, mode: '0750' }
+    - name: install replica clone helpers
+      template: { src: "{{ item }}", dest: "/pg/bin/{{ item | basename }}", owner: root, group: postgres, mode: '0750' }
+      loop: [ "{{ role_path }}/files/pg-clone-replica", pg-tde-basebackup ]
       when: not pitr_use_backup
 
     - name: clone replica via pg_basebackup
@@ -63,6 +64,7 @@
           - "{{ hostvars[pg_primary_ip].pitr_port | string }}"
           - "{{ pg_replication_username | default('replicator') }}"
           - "{{ hostvars[pg_primary_ip].pitr_generation }}"
+          - "{{ '/pg/bin/pg-tde-basebackup' if pg_tde_wal_guc else '' }}"
       async: 86400
       poll: 5
       when: not pitr_use_backup

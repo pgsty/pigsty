@@ -15,7 +15,13 @@ if [[ -f /pg/tmp/pitr-replica.done && "$(< /pg/tmp/pitr-replica.done)" == "$gene
 fi
 
 # Probe the physical replication connection before discarding any data.
-"$bin/psql" -XAtqw "host=$primary port=$port user=$user dbname=replication replication=true" -c IDENTIFY_SYSTEM >/dev/null
+conn="host=$primary port=$port user=$user"
+"$bin/psql" -XAtqw "$conn dbname=replication replication=true" -c IDENTIFY_SYSTEM >/dev/null
+wal_method=stream
+if [[ -n ${7-} ]]; then
+    wal_method=$("$7" --wal-method-for "$conn")
+    [[ "$wal_method" == stream || "$wal_method" == fetch ]] || fail "invalid WAL method"
+fi
 if "$bin/pg_ctl" -D "$data" status >/dev/null 2>&1; then
     "$bin/pg_ctl" -D "$data" -m fast stop
 fi
@@ -63,7 +69,7 @@ if [[ -n "$waldir" ]]; then
     done
     wal_args+=(--waldir="$waldir")
 fi
-"$bin/pg_basebackup" -D "$data" -h "$primary" -p "$port" -U "$user" -w -R -X stream -c fast "${wal_args[@]}"
+"$bin/pg_basebackup" -D "$data" -h "$primary" -p "$port" -U "$user" -w -R -X "$wal_method" -c fast "${wal_args[@]}"
 [[ -f pigsty-pitr.generation && "$(< pigsty-pitr.generation)" == "$generation" ]] || fail "base backup did not come from the verified restore"
 printf '%s\n' "$generation" > /pg/tmp/pitr-replica.done.tmp
 mv -f /pg/tmp/pitr-replica.done.tmp /pg/tmp/pitr-replica.done
