@@ -13,6 +13,7 @@
   when:
     - database.state is not defined or database.state != 'absent'
     - database.register_datasource is not defined or database.register_datasource|bool
+  no_log: true
   copy:
     dest: /infra/datasources/{{ ds_name }}.json
     content: |
@@ -40,7 +41,7 @@
           "tlsAuthWithCACert": false
         },
         "secureJsonData":{
-          "password": "{{ db_password }}"
+          "password": {{ db_password | to_json }}
         }
       }
     mode: 0600
@@ -56,18 +57,27 @@
 # upsert datasource using grafana datasource API on all infra nodes
 - name: load grafana datasource {{ database.name | default(database) }}
   tags: [ pg_register, register, add_ds ]
-  delegate_to: '{{ infra_host }}'
-  loop: '{{ groups["infra"] | default([]) }}'
+  delegate_to: '{{ infra_request.0 }}'
+  loop: '{{ groups["infra"] | default([]) | product(["DELETE", "POST"]) | list }}'
   loop_control:
-    loop_var: infra_host
+    loop_var: infra_request
   ignore_errors: true
   when:
     - database.state is not defined or database.state != 'absent'
     - database.register_datasource is not defined or database.register_datasource|bool
-  shell: |
-    curl -X DELETE "http://127.0.0.1:{{ gf_port }}/ui/api/datasources/name/{{ ds_name }}" -u "{{ gf_user }}:{{ gf_pass }}" -H 'Content-Type: application/json'
-    curl -X POST   "http://127.0.0.1:{{ gf_port }}/ui/api/datasources/" -u "{{ gf_user }}:{{ gf_pass }}" -H 'Content-Type: application/json' -d @/infra/datasources/{{ ds_name }}.json
-  args: { executable: /bin/bash }
+  no_log: true
+  register: grafana_ds_result
+  changed_when: grafana_ds_result.status | default(0) in [200, 201]
+  uri:
+    url: "http://127.0.0.1:{{ gf_port }}/ui/api/datasources/{{ 'name/' + ds_name if infra_request.1 == 'DELETE' else '' }}"
+    url_username: "{{ gf_user }}"
+    url_password: "{{ gf_pass }}"
+    force_basic_auth: true
+    method: "{{ infra_request.1 }}"
+    status_code: "{{ [200, 404] if infra_request.1 == 'DELETE' else [200, 201] }}"
+    headers: { Content-Type: application/json }
+    remote_src: true
+    src: "{{ '/infra/datasources/' + ds_name + '.json' if infra_request.1 == 'POST' else omit }}"
   vars:
     ds_name: "{{ pg_cluster }}-{{ pg_seq }}.{{ database.name }}"
     gf_port: "{{ grafana_port|default(3000) }}"

@@ -118,27 +118,26 @@
 #--------------------------------------------------------------#
 - name: load victoria datasources to grafana
   tags: [ infra_register, register, add_ds ]
-  delegate_to: '{{ infra_host }}'
-  loop: '{{ groups["infra"] | default([]) }}'
-  loop_control:
-    loop_var: infra_host
+  delegate_to: '{{ request.0 }}'
+  loop: '{{ groups["infra"] | default([]) | product(["vmetrics", "vlogs", "vtraces"], ["DELETE", "POST"]) | list }}'
+  loop_control: { loop_var: request }
+  when: vars[request.1 + '_enabled'] | bool
   ignore_errors: true
-  shell: |
-    {% if vmetrics_enabled|bool %}
-    curl -sS -X DELETE "http://127.0.0.1:{{ gf_port }}/ui/api/datasources/name/vmetrics-{{ infra_seq }}" -u "{{ gf_user }}:{{ gf_pass }}" -H 'Content-Type: application/json' || true
-    curl -sS -X POST   "http://127.0.0.1:{{ gf_port }}/ui/api/datasources/" -u "{{ gf_user }}:{{ gf_pass }}" -H 'Content-Type: application/json' -d @/infra/datasources/vmetrics-{{ infra_seq }}.json
-    {% endif %}
-    {% if vlogs_enabled|bool %}
-    curl -sS -X DELETE "http://127.0.0.1:{{ gf_port }}/ui/api/datasources/name/vlogs-{{ infra_seq }}" -u "{{ gf_user }}:{{ gf_pass }}" -H 'Content-Type: application/json' || true
-    curl -sS -X POST   "http://127.0.0.1:{{ gf_port }}/ui/api/datasources/" -u "{{ gf_user }}:{{ gf_pass }}" -H 'Content-Type: application/json' -d @/infra/datasources/vlogs-{{ infra_seq }}.json
-    {% endif %}
-    {% if vtraces_enabled|bool %}
-    curl -sS -X DELETE "http://127.0.0.1:{{ gf_port }}/ui/api/datasources/name/vtraces-{{ infra_seq }}" -u "{{ gf_user }}:{{ gf_pass }}" -H 'Content-Type: application/json' || true
-    curl -sS -X POST   "http://127.0.0.1:{{ gf_port }}/ui/api/datasources/" -u "{{ gf_user }}:{{ gf_pass }}" -H 'Content-Type: application/json' -d @/infra/datasources/vtraces-{{ infra_seq }}.json
-    {% endif %}
-    true
-  args: { executable: /bin/bash }
+  no_log: true
+  register: grafana_ds_result
+  changed_when: grafana_ds_result.status | default(0) in [200, 201]
+  uri:
+    url: "http://127.0.0.1:{{ gf_port }}/ui/api/datasources/{{ 'name/' + ds_name if request.2 == 'DELETE' else '' }}"
+    url_username: "{{ gf_user }}"
+    url_password: "{{ gf_pass }}"
+    force_basic_auth: true
+    method: "{{ request.2 }}"
+    status_code: "{{ [200, 404] if request.2 == 'DELETE' else [200, 201] }}"
+    remote_src: true
+    headers: { Content-Type: application/json }
+    src: "{{ '/infra/datasources/' + ds_name + '.json' if request.2 == 'POST' else omit }}"
   vars:
+    ds_name: "{{ request.1 }}-{{ infra_seq }}"
     gf_port: "{{ grafana_port|default(3000) }}"
     gf_user: "{{ grafana_admin_username|default('admin') }}"
     gf_pass: "{{ grafana_admin_password|default('pigsty') }}"
