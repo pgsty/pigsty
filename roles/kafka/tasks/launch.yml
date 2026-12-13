@@ -56,7 +56,8 @@
       {%- set voter_dirs = kafka_voters | map(attribute='directoryId') | list -%}
       {%- for node in kafka_controller_nodes
             if kafka_manifest_internal.commissioned | default(false) | bool and
-               hostvars[node.host].kafka_meta_internal['directory.id'] | default('') not in voter_dirs -%}
+               (not hostvars[node.host].kafka_storage_formatted_internal or
+                hostvars[node.host].kafka_meta_internal['directory.id'] not in voter_dirs) -%}
       {%-   set _ = steps.append({'host': node.host, 'restart': false}) -%}
       {%- endfor -%}
       {%- for node in kafka_broker_nodes
@@ -94,17 +95,22 @@
       {{ hosts }}
   assert:
     that:
+      - kafka_quorum_internal.stdout is search('(?m)^ClusterId:\s*' ~ kafka_manifest_internal.cluster_id ~ '\s*$')
+      - kafka_voters_internal | length > 0
       - kafka_missing | length == 0
       - kafka_stale | length == 0
+      - kafka_voters_internal | map(attribute='id') | map('int') | difference(kafka_controller_nodes | map(attribute='seq') | list) | length == 0
     fail_msg: >-
       {% if kafka_missing | length > 0 %}
       Initial controller directory identities {{ kafka_missing | join(', ') }} are
       absent from the live quorum of {{ kafka_cluster }}. Wipe the interrupted
       bootstrap with kafka-rm.yml before retrying.
+      {% elif kafka_stale | length == 0 %}
+      Live cluster identity or voters disagree with {{ kafka_cluster }}. Verify the original inventory before retiring members.
       {% else %}
       The live quorum of {{ kafka_cluster }} still holds a voter entry for the
       dead predecessor of {{ kafka_stale | join(', ') }}. Retire it first with
-      ./kafka-rm.yml -l {{ kafka_stale | join(',') }}, then rerun.
+      ./kafka-rm.yml -l <one-host> -e kafka_replace=true, then rerun.
       {% endif %}
 
 #--------------------------------------------------------------#
@@ -118,9 +124,11 @@
   when: kafka_lifecycle_internal == 'converge'
   wait_for: host={{ inventory_hostname }} port={{ kafka_port if kafka_has_broker | bool else kafka_controller_port }} state=started timeout=180
 
+# Only a pending restart needs a separate gate before admission and catch-up.
 - name: require full cluster health after converge
   when:
     - kafka_lifecycle_internal == 'converge'
+    - kafka_restart_hosts_internal | length > 0
     - inventory_hostname == kafka_admin_host_internal
   become_user: kafka
   command: /usr/local/bin/pigsty-kafka-health cluster --bootstrap-server {{ kafka_broker_bootstrap_internal }}
@@ -147,32 +155,26 @@
 #--------------------------------------------------------------#
 # Commission Manifest                          [kafka_commission]
 #--------------------------------------------------------------#
-# every declared controller must be a live voter before the manifest is
-# commissioned: an observer left behind is joined by simply rerunning. The
-# brief retry rides out a leader election happening right at this moment
+# Verify all declared voters and brokers before commissioning. Reuse a
+# complete discovery only when the run made no service changes.
 - name: require full kafka health after launch
   when:
     - not ansible_check_mode
     - inventory_hostname == kafka_admin_host_internal
+    - kafka_lifecycle_internal != 'rolling' or kafka_steps_internal | length > 0 or
+      not (kafka_health_before_internal.stdout | from_json).complete | default(false)
   become_user: kafka
-  command: /usr/local/bin/pigsty-kafka-health cluster --bootstrap-server {{ kafka_broker_bootstrap_internal }}
+  command: /usr/local/bin/pigsty-kafka-health cluster --bootstrap-server {{ kafka_broker_bootstrap_internal }} {{ kafka_expected_members }}
   register: kafka_launch_health_internal
   changed_when: false
-  vars:
-    kafka_launch_ok: >-
-      {{ kafka_launch_health_internal.rc == 0 and
-         (kafka_controller_nodes | map(attribute='seq') | list
-          | difference((kafka_launch_health_internal.stdout | default('{}', true) | from_json).voters | default([]))
-          | length == 0) }}
-  failed_when: not (kafka_launch_ok | bool)
-  retries: 15
+  retries: "{{ 45 if kafka_lifecycle_internal == 'converge' else 15 }}"
   delay: 4
-  until: kafka_launch_ok | bool
+  until: kafka_launch_health_internal.rc == 0
 
 # marking the manifest commissioned freezes the initial-controller identities:
 # from now on an unformatted controller can never be silently reformatted
 - name: mark kafka manifest commissioned
-  when: not ansible_check_mode
+  when: not ansible_check_mode and not (kafka_node_manifest_internal.commissioned | default(false) | bool)
   copy:
     dest: /etc/kafka/manifest.yml
     content: >-

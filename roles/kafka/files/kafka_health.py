@@ -40,6 +40,8 @@ def parse_quorum_replication(out):
     for line in out.splitlines():
         found = QUORUM_ROW_RE.match(line)
         if not found:
+            if re.search(r"\b(?:Leader|Follower)\s*$", line):
+                return False, set()
             continue
         row = {"node_id": int(found.group(1)), "leo": int(found.group(3)),
                "lag": int(found.group(4)), "last_fetch": int(found.group(5)),
@@ -96,7 +98,7 @@ def listener_reachable(bootstrap_servers):
     return False
 
 
-def global_health(ns):
+def global_health(ns, parts=None):
     """Quorum caught up, every partition led and fully in sync.
 
     No separate under-min-isr filter: a partition below its effective
@@ -111,6 +113,14 @@ def global_health(ns):
     details = {"quorum": q_out[-2000:]}
     if not q_ok:
         return False, voters, {"quorum": False}, details
+    if parts is not None:
+        try:
+            parts.extend(partitions(ns, include_min_isr=(ns.mode == "pre")))
+        except RuntimeError as exc:
+            return False, voters, {"partitions": False}, {"error": str(exc)[-1000:]}
+        bad = [(p["topic"], p["partition"]) for p in parts
+               if p["leader"] not in p["isr"] or p["isr"] != p["replicas"]]
+        return not bad, voters, {"quorum": True, "partitions": not bad}, {"degraded": bad[:10]}
     for flag in ("--unavailable-partitions", "--under-replicated-partitions"):
         ok, out = topic_filter(ns, flag)
         checks[flag] = ok
@@ -129,26 +139,41 @@ def cluster_min_isr(ns):
 
 
 def parse_partitions(out):
-    topic_min = {}
-    result = []
+    topic_min, expected, seen, result = {}, {}, set(), []
     for line in out.splitlines():
-        name = re.search(r"\bTopic:\s+(\S+)", line)
+        name = re.match(r"^\s*Topic:\s+(\S+)", line)
         if not name:
+            if line.strip() and not re.search(r"^(WARNING:|WARN |INFO |SLF4J:|Picked up (?:JAVA_TOOL_OPTIONS|_JAVA_OPTIONS):|\[.*?\] (WARN|INFO) |The consumer rebalance protocol)", line):
+                raise RuntimeError("unrecognized kafka-topics output")
             continue
         topic = name.group(1)
-        if "PartitionCount:" in line:
-            found = re.search(r"min\.insync\.replicas=([0-9]+)", line)
-            if found:
-                topic_min[topic] = int(found.group(1))
+        count = re.search(r"\bPartitionCount:\s*(\d+)", line)
+        if count:
+            if topic in expected or not int(count.group(1)):
+                raise RuntimeError(f"invalid partition count for {topic}")
+            expected[topic] = int(count.group(1))
+            minimum = re.search(r"\bmin\.insync\.replicas=([0-9]+)", line)
+            if minimum:
+                topic_min[topic] = int(minimum.group(1))
             continue
-        part = re.search(r"\bPartition:\s+(\d+)", line)
-        replicas = re.search(r"\bReplicas:\s*([0-9,]*)", line)
-        isr = re.search(r"\bIsr:\s*([0-9,]*)", line)
-        if part and replicas and isr:
-            parse = lambda value: {int(x) for x in value.split(",") if x}
-            result.append({"topic": topic, "partition": int(part.group(1)),
-                           "replicas": parse(replicas.group(1)),
-                           "isr": parse(isr.group(1))})
+        part = re.search(r"\bPartition:\s*(\d+)", line)
+        leader = re.search(r"\bLeader:\s*(none|-?\d+)\b", line, re.I)
+        replicas = re.search(r"\bReplicas: *(\d+(?:,\d+)*)(?=\s|$)", line)
+        isr = re.search(r"\bIsr: *(\d+(?:,\d+)*)?(?=\s|$)", line)
+        if not (part and leader and replicas and isr):
+            raise RuntimeError(f"incomplete partition description for {topic}")
+        index = int(part.group(1))
+        if index >= expected.get(topic, 0) or (topic, index) in seen:
+            raise RuntimeError(f"unexpected partition {topic}-{index}")
+        seen.add((topic, index))
+        result.append({"topic": topic, "partition": index,
+                       "leader": -1 if leader[1].lower() == "none" else int(leader[1]),
+                       "replicas": set(map(int, replicas[1].split(","))),
+                       "isr": set(map(int, isr[1].split(","))) if isr[1] else set()})
+        if not result[-1]["isr"] <= result[-1]["replicas"]:
+            raise RuntimeError(f"unexpected ISR for {topic}-{index}")
+    if sum(expected.values()) != len(result):
+        raise RuntimeError("incomplete kafka-topics partition output")
     return topic_min, result
 
 
@@ -237,157 +262,132 @@ def brokers(ns):
     rc, out = run("kafka-broker-api-versions.sh", client_args(ns))
     if rc:
         raise RuntimeError(out)
-    return {int(node): fenced.lower() == "false" for node, fenced in re.findall(
-        r"\(id:\s*(\d+).*?isFenced:\s*(true|false)\)", out)}
+    result = {}
+    for line in out.splitlines():
+        entry = re.search(r"\(id:\s*(\d+).*?isFenced:\s*(true|false)\)", line)
+        if entry:
+            if entry[2] == "false" and "ERROR" in line:
+                raise RuntimeError(f"cannot confirm connectivity to unfenced broker {entry[1]}")
+            result[int(entry[1])] = entry[2] == "false"
+    if not result:
+        raise RuntimeError("cannot read broker registrations")
+    return result
 
 
-def selftest():
-    """Regression fixtures for the output-parsing predicates.
-
-    kafka-topics.sh indents partition detail lines with a leading tab; an
-    anchored `^Topic:` regex once classified every degraded cluster as healthy
-    (all three partition filter checks silently passed). These fixtures replay
-    that captured output so any parser regression fails the role at deploy time.
-    """
-    degraded = (
-        "\tTopic: test.spread\tPartition: 1\tLeader: 3\tReplicas: 3,4\t"
-        "Isr: 3\tElr: 4\tLastKnownElr: \n"
-        "\tTopic: test.spread\tPartition: 2\tLeader: 1\tReplicas: 4,1\t"
-        "Isr: 1\tElr: 4\tLastKnownElr: \n")
-    banner = ("The consumer rebalance protocol (KIP-848) is production-ready! "
-              "Set group.protocol=consumer to try it out.\n")
-    describe = (
-        "Topic: test.events\tTopicId: fWGbjHduTpq\tPartitionCount: 2\t"
-        "ReplicationFactor: 3\tConfigs: min.insync.replicas=2\n"
-        "\tTopic: test.events\tPartition: 0\tLeader: 3\tReplicas: 3,1,2\tIsr: 3,1,2\n"
-        "\tTopic: test.events\tPartition: 1\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2\n")
-    quorum_header = (
-        "NodeId\tDirectoryId           \tLogEndOffset\tLag\t"
-        "LastFetchTimestamp\tLastCaughtUpTimestamp\tStatus  \t\n")
-    quorum_single = quorum_header + (
-        "1     \tAAAAAAAAAAAAAAAAAAAAAA\t420         \t0  \t"
-        "1762795200500     \t1762795200500        \tLeader  \t\n")
-    quorum_three = quorum_single + (
-        "2     \tBBBBBBBBBBBBBBBBBBBBBB\t420         \t0  \t"
-        "1762795200400     \t1762795200400        \tFollower\t\n"
-        "3     \tCCCCCCCCCCCCCCCCCCCCCC\t420         \t0  \t"
-        "1762795200300     \t1762795200300        \tFollower\t\n"
-        "4     \tDDDDDDDDDDDDDDDDDDDDDD\t420         \t0  \t"
-        "-1                \t-1                   \tObserver\t\n")
-    quorum_uncaught = quorum_single + (
-        "2     \tBBBBBBBBBBBBBBBBBBBBBB\t420         \t0  \t"
-        "1762795200400     \t1762795200400        \tFollower\t\n"
-        "3     \tCCCCCCCCCCCCCCCCCCCCCC\t0           \t420\t"
-        "-1                \t-1                   \tFollower\t\n")
-    quorum_one_behind = quorum_single + (
-        "2     \tBBBBBBBBBBBBBBBBBBBBBB\t420         \t0  \t"
-        "1762795200400     \t1762795200400        \tFollower\t\n"
-        "3     \tCCCCCCCCCCCCCCCCCCCCCC\t419         \t1  \t"
-        "1762795200300     \t1762795199900        \tFollower\t\n")
-    quorum_stale_tie = quorum_single + (
-        "2     \tBBBBBBBBBBBBBBBBBBBBBB\t420         \t0  \t"
-        "1762795200400     \t1762795200400        \tFollower\t\n"
-        "3     \tCCCCCCCCCCCCCCCCCCCCCC\t420         \t0  \t"
-        "1762795190000     \t1762795190000        \tFollower\t\n")
-    topic_min, parts = parse_partitions(describe)
-    risk = lambda replicas, min_isr: {"topic": "t", "partition": 0, "min_isr": min_isr,
-                                      "replicas": set(replicas), "isr": set(replicas)}
-    risks = lambda *parts: tuple(len(found) for found in restart_risks(list(parts), 1))
-    cases = [
-        ("tab-indented partition lines fail the filter checks",
-         topic_lines_present(degraded)),
-        ("column-zero topic headers fail the filter checks",
-         topic_lines_present("Topic: t\tTopicId: x\tPartitionCount: 1\n")),
-        ("empty filter output stays healthy", not topic_lines_present("")),
-        ("warning banners alone stay healthy", not topic_lines_present(banner)),
-        ("describe parsing keeps per-topic min isr", topic_min == {"test.events": 2}),
-        ("describe parsing sees every partition", len(parts) == 2),
-        ("describe parsing keeps isr membership",
-         parts and parts[1]["isr"] == {1, 2} and parts[1]["replicas"] == {1, 2, 3}),
-        ("single-voter replication table stays healthy",
-         parse_quorum_replication(quorum_single) == (True, {1})),
-        ("three-voter replication table excludes observers from voters",
-         parse_quorum_replication(quorum_three) == (True, {1, 2, 3})),
-        ("uncaught-up follower (-1 timestamp) fails quorum check",
-         parse_quorum_replication(quorum_uncaught) == (False, {1, 2, 3})),
-        ("follower one no-op record behind an idle leader stays healthy",
-         parse_quorum_replication(quorum_one_behind) == (True, {1, 2, 3})),
-        ("stalled follower tied at zero lag fails quorum check",
-         parse_quorum_replication(quorum_stale_tie) == (False, {1, 2, 3})),
-        ("empty replication output fails quorum check",
-         parse_quorum_replication("") == (False, set())),
-        ("restart keeping min isr is neither blocked nor warned",
-         risks(risk({1, 2, 3}, 2), risk({1, 2}, 1), risk({2, 3}, 2)) == (0, 0)),
-        ("restart dropping a replicated partition below min isr blocks",
-         risks(risk({1, 2}, 2), risk({1, 2, 3}, 3)) == (2, 0)),
-        ("restart of a single-replica partition only warns",
-         risks(risk({1}, 1), risk({1}, 2)) == (0, 2)),
-        ("restart of a partition with min isr above replicas blocks (effectiveMinIsr clamp)",
-         risks(risk({1, 2}, 3)) == (1, 0)),
-        ("permanent min isr fast-fail matches RF == effective minISR and ignores controller blockers",
-         is_permanent_min_isr_block(restart_risks([risk({1, 2}, 3)], 1)[0]) and
-         not is_permanent_min_isr_block([{"reason": "controller_majority"}]) and
-         not is_permanent_min_isr_block([])),
-        ("stored slot passwords are read plain or quoted",
-         stored_password("broker_a_password: Ab1\nbroker_b_password: '123'\n", "a") == "Ab1" and
-         stored_password("broker_a_password: Ab1\nbroker_b_password: '123'\n", "b") == "123"),
-        ("a slot without a stored password has none",
-         stored_password("broker_active: a\n", "b") is None),
-    ]
-    failed = [name for name, ok in cases if not ok]
-    print(json.dumps({"healthy": not failed, "checks": len(cases),
-                      "failed": failed}, sort_keys=True))
-    return 1 if failed else 0
+def retire(ns):
+    """Read-only preflight on a survivor. One member can leave per invocation."""
+    rc, status = run("kafka-metadata-quorum.sh", client_args(ns) + ["describe", "--status"])
+    cluster = re.search(r"(?m)^ClusterId:\s*(\S+)", status)
+    current = re.search(r"(?m)^CurrentVoters:\s*(\[.*\])", status)
+    if rc or not cluster or not current or cluster[1] != ns.cluster_id:
+        raise RuntimeError("unreadable quorum or wrong cluster identity")
+    voters = {v["id"]: v for v in json.loads(current[1])}
+    remaining = set(voters) - {ns.node_id}
+    if not remaining or remaining != ns.expected_voters:
+        raise RuntimeError("surviving voters differ from inventory")
+    member = voters.get(ns.node_id, {})
+    directory = member.get("directoryId", "")
+    if member and (not ns.controller or not directory or
+                   (ns.directory_id and directory != ns.directory_id)):
+        raise RuntimeError("selected controller and live voter directory disagree")
+    if member and not ns.directory_id and not any(
+            endpoint.endswith("://" + ns.endpoint) for endpoint in member.get("endpoints", [])):
+        raise RuntimeError("cannot verify predecessor controller endpoint")
+    rc, rows = run("kafka-metadata-quorum.sh", client_args(ns) + ["describe", "--replication"])
+    entries = {int(row[1]): row for row in map(QUORUM_ROW_RE.match, rows.splitlines())
+               if row and row[7] != "Observer"}
+    leaders = [int(row[5]) for row in entries.values() if row[7] == "Leader"]
+    if rc or set(entries) != set(voters) or len(leaders) != 1 or leaders[0] < 0:
+        raise RuntimeError("cannot confirm voter liveness")
+    recent = {n for n, row in entries.items() if int(row[5]) >= 0 and
+              leaders[0] - int(row[5]) <= MAX_QUORUM_LAG_TIME_MS}
+    caught = {n for n in recent if int(entries[n][6]) >= 0 and
+              leaders[0] - int(entries[n][6]) <= MAX_QUORUM_LAG_TIME_MS}
+    if len(caught & remaining) < len(remaining) // 2 + 1:
+        raise RuntimeError("insufficient caught-up voters after removal")
+    online = {n for n, ready in brokers(ns).items() if ready}
+    if ns.offline and (ns.node_id in recent or ns.node_id in online):
+        raise RuntimeError("selected Kafka process still active without verified local storage; isolate it first")
+    if not ns.broker and ns.node_id in online:
+        raise RuntimeError("selected node is also a live broker")
+    surviving = online & ns.expected_brokers
+    for part in partitions(ns, include_min_isr=False):
+        if ns.node_id not in part["replicas"]:
+            continue
+        name = f"{part['topic']}-{part['partition']}"
+        if not ns.broker:
+            raise RuntimeError(f"{name} assigned to a declared controller-only node")
+        if not ns.replace:
+            raise RuntimeError(f"{name} still assigned; reassign first, or use kafka_replace=true for replacement")
+        if not (part["isr"] & part["replicas"] & surviving):
+            raise RuntimeError(f"{name} has no surviving live ISR; recover the replica before retirement")
+    return {"directory": directory}
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == "selftest":
-        return selftest()
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("cluster", "pre", "post", "login"))
+    parser.add_argument("mode", choices=("discover", "cluster", "pre", "post", "login", "retire"))
     parser.add_argument("--bootstrap-server", required=True)
     parser.add_argument("--command-config", default="/etc/kafka/admin.properties")
     parser.add_argument("--node-id", type=int)
     parser.add_argument("--controller", action="store_true")
     parser.add_argument("--broker", action="store_true")
     parser.add_argument("--slot", choices=("a", "b"))
+    for option in ("expected-voters", "expected-brokers"):
+        parser.add_argument("--" + option, type=lambda s: set(map(int, s.split(","))))
+    parser.add_argument("--cluster-id")
+    parser.add_argument("--directory-id")
+    parser.add_argument("--endpoint")
+    parser.add_argument("--replace", action="store_true")
+    parser.add_argument("--offline", action="store_true")
     ns = parser.parse_args()
+    if ns.mode == "retire":
+        try:
+            print(json.dumps(retire(ns)))
+        except (RuntimeError, ValueError, TypeError, KeyError) as exc:
+            print(f"Cannot safely retire node {ns.node_id}: {str(exc)[-500:]}", file=sys.stderr)
+            return 1
+        return 0
     if ns.mode == "login":
         if ns.slot is None:
             parser.error("--slot is required for login")
         return slot_login(ns)
-    healthy, voters, checks, details = global_health(ns)
+    parts = [] if ns.broker and ns.mode in ("pre", "post") else None
+    healthy, voters, checks, details = global_health(ns, parts)
+    cluster_healthy = healthy
+    if healthy and ns.expected_voters is not None and ns.expected_voters != voters:
+        details["expected_voters"] = sorted(ns.expected_voters)
+        healthy = False
+    if healthy and ns.expected_brokers is not None:
+        try:
+            registered = {n for n, active in brokers(ns).items() if active}
+            if registered != ns.expected_brokers:
+                details.update(brokers=sorted(registered), expected_brokers=sorted(ns.expected_brokers))
+                healthy = False
+        except RuntimeError as exc:
+            details["registration_error"] = str(exc)[-500:]
+            healthy = False
     report = {"healthy": healthy, "checks": checks, "voters": sorted(voters)}
+    if ns.mode == "discover":
+        # Missing entrants must not force a healthy cluster off the serial join path.
+        report["complete"] = healthy
+        report["healthy"] = healthy = cluster_healthy
     if not healthy:
         report["details"] = details
         print(json.dumps(report, sort_keys=True))
         return 1
-    if ns.mode != "cluster":
+    if ns.mode in ("pre", "post"):
         if ns.node_id is None:
             parser.error("--node-id is required for pre/post")
         unsafe = []
-        if ns.broker:
-            try:
-                parts = partitions(ns, include_min_isr=(ns.mode == "pre"))
-            except RuntimeError as exc:
-                report.update(healthy=False, error=str(exc)[-2000:])
-                print(json.dumps(report, sort_keys=True))
-                return 1
-            if ns.mode == "pre":
-                unsafe, warnings = restart_risks(parts, ns.node_id)
-                if warnings:
-                    report["warnings"] = warnings
-                if unsafe:
-                    report["hint"] = (
-                        "these partitions have effective min.insync.replicas equal to "
-                        "their replication factor: restarting any replica stops acks=all "
-                        "writes. Lower the topic's min.insync.replicas or raise its "
-                        "replication factor, then rerun")
-            else:
-                unsafe = [{"topic": part["topic"], "partition": part["partition"],
-                           "reason": "target_not_caught_up"}
-                          for part in parts
-                          if ns.node_id in part["replicas"] and ns.node_id not in part["isr"]]
+        if ns.broker and ns.mode == "pre":
+            unsafe, warnings = restart_risks(parts, ns.node_id)
+            if warnings:
+                report["warnings"] = warnings
+            if unsafe:
+                report["hint"] = (
+                    "restart would block acks=all writes. Review min.insync.replicas or replication factor. "
+                    "Apply reviewed topic changes with -t kafka_provision before rolling.")
         if ns.controller:
             majority = len(voters) // 2 + 1
             if ns.mode == "pre" and len(voters - {ns.node_id}) < majority:

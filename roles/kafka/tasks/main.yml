@@ -7,14 +7,20 @@
 # launch.yml, so kafka.yml stays a thin node_id + kafka wrapper like pgsql.yml.
 #
 # The six phase tags below order one pass: later phases read facts the earlier
-# ones resolve, so only kafka_install and register run standalone. The bracketed
-# names inside each task file are section labels, not tags.
+# ones resolve. kafka_install, kafka_provision and register can run standalone.
+# The bracketed names inside each task file are section labels, not tags.
 
 #--------------------------------------------------------------#
 # Kafka Identity                                     [kafka-id]
 #--------------------------------------------------------------#
 - import_tasks: identity.yml
   tags: [ always, kafka-id ]
+
+# Shared preflight must precede package, credential and service changes.
+# A task with both phase tags would also disappear on --skip-tags kafka_provision.
+- import_tasks: state.yml
+  tags: always
+  when: ansible_run_tags | intersect(['all','kafka','kafka_config','kafka_provision']) | length > 0
 
 #--------------------------------------------------------------#
 # Install Kafka                                 [kafka_install]

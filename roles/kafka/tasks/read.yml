@@ -1,0 +1,44 @@
+---
+#--------------------------------------------------------------#
+# Read Node State                                   [kafka_meta]
+#--------------------------------------------------------------#
+# all durable kafka state lives on the nodes themselves, read in one pass:
+# the kraft meta.properties of the storage, plus the authoritative manifest
+# and (scram) secret copies every member keeps in /etc/kafka
+- name: read kafka node state
+  command:
+    argv:
+      - /usr/bin/python3
+      - '-'
+      - "{{ kafka_data }}"
+      - "{{ kafka_seq }}"
+      - "{{ 'wipe' if kafka_check_root | default(false) | bool else 'read' }}"
+    stdin: "{{ lookup('file', role_path ~ '/../kafka/files/kafka_state.py') }}"
+  any_errors_fatal: "{{ not (kafka_replacement_read | default(false) | bool) }}"
+  ignore_unreachable: "{{ kafka_replacement_read | default(false) | bool }}"
+  register: kafka_node_state_raw_internal
+  no_log: true
+  failed_when: false
+  check_mode: false
+  changed_when: false
+
+- name: require readable kafka state
+  assert:
+    that: kafka_node_state_raw_internal.rc | default(1) == 0 or (kafka_replacement_read | default(false) | bool and kafka_node_state_raw_internal is unreachable)
+    fail_msg: >-
+      Cannot verify {{ kafka_data }} or /etc/kafka on {{ inventory_hostname }}.
+      {{ kafka_node_state_raw_internal.stderr | default('Check the mount, files and permissions.', true) }}
+
+- name: decode node state
+  no_log: true
+  vars:
+    node: "{{ kafka_node_state_raw_internal.stdout | default('{}', true) | from_json }}"
+  set_fact:
+    kafka_unreachable_internal: "{{ kafka_node_state_raw_internal is unreachable }}"
+    kafka_storage_mounted_internal: "{{ node.mounted | default(false) }}"
+    kafka_meta_internal: "{{ node.meta | default({}) }}"
+    kafka_storage_formatted_internal: "{{ node.meta | default({}) | length > 0 }}"
+    kafka_old_config_internal: "{{ node.config | default({}) }}"
+    kafka_node_manifest_internal: "{{ node.manifest | default('') | from_yaml or {} }}"
+    kafka_node_secrets_internal: "{{ node.secrets | default('') | from_yaml or {} }}"
+...

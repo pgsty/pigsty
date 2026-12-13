@@ -1,0 +1,169 @@
+---
+- import_tasks: read.yml
+
+#--------------------------------------------------------------#
+# Load or Create Bootstrap Manifest             [kafka_manifest]
+#--------------------------------------------------------------#
+# the manifest and secrets are resolved from the member copies, so the admin
+# node holds no kafka state at all. An uncommissioned manifest binds nothing
+# until some storage is formatted with its identities: a first bootstrap that
+# failed before any format (bad config, missing ca, format error) simply
+# starts over with a fresh manifest
+- name: resolve kafka bootstrap manifest and secrets
+  no_log: true
+  set_fact:
+    kafka_any_formatted_internal: "{{ kafka_any_formatted }}"
+    kafka_manifest_internal: "{{ kafka_manifest_best }}"
+
+  vars:
+    kafka_any_formatted: >-
+      {{ kafka_cluster_members | map('extract', hostvars, 'kafka_storage_formatted_internal')
+         | map('bool') | select | list | length > 0 }}
+    kafka_manifest_best: >-
+      {%- set copies = [] -%}
+      {%- for host in kafka_cluster_members -%}
+      {%-   set copy = hostvars[host].kafka_node_manifest_internal | default({}) -%}
+      {%-   if copy and (kafka_any_formatted | bool or copy.commissioned | default(true) | bool) -%}
+      {%-     set _ = copies.append(copy) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ (copies | selectattr('commissioned', 'defined') | selectattr('commissioned') | list + copies)
+         | first | default({}) }}
+
+- name: verify kafka storage, listeners and frozen bootstrap fields
+  vars:
+    frozen: "{{ kafka_node_manifest_internal | dict2items | rejectattr('key','eq','commissioned') | list | items2dict }}"
+    expected: "{{ kafka_manifest_internal | dict2items | rejectattr('key','eq','commissioned') | list | items2dict }}"
+    endpoints: >-
+      {{ ((['BROKER://0.0.0.0:' ~ kafka_port] if kafka_has_broker else []) +
+          (['CONTROLLER://' ~ inventory_hostname ~ ':' ~ kafka_controller_port] if kafka_has_controller else [])) | join(',') }}
+  assert:
+    that:
+      - not kafka_any_formatted_internal or not frozen or frozen == expected
+      - not kafka_node_manifest_internal.commissioned | default(false) | bool or kafka_storage_formatted_internal
+      - not kafka_storage_formatted_internal or not kafka_old_config_internal or
+        (kafka_old_config_internal.get('listeners') == endpoints and
+         kafka_old_config_internal.get('process.roles') == ('broker,controller' if kafka_role == 'combined' else kafka_role) and
+         kafka_old_config_internal.get('log.dirs') == kafka_data ~ '/data' and
+         kafka_old_config_internal.get('metadata.log.dir') == kafka_data ~ '/metadata')
+    fail_msg: >-
+      Inconsistent frozen manifest, storage identities or changed role/listeners on {{ inventory_hostname }}.
+      Check both disks and /etc/kafka against the original inventory. Listener, role and path migrations require a separate procedure.
+
+# the manifest is a birth certificate: once commissioned, live quorum
+# membership is authoritative and a wiped controller-capable node rejoins
+# through the dynamic-quorum join flow (fresh format, observer catch-up, gated
+# add-controller in launch); an interrupted, never-commissioned bootstrap may
+# only resume formatting its original initial controllers
+- name: validate bootstrap manifest against inventory and formatted storage
+  when: kafka_manifest_internal | length > 0
+  vars:
+    kafka_resuming: "{{ kafka_any_formatted_internal | bool and not (kafka_manifest_internal.commissioned | default(true) | bool) }}"
+  assert:
+    that:
+      - kafka_manifest_internal.security == kafka_security
+      - kafka_manifest_internal.node_cn is not defined or kafka_manifest_internal.node_cn == 'pigsty-kafka-' ~ kafka_cluster
+      - kafka_cluster_id is not defined or kafka_cluster_id == kafka_manifest_internal.cluster_id
+      - kafka_manifest_internal.initial_controllers | length > 0
+      - not kafka_storage_formatted_internal or kafka_meta_internal['cluster.id'] | default('') == kafka_manifest_internal.cluster_id
+      - not kafka_resuming | bool or
+        (kafka_controller_nodes | map(attribute='seq') | sort) ==
+        (kafka_manifest_internal.initial_controllers | map(attribute='node_id') | map('int') | sort)
+      - not (kafka_resuming | bool and kafka_has_controller | bool and kafka_storage_formatted_internal | bool) or
+        ((kafka_manifest_internal.initial_controllers | selectattr('node_id', 'equalto', kafka_seq | int)
+          | map(attribute='directory_id') | first | default('')) == kafka_meta_internal['directory.id'] | default(''))
+    fail_msg: >-
+      Bootstrap manifest, inventory, requested security mode, or formatted
+      cluster/node identity of {{ kafka_cluster }} conflict, and live identity is
+      never rewritten automatically. An interrupted bootstrap can only resume with
+      its original initial controllers: restore them, or wipe the cluster with
+      kafka-rm.yml before rebuilding.
+
+# Only a proven one-step rotation can reconcile two different secret copies.
+- name: select kafka credential generation
+  when: kafka_security == 'scram'
+  no_log: true
+  vars:
+    copies: "{{ kafka_cluster_members | map('extract', hostvars, 'kafka_node_secrets_internal') | select | list }}"
+    distinct: "{{ copies | map('to_json', sort_keys=true) | unique(case_sensitive=true) | list }}"
+    newer: >-
+      {%- set candidates = [] -%}
+      {%- if distinct | length == 2 -%}
+      {%- for candidate in copies -%}
+      {%-   set old = (distinct | reject('eq', candidate | to_json(sort_keys=true)) | first) -%}
+      {%-   set prev = old | from_json -%}
+      {%-   set key = 'broker_' ~ prev.broker_active ~ '_password' -%}
+      {%-   if candidate.previous | default('') == old | hash('sha256') and
+               candidate.broker_active != prev.broker_active and candidate[key] == prev[key] -%}
+      {%-     set _ = candidates.append(candidate) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {{ candidates }}
+  set_fact:
+    kafka_secrets_copy_internal: "{{ (newer if distinct | length > 1 else copies) | first | default({}) }}"
+    kafka_secret_conflict_internal: "{{ distinct | length > 1 }}"
+
+- name: require unambiguous kafka credentials
+  when: kafka_secret_conflict_internal | default(false) | bool
+  assert:
+    that:
+      - kafka_secrets_copy_internal | length > 0
+      - not (kafka_rotate_credentials | default(false) | bool or kafka_rotate_certificates | default(false) | bool)
+      - not kafka_resources_only
+    fail_msg: >-
+      Conflicting /etc/kafka/secrets.yml on {{ kafka_cluster }}. Resume a known interrupted rotation with a full run
+      without rotation flags. Otherwise verify the active credentials and restore consistent copies before retrying.
+
+- name: reject bootstrap state inconsistent with storage
+  when: >-
+    (kafka_manifest_internal | length > 0) != (kafka_any_formatted_internal | bool) or
+    (kafka_security == 'scram' and kafka_any_formatted_internal | bool and kafka_secrets_copy_internal | default({}) | length == 0)
+  fail:
+    msg: >-
+      {% if kafka_any_formatted_internal | bool and kafka_manifest_internal | length == 0 %}
+      Formatted kafka storage exists but no cluster member holds a bootstrap
+      manifest copy (/etc/kafka/manifest.yml). Restore that file on any member
+      from backup before rerunning: cluster and node identities remain visible
+      in meta.properties and via kafka-metadata-quorum.sh describe --status.
+      {% elif kafka_any_formatted_internal | bool %}
+      Formatted SCRAM cluster {{ kafka_cluster }} has no role-owned secret copy
+      on any cluster member. Restore /etc/kafka/secrets.yml on one member
+      before rerunning.
+      {% else %}
+      A commissioned bootstrap manifest for {{ kafka_cluster }} exists but every
+      selected Kafka data disk is empty. Refusing to reuse bootstrap identity.
+      Run kafka-rm for {{ kafka_cluster }} before a deliberate rebuild.
+      {% endif %}
+
+- name: require an existing cluster for standalone kafka_provision
+  when: kafka_resources_only
+  assert:
+    that:
+      - kafka_storage_formatted_internal and kafka_manifest_internal.commissioned | default(true) | bool
+      - not (kafka_restart | default(false) | bool or kafka_rotate_credentials | default(false) | bool or kafka_rotate_certificates | default(false) | bool)
+    fail_msg: "Standalone kafka_provision requires a commissioned cluster without restart or rotation flags. Run kafka.yml first."
+
+- name: validate declared kafka resources before changes
+  when: inventory_hostname == kafka_admin_host_internal
+  become: false
+  delegate_to: localhost
+  check_mode: false
+  no_log: true
+  command:
+    argv: ["{{ ansible_playbook_python }}", "{{ role_path }}/files/kafka_provision.py", --validate]
+    stdin: >-
+      {{ {'users': kafka_users, 'topics': kafka_topics, 'security': kafka_security,
+          'broker_count': kafka_broker_nodes | length,
+          'min_insync_replicas': kafka_manifest_internal.min_insync_replicas | default([1, ([3, kafka_broker_nodes | length] | min) - 1] | max)}
+          | to_json }}
+  register: kafka_validate_internal
+  failed_when: false
+  changed_when: false
+
+- name: require valid kafka resources
+  when: inventory_hostname == kafka_admin_host_internal
+  assert:
+    that: kafka_validate_internal.rc == 0
+    fail_msg: "{{ kafka_validate_internal.stdout | default('Kafka resource validation failed', true) }}"
+...

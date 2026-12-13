@@ -56,6 +56,7 @@ roles/kafka/
 ├── defaults/
 │   └── main.yml              # Public API: 16 persistent variables
 ├── files/
+│   ├── kafka_state.py        # Read-only storage and recovery checks
 │   ├── kafka_health.py       # Role-owned health predicate (pigsty-kafka-health)
 │   └── kafka_provision.py    # Declarative provision helper (pigsty-kafka-provision)
 ├── meta/
@@ -63,6 +64,8 @@ roles/kafka/
 ├── tasks/
 │   ├── main.yml              # Entry point: orchestrates all subtasks
 │   ├── identity.yml          # [kafka-id] Derive & assert identity and topology
+│   ├── read.yml              # Read both storage identities and local recovery files
+│   ├── state.yml             # Check manifest, credentials and declared resources
 │   ├── install.yml           # [kafka_install] Create OS user & install packages
 │   ├── config.yml            # [kafka_config] Manifest, security, config, format, lifecycle
 │   ├── security.yml          # Secrets, certs, pem bundle, admin channels (part of kafka_config)
@@ -92,6 +95,12 @@ A commissioned manifest paired with empty data disks still fails closed; an
 uncommissioned one left by a first bootstrap that failed before any format is
 discarded and regenerated on the next run.
 
+Use a dedicated absolute `kafka_data` path without symlinks, repeated separators
+or a trailing slash. The role checks both `metadata/meta.properties` and
+`data/meta.properties`. A joining controller of a commissioned cluster requires
+a readable quorum and a live broker. If the cluster is offline, restore the
+surviving services before bringing in a new disk.
+
 
 ## Tags
 
@@ -116,14 +125,16 @@ kafka (full role)
     └── kafka_register         # Register targets [register, add_metrics]
 ```
 
-These are all the tags there are. The six phases order one pass and each reads
-facts the earlier ones resolve, so only `kafka_install` and `register` are
-standalone entrypoints; everything else converges through a full run. The
-bracketed names inside the task files are section labels, not tags.
+Use `kafka_install`, `kafka_provision` or `register` independently. Other phases
+depend on earlier facts. Use the full play for installation, upgrades, static
+changes, rotation and recovery. Targets must include every member of each cluster.
 
 ### Usage Examples
 
 ```bash
+# Apply resource changes on an existing deployment
+./kafka.yml -l kf-main -t kafka_provision
+
 # Full deployment / convergence
 ./kafka.yml -l kf-main
 
@@ -223,13 +234,28 @@ Full parameter reference: [KAFKA Configuration](https://pigsty.io/docs/kafka/con
   JMX rules, env, unit, and in `scram` mode its pem bundle and the CA) is newer
   than its Kafka process. No extra state is kept: a change rendered by a run
   that failed before the restart is picked up by the next run.
-- While a cluster is degraded (e.g. a stopped Kafka process or under-replicated
-  partitions, with all selected machines Ansible-reachable and at least one
-  broker serving admin requests), the launch health gates refuse to proceed.
-  `./kafka.yml -l <cls> --skip-tags kafka_launch` still converges users, ACLs,
-  quotas, topics and monitoring while skipping Kafka launch and rolling restarts
-  (the monitoring stage may still update `kafka_exporter`); config rendered
-  meanwhile is rolled out by the next full run.
+- Use `./kafka.yml -l <cls> -t kafka_provision` to repair topic minISR before
+  a roll, or manage users, quotas and topics without rendering static files or
+  restarting services. It also applies the frozen cluster minISR and monitor
+  principal. It requires readable member state and a live broker. It updates the
+  resource helper on the admin broker when needed. Check mode validates the
+  declarations locally and skips online reconciliation. On apply, the helper
+  checks every declared topic for an impossible partition decrease or replication
+  change before updating any resource. Kafka applies individual operations
+  separately. A later CLI failure can still leave some changes applied.
+- Declare users and topics consistently across the cluster. Principal names
+  use letters, digits, dots, underscores, hyphens and `@`. Byte-rate quotas
+  use positive integers. To create an RF=1 topic in a cluster with minISR=2,
+  explicitly set `config: { min.insync.replicas: 1 }` and accept the loss of redundancy.
+- Each declared user owns the supported ALLOW grants for host `*`. Omitting
+  `acls` has the same effect as an empty list and removes those grants.
+  Missing quota keys are left alone. Additions run before removals.
+- A plain rerun resumes interrupted credential distribution only when the two
+  copies form a verified rotation pair and the new slot authenticates. Otherwise
+  verify the live credentials and restore consistent copies before retrying.
+- On formatted storage, changing the role, listener or data path requires a
+  planned migration. A changed server configuration must pass Kafka's storage
+  inspection before installation. This check runs on apply.
 - A sole controller/broker cannot restart without downtime: such a restart
   proceeds with a logged warning and a brief unavoidable outage. A two-controller
   quorum likewise loses its majority while either one restarts: the roll keeps
@@ -263,7 +289,7 @@ Full parameter reference: [KAFKA Configuration](https://pigsty.io/docs/kafka/con
        --alter --add-config 'SCRAM-SHA-512=[iterations=8192,password=<random>]'`;
     4. restore `server.properties` and restart every broker.
   - A broken node that already wrote its next snapshot has lost every user
-    on its own disk: after re-adding, replace it (`kafka-rm.yml -l <ip>`,
+    on its own disk: after re-adding, replace it (`kafka-rm.yml -l <ip> -e kafka_replace=true`,
     then `kafka.yml`) instead of restarting it.
 - Node certificates carry the cluster's own CN, `pigsty-kafka-<cluster>`, frozen
   in the manifest; it is the controller mTLS super user, so a node of another
@@ -274,12 +300,12 @@ Full parameter reference: [KAFKA Configuration](https://pigsty.io/docs/kafka/con
   membership is authoritative. A wiped or newly declared controller-capable node
   is formatted fresh (`--no-initial-controllers`), catches up as an observer, and
   is promoted with a gated `add-controller` — one node at a time.
-- Replace a dead node in three steps, keeping its ip and `kafka_seq`:
-  `./kafka-rm.yml -l <ip>` (retires the dead voter entry and broker registration
-  through a surviving member, even when the node is unreachable), reprovision
-  with `./node.yml -l <ip>`, then `./kafka.yml -l <cls>` — the rejoining broker
-  inherits its partition assignments and resyncs records from surviving replicas
-  (records with no surviving replica require a backup).
+- To replace one failed node, isolate the old machine. Run
+  `./kafka-rm.yml -l <ip> -e kafka_replace=true` with the original inventory.
+  Each assigned partition needs a surviving live ISR member. The old data and
+  assignments are retained. Provision a fresh host at the same IP and
+  `kafka_seq` with `./node.yml -l <ip>`, then run `./kafka.yml -l <cls>`.
+  For permanent removal, reassign replicas first and omit the replacement flag.
 - `default.replication.factor` and existing topic RF never change automatically after
   expansion; use a reviewed `kafka-reassign-partitions.sh` plan.
 - Clients must resolve and reach every broker's `inventory_hostname` directly:

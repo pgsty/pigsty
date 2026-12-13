@@ -35,10 +35,20 @@
       set_fact:
         kafka_secrets_internal: >-
           {{ kafka_current | combine({
+               'previous': kafka_current | to_json(sort_keys=true) | hash('sha256'),
                'broker_active': kafka_next_slot,
                'broker_' ~ kafka_next_slot ~ '_password': lookup('password', '/dev/null length=22 chars=ascii_letters,digits'),
                'monitor_password': lookup('password', '/dev/null length=22 chars=ascii_letters,digits')})
              if kafka_rotate_credentials | default(false) | bool else kafka_current }}
+
+    - name: verify interrupted rotation against the live cluster before resuming
+      when: kafka_secret_conflict_internal and kafka_node_secrets_internal == kafka_secrets
+      check_mode: false
+      become_user: kafka
+      command: >-
+        /usr/local/bin/pigsty-kafka-health login --bootstrap-server {{ kafka_broker_bootstrap_internal }}
+        --slot {{ kafka_secrets.broker_active }}
+      changed_when: false
 
     # rotation needs a healthy cluster whose every member is formatted; a slot
     # about to be re-keyed that still logs in with its stored password means
@@ -62,7 +72,7 @@
         echo "rotation needs every member formatted, not {{ kafka_unformatted | join(',') }}" >&2
         exit 3
         {% endif %}
-        /usr/local/bin/pigsty-kafka-health cluster --bootstrap-server {{ kafka_broker_bootstrap_internal }}
+        /usr/local/bin/pigsty-kafka-health cluster --bootstrap-server {{ kafka_broker_bootstrap_internal }} {{ kafka_expected_members }}
         {% if kafka_rotate_credentials | default(false) | bool %}
         live=0; /usr/local/bin/pigsty-kafka-health login --bootstrap-server {{ kafka_broker_bootstrap_internal }} \
           --slot {{ kafka_secrets_internal.broker_active }} || live=$?
@@ -107,6 +117,7 @@
     - name: sync secret material to cluster nodes
       when: not ansible_check_mode
       no_log: true
+      diff: false
       copy:
         dest: /etc/kafka/secrets.yml
         content: "{{ kafka_secrets | to_nice_yaml(indent=2) }}"
@@ -234,6 +245,7 @@
 # requires a kafka restart
 - name: render role-owned kafka admin channels
   no_log: "{{ kafka_security == 'scram' }}"
+  diff: false
   template: src={{ item }}.j2 dest=/etc/kafka/{{ item }} owner=kafka group=kafka mode=0600
   loop: [ admin.properties, controller.properties ]
 ...

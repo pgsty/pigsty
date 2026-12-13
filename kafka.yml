@@ -15,10 +15,17 @@
   hosts: all
   gather_facts: no
   any_errors_fatal: true
-  pre_tasks: [ { name: skip non-kafka hosts ,meta: end_host ,when: kafka_cluster is not defined ,tags: always } ]
+  pre_tasks:
+    - name: skip non-kafka hosts
+      meta: end_host
+      when: kafka_cluster is not defined
+      tags: always
+
+    - name: load node identity for packages and certificates
+      include_role: { name: node_id }
+      tags: [ id, node-id, kafka, kafka_install, kafka_pkg, kafka_config ]
   roles:
-    - { role: node_id ,tags: [id, node-id] ,when: kafka_cluster is defined } # get node identity (always)
-    - { role: kafka   ,tags: kafka         ,when: kafka_cluster is defined } # init & converge kafka cluster
+    - { role: kafka, tags: kafka, when: kafka_cluster is defined }
 
 
 #--------------------------------------------------------------#
@@ -41,7 +48,7 @@
 #                                      # join the dynamic quorum, one at a time
 #
 #  Replace a dead node (keep its ip and kafka_seq):
-#    ./kafka-rm.yml -l 10.10.10.13     # retire dead voter & broker registration
+#    ./kafka-rm.yml -l 10.10.10.13 -e kafka_replace=true  # isolate old host first, retain disk
 #    ./node.yml     -l 10.10.10.13     # provision the replacement machine
 #    ./kafka.yml    -l kf-main         # format, catch up, rejoin & promote
 #
@@ -50,7 +57,7 @@
 #
 #  Reconcile topics/users, or refresh monitoring registration
 #    ./kafka.yml -l kf-main                          # reconcile everything (idempotent)
-#    ./kafka.yml -l kf-main --skip-tags kafka_launch # same, touching no service (degraded cluster)
+#    ./kafka.yml -l kf-main -t kafka_provision       # online resources only, no static config or restarts
 #    ./kafka.yml -l kf-main -t register              # re-register victoria targets only
 #
 #  Remove a cluster: use the separate teardown playbook
@@ -71,7 +78,7 @@
 # Tasks
 #--------------------------------------------------------------#
 # The phases below order one pass: each reads facts the earlier ones resolve,
-# so only kafka_install and register are standalone entrypoints.
+# so kafka_install, kafka_provision and register can run standalone.
 #
 # kafka-id        : derive & assert kafka cluster identity and topology (always)
 #
