@@ -1,5 +1,17 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*- #
+#==============================================================#
+# File      :   check-config.py
+# Desc      :   test inventory generation and validation offline
+# Ctime     :   2026-12-13
+# Mtime     :   2026-12-13
+# Path      :   bin/check-config.py
+# Deps      :   PyYAML, configure, bin/validate
+# License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+#==============================================================#
 """Offline regression tests for configure and bin/validate."""
+
 import os
 import subprocess
 import tempfile

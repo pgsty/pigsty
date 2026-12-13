@@ -1,15 +1,18 @@
 ---
-# Serialized by the coordinator. A member can disappear between two restarts.
-- name: "recheck mysql topology before restarting {{ mysql_restart_member }}"
+#--------------------------------------------------------------#
+# Restart MySQL Member                            [mysql_launch]
+#--------------------------------------------------------------#
+# Recheck each member before its turn in the rolling restart.
+- name: recheck mysql role on {{ mysql_restart_member }}
   command: "{{ mysql_restart_probe }}"
   register: mysql_rolling_role
   changed_when: false
   failed_when: mysql_rolling_role.rc != 0 or mysql_rolling_role.stdout != hostvars[mysql_restart_member].mysql_restart_role.stdout
 
-- name: "restart mysql member {{ mysql_restart_member }}"
+- name: restart mysql member {{ mysql_restart_member }}
   systemd: name={{ mysql_service }} state=restarted
 
-- name: "wait for mysql recovery on {{ mysql_restart_member }}"
+- name: wait for mysql recovery on {{ mysql_restart_member }}
   command: "{{ mysql_restart_probe }}"
   register: mysql_rolling_recovery
   changed_when: false

@@ -1,14 +1,31 @@
 #!/usr/bin/env ansible-playbook
 ---
+#==============================================================#
 # File      :   pgsql-tde.yml
-# Desc      :   Provision OpenBao keys for fork/mimus and fork/pgtde after deploy.yml and vault.yml
+# Desc      :   provision pg_tde keys and enable table encryption for one login
+# Ctime     :   2026-12-13
+# Mtime     :   2026-12-13
+# Path      :   pgsql-tde.yml
+# Docs      :   conf/fork/tde.md
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
-# Usage     :   ./pgsql-tde.yml -i pigsty.yml -l pg-meta
-# See conf/fork/tde.md for the separate WAL restart and recovery procedure.
-- name: Enable table encryption on an existing single-node PostgreSQL cluster
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+#==============================================================#
+- name: PGSQL TDE
   hosts: all
   gather_facts: false
   become: true
   any_errors_fatal: true
   roles: [ pg_tde ]
+
+
+#--------------------------------------------------------------#
+# Usage
+#--------------------------------------------------------------#
+# Run after deploy.yml and vault.yml on single-node fork/mimus or fork/pgtde.
+#   ./pgsql-tde.yml -i pigsty.yml -l pg-meta --check   # check inventory and postgres
+#   ./pgsql-tde.yml -i pigsty.yml -l pg-meta           # provision keys and set login defaults
+#
+# Reconnect as tde_user in tde_database to create encrypted tables.
+# Existing tables stay unchanged. Enable WAL encryption separately
+# and restart PostgreSQL as described in conf/fork/tde.md.
 ...

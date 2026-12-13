@@ -5,7 +5,7 @@
 | **Module**        | [VAULT](https://pigsty.io/docs/vault)              |
 |-------------------|----------------------------------------------------|
 | **Docs**          | https://pigsty.io/docs/vault/                      |
-| **Related Roles** | `vault_remove`, `pgsql` (pg_tde), `minio` (kes), `ca` |
+| **Related Roles** | `vault_remove`, [`pg_tde`](../pg_tde/), `minio` (kes), `ca` |
 
 
 ## Overview
@@ -23,8 +23,8 @@ on the fixed group `vault`:
 
 `deploy.yml` prepares the nodes and database clusters. Even with a `vault`
 group in the inventory, OpenBao starts only when you run `vault.yml`.
-The [Mimus and Percona templates](../../conf/fork/tde.md) provision their
-database keys in a separate step after OpenBao is available.
+For [Mimus and Percona](../../conf/fork/tde.md), run [pgsql-tde.yml](../../pgsql-tde.yml)
+after OpenBao is available to provision database and WAL keys.
 
 
 ## Playbooks

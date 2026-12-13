@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*- #
+#==============================================================#
+# File      :   check-kafka.py
+# Desc      :   test Kafka storage, lifecycle and resource management offline
+# Ctime     :   2026-12-13
+# Mtime     :   2026-12-13
+# Path      :   bin/check-kafka.py
+# License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+#==============================================================#
 """Offline regression checks for the Kafka role. No Kafka or Ansible required."""
+
 import io
 import json
 import sys

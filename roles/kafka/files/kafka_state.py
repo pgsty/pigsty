@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Read both Kafka storage identities without starting a JVM or changing files."""
+"""Read Kafka storage IDs, server settings and recovery files without starting Kafka."""
+
 import json
 import os
 import sys

@@ -2,12 +2,7 @@
 #--------------------------------------------------------------#
 # Leave vault raft cluster                         [vault_leave]
 #--------------------------------------------------------------#
-# 1. Read-only preflight on one surviving member validates EVERY
-#    target's node_id + raft address BEFORE mutating raft membership.
-# 2. Present targets then run `raft remove-peer` one at a time
-#    on the same survivor. Stop at the first failed removal.
-#--------------------------------------------------------------#
-# stage admin token in tmpfs (0600) on the surviving peer so BAO_TOKEN never enters SSH environment logs
+# Check all node IDs and Raft addresses on one survivor before removing any peer.
 - name: preflight and leave vault raft cluster
   delegate_to: "{{ vault_surviving_peer }}"
   environment:
@@ -15,6 +10,7 @@
     BAO_CACERT: /etc/openbao/tls/ca.crt
   block:
 
+    # Stage the token in tmpfs to keep it out of SSH environment logs.
     - name: stage vault admin token on surviving peer
       run_once: true
       no_log: true
@@ -40,7 +36,6 @@
       set_fact:
         vault_raft_peers: "{{ dict(servers | map(attribute='node_id') | zip(servers | map(attribute='address'))) }}"
 
-    # validate every target against the peer map before removing any peer
     - name: abort if any target mismatches raft peer identity
       when: >-
         (vault_instance in vault_raft_peers and vault_raft_peers[vault_instance] != (inventory_hostname ~ ':' ~ (vault_port|int + 1)))
@@ -51,9 +46,8 @@
           ({{ vault_raft_peers }}). Node id and address must point to the same peer:
           check vault_seq of this member in the inventory. Nothing is removed.
 
-    # A plain Ansible loop continues after a failed item. Run the batch
-    # on one survivor and stop on the first error, allowing for elections.
-    - name: remove vault raft peers one at a time
+    # Retry during elections. Stop on the first failure instead of advancing the loop.
+    - name: remove vault raft peers in sequence
       run_once: true
       vars:
         peers: "{{ ansible_play_hosts_all | map('extract', hostvars, 'vault_instance') | select('in', vault_raft_peers) | list }}"

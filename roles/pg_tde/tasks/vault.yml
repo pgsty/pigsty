@@ -1,6 +1,9 @@
 ---
-# Admin credentials are read only by the controller. Never render them into SQL.
-- name: Prepare the cluster KV v2 mount and read-only PostgreSQL identity
+#--------------------------------------------------------------#
+# Provision TDE keys in OpenBao
+#--------------------------------------------------------------#
+# Only the admin node uses the OpenBao root token.
+- name: provision tde keys and reader token
   delegate_to: localhost
   become: false
   no_log: true
@@ -15,13 +18,17 @@
       headers:
         X-Vault-Token: "{{ (lookup('file', vault_dir + '/init.json') | from_json).root_token }}"
   block:
-    - name: Check for an existing TDE mount
+    #----------------------------------------------------------#
+    # KV v2 mount
+    #----------------------------------------------------------#
+    - name: inspect tde mount
       ansible.builtin.uri:
         url: "{{ vault_url }}/v1/sys/mounts/{{ mount }}"
         status_code: [200, 400, 404]
       register: engine
 
-    - name: Require KV v2 and refuse to replace a lost mount
+    # Never recreate the mount if PostgreSQL has keys or a reader token exists.
+    - name: validate tde mount
       ansible.builtin.assert:
         that:
           - >-
@@ -29,7 +36,7 @@
             or (engine.status != 200 and key_status.stdout.split('|')[2:4] == ['-', '-'] and credential is not file)
         quiet: true
 
-    - name: Create the cluster KV v2 mount
+    - name: create tde kv v2 mount
       when: engine.status != 200
       ansible.builtin.uri:
         url: "{{ vault_url }}/v1/sys/mounts/{{ mount }}"
@@ -38,14 +45,18 @@
         status_code: [200, 204]
       changed_when: true
 
-    - name: Check both key histories without retrieving key material
+    #----------------------------------------------------------#
+    # Database and WAL keys
+    #----------------------------------------------------------#
+    # Read metadata only. Never replace a missing, deleted or rotated key.
+    - name: read tde key metadata
       ansible.builtin.uri:
         url: "{{ vault_url }}/v1/{{ mount }}/metadata/{{ item }}"
         status_code: [200, 404]
       loop: ["{{ db_key }}", "{{ wal_key }}"]
       register: histories
 
-    - name: Never generate a replacement for a configured key
+    - name: check tde key versions
       ansible.builtin.assert:
         that:
           - >-
@@ -56,7 +67,8 @@
       loop: "{{ histories.results }}"
       loop_control: { index_var: idx }
 
-    - name: Seed new AES-256 keys with create-only CAS
+    # cas=0 prevents concurrent runs from overwriting a new key.
+    - name: create database and wal keys
       when: item.status == 404
       ansible.builtin.uri:
         url: "{{ vault_url }}/v1/{{ mount }}/data/{{ item.item }}"
@@ -67,18 +79,21 @@
       loop: "{{ histories.results }}"
       changed_when: true
 
-    - name: Inspect the cluster reader policy
+    #----------------------------------------------------------#
+    # Reader policy and token
+    #----------------------------------------------------------#
+    - name: read tde reader policy
       ansible.builtin.uri:
         url: "{{ vault_url }}/v1/sys/policies/acl/{{ policy_name }}"
         status_code: [200, 404]
       register: policy
 
-    - name: Check for policy name conflicts
+    - name: check tde reader policy
       ansible.builtin.assert:
         that: policy.status == 404 or policy.json.data.policy | trim == reader_policy | trim
         quiet: true
 
-    - name: Create the cluster reader policy
+    - name: create tde reader policy
       when: policy.status == 404
       ansible.builtin.uri:
         url: "{{ vault_url }}/v1/sys/policies/acl/{{ policy_name }}"
@@ -87,24 +102,25 @@
         status_code: [200, 204]
       changed_when: true
 
-    - name: Issue the database reader credential once
+    - name: issue tde reader token
       when: credential is not file
       block:
-        - name: Create an independent reader with no default policy
+        - name: create orphan token
           ansible.builtin.uri:
             url: "{{ vault_url }}/v1/auth/token/create-orphan"
             method: POST
             body: { policies: ["{{ policy_name }}"], no_default_policy: true, ttl: 8760h, display_name: "{{ policy_name }}" }
           register: reader
 
-        - name: Save the credential with the controller PKI
+        - name: save reader token on admin node
           ansible.builtin.copy:
             content: "{{ reader.json.auth.client_token }}"
             dest: "{{ credential }}"
             mode: '0600'
             force: false
 
-    - name: Check the effective policy and require at least 30 days of remaining validity
+    # Require the reader policy alone and at least 30 days of remaining validity.
+    - name: check reader token policy and ttl
       ansible.builtin.uri:
         url: "{{ vault_url }}/v1/auth/token/lookup"
         method: POST

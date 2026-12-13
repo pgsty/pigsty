@@ -1,16 +1,24 @@
 ---
-# Read-only rendering test. Run from the Pigsty root against a sandbox PG inventory.
-# ANSIBLE_ROLES_PATH="$PWD/roles" ansible-playbook -i <inventory> -l <cluster> roles/pgsql/test/tde-archive.yml --check
-- name: Check Patroni WAL commands for encrypted and ordinary archives
+#==============================================================#
+# File      :   tde-archive.yml
+# Desc      :   check Patroni archive and restore commands with and without TDE
+# Ctime     :   2026-12-13
+# Mtime     :   2026-12-13
+# Path      :   roles/pgsql/test/tde-archive.yml
+# License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+#==============================================================#
+- name: PGSQL TDE ARCHIVE TEST
   hosts: all
   gather_facts: false
   become: true
   roles:
     - node_id
     - pg_id
-    - { role: pgsql, when: false }  # Load defaults only.
+    - { role: pgsql, when: false }  # load defaults only
   tasks:
-    - name: Check bootstrap commands without exposing Patroni configuration
+    # Render all four profiles without logging the Patroni config.
+    - name: check wal archive and restore commands
       no_log: true
       run_once: true
       vars:
@@ -43,7 +51,15 @@
           - push == ((decrypt if item.1.wrapped else normal_push) if item.1.method != 'disabled' else '')
         quiet: true
       loop: "{{ profiles | product(cases) | list }}"
-    - name: Report template coverage
+
+    - name: report patroni template coverage
       run_once: true
       ansible.builtin.debug:
         msg: "All four Patroni profiles passed six WAL archive configurations each."
+
+#--------------------------------------------------------------#
+# Usage
+#--------------------------------------------------------------#
+# Run from the Pigsty root with a sandbox inventory.
+#   ANSIBLE_ROLES_PATH="$PWD/roles" ansible-playbook -i <inventory> -l <cluster> roles/pgsql/test/tde-archive.yml --check
+...

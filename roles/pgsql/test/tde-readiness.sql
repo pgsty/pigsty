@@ -1,6 +1,17 @@
--- Manual check for a TDE database using encrypted WAL and pg_tde in public.
--- Pass the physical schema and a small, nonempty encrypted table to psql.
--- psql -X -d mimus -v probe_schema=dbo -v probe_table=heartbeat -f tde-readiness.sql
+----------------------------------------------------------------------
+-- File      :   tde-readiness.sql
+-- Desc      :   verify TDE keys, WAL encryption and encrypted table reads
+-- Ctime     :   2026-12-13
+-- Mtime     :   2026-12-13
+-- Path      :   roles/pgsql/test/tde-readiness.sql
+-- Deps      :   psql, pg_tde in public
+-- License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
+-- Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+----------------------------------------------------------------------
+-- Run as a database administrator with a small, nonempty encrypted table.
+-- Use the physical PostgreSQL database, schema and table names.
+--   psql -X -d mimus -v probe_schema=dbo -v probe_table=heartbeat -f roles/pgsql/test/tde-readiness.sql
+
 \set ON_ERROR_STOP on
 BEGIN READ ONLY;
 SET LOCAL search_path = pg_catalog;

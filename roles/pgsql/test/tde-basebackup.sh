@@ -1,11 +1,21 @@
 #!/usr/bin/env bash
-# Check both callers without a running cluster.
+#==============================================================#
+# File      :   tde-basebackup.sh
+# Desc      :   test WAL selection for Patroni and PITR replica clones
+# Ctime     :   2026-12-13
+# Mtime     :   2026-12-13
+# Path      :   roles/pgsql/test/tde-basebackup.sh
+# Deps      :   bash, sed, diff
+# License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+#==============================================================#
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export work guc source_state
 
+# Stub both clients so the test runs offline.
 cat >"$work/psql" <<'SH'
 #!/usr/bin/env bash
 set -eu
@@ -24,6 +34,7 @@ exit "${result:-0}"
 SH
 chmod +x "$work/psql" "$work/pg_basebackup"
 
+# Check both kernel settings and preserve pg_basebackup arguments and exit status.
 dsn='host=source port=5432 user=replicator'
 args=('--pgdata=/path with spaces' -X stream "--dbname=$dsn" --checkpoint=fast --progress)
 for guc in pg_tde.wal_requires_tde mimus_wal_requires_tde; do
@@ -54,6 +65,8 @@ for guc in pg_tde.wal_requires_tde mimus_wal_requires_tde; do
     [[ $rc == 7 ]]
     printf '%s\n' "${args[@]}" | diff - "$work/calls"
 done
+
+# Kernels without a TDE setting skip the replication probe.
 : >"$work/probes"
 : >"$work/calls"
 sed -e "s/^bin=.*/bin=\$work/" -e 's/^guc=.*/guc=/' "$root/templates/pg-tde-basebackup" >"$work/run"

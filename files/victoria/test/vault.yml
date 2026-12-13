@@ -1,10 +1,23 @@
-# Run with vmalert-tool unittest -files=files/victoria/test/vault.yml
+---
+#==============================================================#
+# File      :   vault.yml
+# Ctime     :   2026-12-13
+# Mtime     :   2026-12-13
+# Desc      :   test vault alert rules for OpenBao
+# Path      :   files/victoria/test/vault.yml
+# License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+#==============================================================#
+
+# Run from the Pigsty root
+#   vmalert-tool unittest -files=files/victoria/test/vault.yml
+
 rule_files:
   - ../rules/vault.yml
 evaluation_interval: 10s
 
 tests:
-  - name: VIP holder stops responding while a standby remains available
+  - name: check vip outage with healthy standby
     interval: 10s
     input_series:
       - { series: 'vault_up{job="vault",cls="vault",ins="vault-1",ip="a",instance="a:8200",vip="v"}', values: '0x7 1x4' }
@@ -37,7 +50,7 @@ tests:
                 metrics of the member can not be scraped: check openbao service on a
                 /ui/d/vault-overview?var-cls=vault
 
-  - name: Sealed standby does not hold the VIP
+  - name: check sealed standby without vip
     interval: 10s
     input_series:
       - { series: 'vault_core_unsealed{job="vault",cls="vault",ins="vault-2",ip="b",instance="b:8200",vip="v"}', values: '0x9' }
@@ -56,7 +69,7 @@ tests:
                 the member is sealed and can not serve keys: check `bao status` on b
                 /ui/d/vault-overview?var-cls=vault
 
-  - name: Failed scrapes with no remaining active metric still report leader loss
+  - name: detect leader loss on failed scrapes
     interval: 10s
     input_series:
       - { series: 'up{job="vault",cls="vault",ins="vault-1"}', values: '0x9' }
@@ -73,7 +86,7 @@ tests:
                 vault:cls:active[cls=vault] = 0 != 1
                 /ui/d/vault-overview?from=now-5m&to=now&var-cls=vault
 
-  - name: Only the active member determines failure tolerance in a three-member cluster
+  - name: check failure tolerance on active member only
     interval: 10s
     input_series:
       - { series: 'vault_up{job="vault",cls="vault",ins="vault-1"}', values: '1x20' }
@@ -96,7 +109,7 @@ tests:
                 losing one more member loses quorum
                 /ui/d/vault-overview?var-cls=vault
 
-  - name: Both request and response audit failures count
+  - name: count request and response audit failures
     interval: 10s
     input_series:
       - { series: 'vault_audit_log_request_failure{job="vault",cls="vault",ins="vault-1",instance="a:8200",ip="a"}', values: '0 1x14' }
@@ -115,7 +128,7 @@ tests:
                 /ui/d/vault-overview?var-cls=vault
 
   # vmalert-tool starts at 2000-01-01 00:00 UTC. No backup means no success timestamp.
-  - name: Missing backup metrics fire after five minutes while a fresh sibling stays healthy
+  - name: check missing backup metrics per member
     interval: 10s
     input_series:
       - { series: 'vault_up{job="vault",cls="vault",ins="vault-1",ip="a",instance="a:8200"}', values: '1x40' }
@@ -134,3 +147,4 @@ tests:
                 last successful snapshot of vault-1 is 10957d 0h 6m 0s ago (or never)
                 check `journalctl -t vault-backup` and node_exporter on a
                 /ui/d/vault-overview?var-cls=vault
+...

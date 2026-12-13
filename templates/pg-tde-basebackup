@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
-# Patroni starts with an empty PGDATA. Encrypted streaming requires staged
-# metadata, so fetch WAL at backup end when the source has current or past keys.
+#==============================================================#
+# File      :   pg-tde-basebackup
+# Desc      :   select WAL method for Patroni and PITR replica clones
+# Ctime     :   2026-12-13
+# Mtime     :   2026-12-13
+# Path      :   /pg/bin/pg-tde-basebackup
+# Deps      :   psql, pg_basebackup
+# License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+#==============================================================#
 set -euo pipefail
 bin={{ pg_bin_dir | quote }}
 guc={{ pg_tde_wal_guc | default('') | quote }}
 
+# Empty PGDATA lacks the metadata needed to stream encrypted WAL.
+# Fetch WAL at backup end if the source has current or past WAL keys.
 wal_method() {
     local state
     state=$("$bin/psql" -XAtqw -v ON_ERROR_STOP=1 -d "$1 dbname=replication replication=true" -c "SHOW $guc") || return 1

@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*- #
+#==============================================================#
+# File      :   check-grafana.py
+# Desc      :   check Grafana dashboards and drill-down links offline
+# Ctime     :   2026-12-12
+# Mtime     :   2026-12-13
+# Path      :   bin/check-grafana.py
+# License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
+# Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
+#==============================================================#
 """Check Pigsty's Grafana dashboards offline, including classic and v2 layouts."""
 
 import argparse

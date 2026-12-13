@@ -31,7 +31,7 @@
       stat: { path: "{{ playbook_dir }}/files/pki/vault/init.json", checksum_algorithm: sha256 }
       register: vault_init_json
 
-    - name: check for pending vault init material on member
+    - name: check pending vault init file on member
       stat: { path: /root/vault-init.json, checksum_algorithm: sha256 }
       register: vault_init_pending
 
@@ -109,13 +109,13 @@
       delegate_to: localhost
       file: path={{ playbook_dir }}/files/pki/vault/init.json mode=0600
 
-    # After an interrupted fetch both copies may exist. Never discard the
-    # member's copy on the strength of an unrelated local init.json.
+    # An interrupted fetch can leave two copies. Keep both if their checksums differ.
     - name: abort on conflicting vault init material
       when: vault_init_json.stat.exists and vault_init_pending.stat.exists and vault_init_pending.stat.checksum != vault_init_json.stat.checksum
       fail: msg="Member /root/vault-init.json differs from files/pki/vault/init.json. Both copies have been retained."
 
-    - name: verify vault init material before removing member copy
+    # Verify the admin copy before deleting the member copy.
+    - name: verify vault init file on admin node
       when: vault_init_fetch is changed or vault_init_pending.stat.exists
       become: false
       delegate_to: localhost
@@ -153,7 +153,7 @@
   retries: 24
   delay: 5
 
-- name: verify vault members belong to the same cluster
+- name: compare vault cluster ids
   run_once: true
   when: ansible_play_hosts | length > 1
   assert:

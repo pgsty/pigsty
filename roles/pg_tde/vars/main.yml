@@ -1,13 +1,22 @@
 ---
-mount: "tde/{{ pg_cluster }}"
+#--------------------------------------------------------------#
+# OpenBao
+#--------------------------------------------------------------#
+mount:       "tde/{{ pg_cluster }}"
 policy_name: "tde-{{ pg_cluster }}"
-vault_url: "https://{{ vault_domain | default('vault.pigsty') }}:{{ vault_port | default(8200) }}"
-vault_dir: "{{ playbook_dir }}/files/pki/vault"
-credential: "{{ vault_dir }}/{{ pg_cluster }}.token"
-snapshot: "{{ vault_dir }}/backup/vault-tde-{{ pg_cluster }}.snap"
-db_key: "db-{{ tde_database }}-v1"
+vault_url:   "https://{{ vault_domain | default('vault.pigsty') }}:{{ vault_port | default(8200) }}"
+vault_dir:   "{{ playbook_dir }}/files/pki/vault"
+credential:  "{{ vault_dir }}/{{ pg_cluster }}.token"
+snapshot:    "{{ vault_dir }}/backup/vault-tde-{{ pg_cluster }}.snap"
+
+#--------------------------------------------------------------#
+# Database and WAL keys
+#--------------------------------------------------------------#
+db_key:  "db-{{ tde_database }}-v1"
 wal_key: wal-v1
-psql: "/usr/pgsql/bin/psql -XqAtw -v ON_ERROR_STOP=1 -h /var/run/postgresql -p {{ pg_port | default(5432) }} -d {{ tde_database }}"
+psql:    "/usr/pgsql/bin/psql -XqAtw -v ON_ERROR_STOP=1 -h /var/run/postgresql -p {{ pg_port | default(5432) }} -d {{ tde_database }}"
+
+# PostgreSQL can read only these two keys.
 reader_policy: |
   path "sys/mounts/{{ mount }}" { capabilities = ["read"] }
   path "{{ mount }}/metadata/*" { capabilities = ["list"] }

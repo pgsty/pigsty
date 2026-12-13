@@ -1,5 +1,8 @@
 ---
-- name: Check the single-node template and requested database
+#--------------------------------------------------------------#
+# Check TDE prerequisites
+#--------------------------------------------------------------#
+- name: check tde inventory and pki
   ansible.builtin.assert:
     that:
       - pg_mode in ['mimus', 'pgtde']
@@ -18,7 +21,8 @@
     fail_msg: "Run deploy.yml, then vault.yml -l vault, with the single-node fork/mimus or fork/pgtde inventory and original controller PKI."
     quiet: true
 
-- name: Reject recovery mode, unrecognized providers and existing keys from another store
+# Check recovery state, login, cipher and provider paths before creating keys.
+- name: check postgres and tde providers
   become_user: postgres
   ansible.builtin.command:
     cmd: "{{ psql }}"
@@ -47,17 +51,20 @@
 
 - import_tasks: vault.yml
 
-# Keep the local KMS running until Patroni has archived its last WAL segment.
-- name: Order Patroni after OpenBao on this host
+#--------------------------------------------------------------#
+# Configure Patroni and OpenBao
+#--------------------------------------------------------------#
+# systemd reverses startup order on shutdown. Keep OpenBao up for the final WAL archive.
+- name: set patroni startup order
   when: not ansible_check_mode
   block:
-    - name: Create the Patroni systemd drop-in directory
+    - name: create patroni drop-in directory
       ansible.builtin.file:
         path: /etc/systemd/system/patroni.service.d
         state: directory
         mode: '0755'
 
-    - name: Keep OpenBao available during PostgreSQL shutdown
+    - name: order patroni after openbao
       ansible.builtin.copy:
         dest: /etc/systemd/system/patroni.service.d/pg-tde.conf
         content: |
@@ -66,15 +73,16 @@
         mode: '0644'
       register: tde_order
 
-    - name: Reload the new service ordering without restarting PostgreSQL
+    - name: reload systemd
       ansible.builtin.systemd_service:
         daemon_reload: true
       when: tde_order.changed
 
-- name: Install the database credential outside PGDATA
+# Keep the read-only token outside PGDATA.
+- name: install tde credentials
   when: not ansible_check_mode
   block:
-    - name: Protect the TDE credential directory
+    - name: create tde token directory
       ansible.builtin.file:
         path: /etc/pg-tde
         state: directory
@@ -82,7 +90,7 @@
         group: postgres
         mode: '0750'
 
-    - name: Install only the read-only token
+    - name: copy openbao reader token
       no_log: true
       diff: false
       ansible.builtin.copy:
@@ -92,7 +100,10 @@
         group: postgres
         mode: '0600'
 
-- name: Register database and WAL providers, select the keys and verify access
+#--------------------------------------------------------------#
+# Register TDE keys
+#--------------------------------------------------------------#
+- name: set and verify database and wal keys
   become_user: postgres
   ansible.builtin.command:
     cmd: "{{ psql }}"
@@ -110,22 +121,25 @@
       SELECT public.pg_tde_verify_key(), public.pg_tde_verify_server_key();
   changed_when: "'-' in key_status.stdout.split('|')[2:4]"
 
-# The VAULT role's first snapshot predates the TDE keys.
-- name: Preserve a post-key snapshot and retry an interrupted transfer
+#--------------------------------------------------------------#
+# Back up TDE keys
+#--------------------------------------------------------------#
+# The initial VAULT snapshot predates these keys. Retry if the admin copy is missing.
+- name: back up tde keys
   when: not ansible_check_mode and (snapshot is not file or '-' in key_status.stdout.split('|')[2:4])
   block:
-    - name: Take a new Raft snapshot
+    - name: take vault raft snapshot
       ansible.builtin.command: /usr/local/bin/vault-backup
       register: raft
 
-    - name: Fetch the snapshot into the private controller backup directory
+    - name: fetch tde snapshot to admin node
       ansible.builtin.fetch:
         src: "{{ raft.stdout_lines | last }}"
         dest: "{{ snapshot }}"
         flat: true
       no_log: true
 
-- name: Protect the controller copy
+- name: restrict tde snapshot permissions
   when: not ansible_check_mode
   ansible.builtin.file:
     path: "{{ snapshot }}"
@@ -133,12 +147,15 @@
   delegate_to: localhost
   become: false
 
-- name: Check the encrypted repository and WAL archiving
+#--------------------------------------------------------------#
+# Enable table encryption
+#--------------------------------------------------------------#
+- name: check pgbackrest repo and wal archiving
   become_user: postgres
   ansible.builtin.command: "pgbackrest --stanza={{ pg_cluster }} check"
   changed_when: false
 
-- name: Show the verified keys and current WAL setting
+- name: verify tde keys and read wal setting
   become_user: postgres
   ansible.builtin.command:
     cmd: "{{ psql }}"
@@ -151,8 +168,8 @@
   failed_when: >-
     verified.rc != 0 or verified.stdout_lines[:2] != [db_key + '|openbao', wal_key + '|openbao']
 
-# Change only future connections to the chosen database, after all key checks.
-- name: Enable encrypted DDL for the application login
+# Login defaults apply to new sessions in this database only.
+- name: set tde login defaults
   become_user: postgres
   ansible.builtin.command:
     cmd: "{{ psql }}"
@@ -174,7 +191,7 @@
   register: tde_login
   changed_when: "'enabled' in tde_login.stdout_lines"
 
-- name: Report the current WAL setting
+- name: report wal encryption status
   when: not ansible_check_mode
   ansible.builtin.debug:
     msg: "Reconnect as {{ tde_user }} to {{ tde_database }}. WAL encryption is {{ verified.stdout_lines[2] }}. See conf/fork/tde.md."

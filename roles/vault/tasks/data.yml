@@ -1,7 +1,9 @@
 ---
-# Check before changing ownership or removing a data directory. Existing
-# installations already have an openbao-owned raft/ directory.
-- name: require a dedicated vault data path
+#--------------------------------------------------------------#
+# Check vault data directory
+#--------------------------------------------------------------#
+# Both vault and vault_remove check the path before changing ownership or removing data.
+- name: check vault data path
   tags: always
   assert:
     that:
@@ -10,7 +12,8 @@
       - vault_data not in [node_data|default('/data'), pg_fs_main|default('/data/postgres'), pg_data|default('/pg/data')]
     fail_msg: "vault_data must be a dedicated absolute directory"
 
-- name: refuse unrelated data in vault directory
+# A nonempty directory must contain an openbao-owned raft/ directory.
+- name: check vault data layout and raft owner
   shell: |
     set -eu
     dir={{ vault_data | quote }}

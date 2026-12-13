@@ -5,7 +5,7 @@
 | **Module**        | [PGSQL](https://pigsty.io/docs/pgsql)                                    |
 |-------------------|--------------------------------------------------------------------------|
 | **Docs**          | https://pigsty.io/docs/pgsql                                             |
-| **Related Roles** | `pg_id`, `pg_remove`, `pg_monitor`, `pg_pitr`, `pg_exporters`, `haproxy` |
+| **Related Roles** | `pg_id`, `pg_remove`, `pg_monitor`, `pg_pitr`, `pg_tde`, `pg_exporters`, `haproxy` |
 
 
 ## Overview
@@ -29,6 +29,7 @@ The `pgsql` role is the **core role** for deploying PostgreSQL clusters in Pigst
 | `slim.yml`       | Slim deployment without monitoring (id + pgsql)              |
 | `pgsql-user.yml` | Manage business users (`tasks/user.yml`)                     |
 | `pgsql-db.yml`   | Manage business databases (`tasks/database.yml`)             |
+| `pgsql-tde.yml`  | Provision OpenBao keys and set encrypted table defaults      |
 | `pgsql-rm.yml`   | Remove cluster (uses `pg_remove`)                            |
 
 `pgsql.yml` skips inventory hosts without `pg_cluster`. Every selected
@@ -89,6 +90,10 @@ roles/pgsql/
 │   ├── vip-manager.svc       # VIP Manager systemd service
 │   ├── service.cfg           # HAProxy service template
 │   └── ...
+├── test/
+│   ├── tde-archive.yml       # Check Patroni archive and restore commands
+│   ├── tde-basebackup.sh     # Test WAL selection for replica clones offline
+│   └── tde-readiness.sql     # Verify key access and encrypted table reads
 └── vars/
     └── main.yml              # Internal variables (do not override)
 ```
@@ -421,4 +426,5 @@ The role adds these entries to the built-in SANs and accepts explicit `DNS:` and
 - `pg_remove`: Remove PostgreSQL cluster
 - `pg_monitor`: Setup monitoring exporters
 - `pg_pitr`: Point-in-time recovery
+- [`pg_tde`](../pg_tde/): OpenBao keys and table encryption on a single node
 - `pg_exporters`: Remote monitoring setup

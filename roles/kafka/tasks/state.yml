@@ -1,10 +1,10 @@
 ---
-- import_tasks: read.yml
-
 #--------------------------------------------------------------#
 # Kafka Cluster State
 #--------------------------------------------------------------#
-# Before first format an uncommissioned manifest can be discarded.
+- import_tasks: read.yml
+
+# Ignore uncommissioned manifests until the first disk is formatted.
 - name: load kafka cluster state
   no_log: true
   vars:
@@ -21,7 +21,8 @@
       {%- endfor -%}
       {{ (manifests | selectattr('commissioned', 'defined') | selectattr('commissioned') | list + manifests)
          | first | default({}) }}
-    # The newer copy must identify its predecessor and retain the previous active slot.
+    # After interrupted rotation, the newer copy must link to the old one
+    # and keep its active broker password.
     copies: >-
       {{ kafka_cluster_members | map('extract', hostvars, 'kafka_node_secrets') | select | list
          if kafka_security == 'scram' else [] }}
@@ -114,7 +115,7 @@
 #--------------------------------------------------------------#
 # Kafka Resources
 #--------------------------------------------------------------#
-# Run local validation before package, configuration or credential changes.
+# Validate the inventory on the admin node before changing any broker.
 - name: check kafka provision target
   when: kafka_resources_only
   assert:

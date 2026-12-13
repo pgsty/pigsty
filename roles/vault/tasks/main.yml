@@ -43,7 +43,7 @@
       debug:
         msg: "WARNING: a 2-member raft cluster tolerates NO failure, losing either member loses quorum. Use 1 (lab) or 3 (production) members."
 
-# Check ownership only when creating directories, before changing anything.
+# Check existing storage before installation or ownership changes.
 - import_tasks: data.yml
   tags: vault_dir
 
@@ -119,13 +119,13 @@
   systemd: name=openbao state=started enabled=yes daemon_reload=yes
   register: vault_start
 
-- name: wait for vault members to listen
+- name: wait for vault port
   tags: [ vault_launch, vault_restart ]
   when: not ansible_check_mode
   wait_for: host=127.0.0.1 port={{ vault_port }} state=started timeout=60
 
-# Restart on change or explicit -t vault_restart (e.g. after an interrupted update).
-- name: restart changed vault members one at a time
+# By default, restart changed members only. The vault_restart tag forces a rolling restart.
+- name: restart vault members in sequence
   tags: [ vault_launch, vault_restart ]
   vars:
     member: "{{ hostvars[vault_launch_host] }}"
@@ -175,7 +175,7 @@
          and (playbook_dir + '/files/pki/vault/init.json') is file
          and lookup('fileglob', playbook_dir + '/files/pki/vault/backup/vault-*.snap', wantlist=True) | length == 0 }}
   block:
-    - name: require backup token before scheduling snapshots
+    - name: require vault backup token
       run_once: true
       when: >-
         not ansible_check_mode and
@@ -202,10 +202,9 @@
           # {{ vault_instance }} daily raft snapshot, managed by pigsty, logs: journalctl -t vault-backup
           {{ (vault_seq|int * 10) % 60 }} 3 * * * root /usr/local/bin/vault-backup 2>&1 | logger -t vault-backup
 
-    # One snapshot covers both the first local backup and the admin copy.
-    # A failed backup leaves the last success untouched. Retry until that
-    # success is newer than both the installed token and the script.
-    - name: take first vault snapshot or verify changed backup
+    # Take the initial snapshot, then retry until the last success
+    # is newer than both the backup token and the script.
+    - name: refresh vault snapshot if needed
       when: not ansible_check_mode
       shell: |
         success=/var/lib/node_exporter/textfile/vault.prom

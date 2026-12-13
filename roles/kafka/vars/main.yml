@@ -5,7 +5,7 @@
 kafka_resources_only: >-
   {{ 'kafka_provision' in ansible_run_tags and
      not ansible_run_tags | intersect(['all','kafka','kafka_config']) }}
-# A saved manifest without the flag follows live voters. Fresh bootstrap sets it explicitly to false.
+# Older manifests omit commissioned. Treat them as live clusters.
 kafka_commissioned: "{{ kafka_manifest | length > 0 and kafka_manifest.commissioned | default(true) | bool }}"
 kafka_exporter_selected: "{{ inventory_hostname in kafka_exporter_hosts }}"
 kafka_process_roles: "{{ 'broker,controller' if kafka_role == 'combined' else kafka_role }}"
@@ -19,7 +19,7 @@ kafka_expected_members: >-
 #--------------------------------------------------------------#
 # Kafka SCRAM
 #--------------------------------------------------------------#
-# The admin broker generates credentials once. Provision-only runs use the saved copy.
+# Standalone kafka_provision reads the saved credentials.
 kafka_rotating: "{{ kafka_rotate_credentials | default(false) | bool or kafka_rotate_certificates | default(false) | bool }}"
 kafka_secrets: "{{ kafka_saved_secrets if kafka_resources_only else hostvars[kafka_admin_host].kafka_cluster_secrets }}"
 kafka_node_cn: "{{ kafka_manifest.node_cn | default('pigsty-controller') }}"
@@ -31,7 +31,7 @@ kafka_standby_principal: "pigsty-broker-{{ 'b' if kafka_secrets.broker_active ==
 #--------------------------------------------------------------#
 # Server Properties
 #--------------------------------------------------------------#
-# The role also owns the controller.quorum.*, listener.*, sasl.* and ssl.* namespaces.
+# Also reserve controller.quorum.*, listener.*, sasl.* and ssl.*.
 kafka_reserved_parameters:
   - process.roles
   - node.id
