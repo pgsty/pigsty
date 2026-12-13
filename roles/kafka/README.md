@@ -59,6 +59,8 @@ roles/kafka/
 │   ├── kafka_state.py        # Read-only storage and recovery checks
 │   ├── kafka_health.py       # Role-owned health predicate (pigsty-kafka-health)
 │   └── kafka_provision.py    # Declarative provision helper (pigsty-kafka-provision)
+├── vars/
+│   └── main.yml              # Listeners, SCRAM identities and reserved properties
 ├── meta/
 │   └── main.yml              # Role metadata
 ├── tasks/
@@ -70,7 +72,7 @@ roles/kafka/
 │   ├── config.yml            # [kafka_config] Manifest, security, config, format, lifecycle
 │   ├── security.yml          # Secrets, certs, pem bundle, admin channels (part of kafka_config)
 │   ├── launch.yml            # [kafka_launch] Converge / enter / roll / commission
-│   ├── node.yml              # One gated step for one node: enter or restart (looped by launch.yml)
+│   ├── node.yml              # Join or restart one node at a time
 │   ├── provision.yml         # [kafka_provision] Users, ACLs, quotas & topics
 │   └── monitor.yml           # [kafka_monitor] Exporters & victoria registration
 └── templates/
@@ -85,7 +87,7 @@ roles/kafka/
     └── log4j2.yaml.j2        # Journald logging configuration
 ```
 
-Every cluster node keeps the authoritative bootstrap facts:
+Each cluster member stores its own copies of
 `/etc/kafka/manifest.yml` (cluster identity, initial controllers, frozen
 replication policy) and `/etc/kafka/secrets.yml` (role-owned scram secrets).
 The admin node holds no kafka state: issued node certificates live in the
@@ -103,8 +105,6 @@ surviving services before bringing in a new disk.
 
 
 ## Tags
-
-### Tag Hierarchy
 
 ```text
 kafka (full role)

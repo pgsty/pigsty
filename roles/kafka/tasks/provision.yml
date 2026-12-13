@@ -1,66 +1,52 @@
 ---
 #--------------------------------------------------------------#
-# Provision Users, ACLs, Quotas & Topics       [kafka_provision]
+# Kafka Resources                              [kafka_provision]
 #--------------------------------------------------------------#
-# the helper reads the specification on stdin, keeping passwords out of argv;
-# it converges against live metadata and reports what changed. The
-# role-owned monitor principal converges like a declared user, so a rotated
-# monitor password is (re)applied by whichever run gets this far
-# Always use the same revision for local validation and online reconciliation.
-- name: install current kafka resource helper on the admin broker
-  when: inventory_hostname == kafka_admin_host_internal and not ansible_check_mode
+# Standalone runs must use the same helper for validation and live changes.
+- name: install kafka provision script
   copy: src=kafka_provision.py dest=/usr/local/bin/pigsty-kafka-provision owner=root group=root mode=0755
 
-- name: reconcile kafka resources against live metadata
-  when:
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
+- name: apply kafka resources
   become_user: kafka
   no_log: "{{ kafka_security == 'scram' }}"
   vars:
+    kafka_monitor_user:
+      name: pigsty-monitor
+      password: "{{ kafka_monitor_password }}"
+      acls:
+        - { resource: cluster ,name: kafka-cluster ,pattern: literal ,operations: [ Describe ] }
+        - { resource: topic   ,name: '*'           ,pattern: literal ,operations: [ Describe ] }
+        - { resource: group   ,name: '*'           ,pattern: literal ,operations: [ Describe ] }
     kafka_resource_spec:
-      cluster_id: "{{ kafka_manifest_internal.cluster_id }}"
-      replication_factor: "{{ kafka_manifest_internal.replication_factor | int }}"
-      min_insync_replicas: "{{ kafka_manifest_internal.min_insync_replicas | int }}"
-      users: >-
-        {{ kafka_users +
-           ([{'name': 'pigsty-monitor',
-              'password': kafka_monitor_password_internal | default(kafka_secrets_copy_internal.monitor_password | default('')),
-              'acls': [
-                {'resource': 'cluster', 'name': 'kafka-cluster', 'pattern': 'literal', 'operations': ['Describe']},
-                {'resource': 'topic', 'name': '*', 'pattern': 'literal', 'operations': ['Describe']},
-                {'resource': 'group', 'name': '*', 'pattern': 'literal', 'operations': ['Describe']}]}]
-            if kafka_security == 'scram' else []) }}
+      cluster_id: "{{ kafka_manifest.cluster_id }}"
+      replication_factor: "{{ kafka_manifest.replication_factor | int }}"
+      min_insync_replicas: "{{ kafka_manifest.min_insync_replicas | int }}"
+      users: "{{ kafka_users + ([kafka_monitor_user] if kafka_security == 'scram' else []) }}"
       topics: "{{ kafka_topics }}"
   command:
     argv:
       - /usr/local/bin/pigsty-kafka-provision
-      - "{{ kafka_broker_bootstrap_internal }}"
+      - "{{ kafka_broker_endpoints }}"
       - /etc/kafka/admin.properties
     stdin: "{{ kafka_resource_spec | to_json }}"
-  register: kafka_resource_result_internal
+  register: kafka_resource_result
   failed_when: false
   changed_when: >-
-    kafka_resource_result_internal.rc == 0 and
-    (kafka_resource_result_internal.stdout | from_json).changed | length > 0
+    kafka_resource_result.rc == 0 and
+    (kafka_resource_result.stdout | from_json).changed | length > 0
 
-# reported apart from the helper call, whose own output is hidden whenever
-# user passwords are declared. Replication drift is only ever reported: the
-# role never claims an RF upgrade or reassigns partitions on its own
-- name: report kafka resource convergence
-  when:
-    - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
+# Report the helper result separately to keep SCRAM input out of the log.
+- name: report kafka resource changes
   vars:
     kafka_resource_report: >-
-      {{ (kafka_resource_result_internal.stdout | from_json)
-         if kafka_resource_result_internal.rc == 0 else {} }}
+      {{ (kafka_resource_result.stdout | from_json)
+         if kafka_resource_result.rc == 0 else {} }}
   assert:
-    that: kafka_resource_result_internal.rc == 0
+    that: kafka_resource_result.rc == 0
     fail_msg: >-
       Kafka resource convergence failed:
-      {{ kafka_resource_result_internal.stdout | default('', true) or
-         kafka_resource_result_internal.stderr
+      {{ kafka_resource_result.stdout | default('', true) or
+         kafka_resource_result.stderr
          | default('resource helper returned no diagnostic', true) }}
     success_msg: >-
       Kafka resource changes: {{ kafka_resource_report.changed | default([]) | join(', ') | default('none', true) }}

@@ -1,54 +1,44 @@
 ---
-# The kafka role converges one Kafka cluster to its declared state in a single
-# pass. It is idempotent: a no-change run on a healthy cluster restarts nothing,
-# and it never wipes an existing cluster (teardown lives in the kafka_remove role
-# and the kafka-rm.yml playbook). All cross-node sequencing (dynamic-quorum
-# bootstrap, one-at-a-time node entry, strict rolling restart) is owned by
-# launch.yml, so kafka.yml stays a thin node_id + kafka wrapper like pgsql.yml.
-#
-# The six phase tags below order one pass: later phases read facts the earlier
-# ones resolve. kafka_install, kafka_provision and register can run standalone.
-# The bracketed names inside each task file are section labels, not tags.
-
 #--------------------------------------------------------------#
-# Kafka Identity                                     [kafka-id]
+# Identity                                            [kafka-id]
 #--------------------------------------------------------------#
 - import_tasks: identity.yml
   tags: [ always, kafka-id ]
 
-# Shared preflight must precede package, credential and service changes.
-# A task with both phase tags would also disappear on --skip-tags kafka_provision.
+# Validate before the first write, even with --skip-tags kafka_provision.
 - import_tasks: state.yml
   tags: always
   when: ansible_run_tags | intersect(['all','kafka','kafka_config','kafka_provision']) | length > 0
 
 #--------------------------------------------------------------#
-# Install Kafka                                 [kafka_install]
+# Install                                        [kafka_install]
 #--------------------------------------------------------------#
 # kafka_user, kafka_pkg
 - import_tasks: install.yml
   tags: kafka_install
 
 #--------------------------------------------------------------#
-# Render Config, Manifest & Format Storage       [kafka_config]
+# Config                                          [kafka_config]
 #--------------------------------------------------------------#
 - import_tasks: config.yml
   tags: kafka_config
 
 #--------------------------------------------------------------#
-# Bootstrap / Converge / Roll Services           [kafka_launch]
+# Launch                                          [kafka_launch]
 #--------------------------------------------------------------#
 - import_tasks: launch.yml
   tags: kafka_launch
+  when: not ansible_check_mode
 
 #--------------------------------------------------------------#
-# Provision Users, ACLs, Quotas & Topics      [kafka_provision]
+# Provision                                    [kafka_provision]
 #--------------------------------------------------------------#
 - import_tasks: provision.yml
   tags: kafka_provision
+  when: not ansible_check_mode and inventory_hostname == kafka_admin_host
 
 #--------------------------------------------------------------#
-# Setup Monitoring & Register Targets           [kafka_monitor]
+# Monitor                                        [kafka_monitor]
 #--------------------------------------------------------------#
 # kafka_register (register, add_metrics)
 - import_tasks: monitor.yml

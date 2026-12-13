@@ -1,10 +1,11 @@
 ---
 #--------------------------------------------------------------#
-# Create Kafka Directories                           [kafka_dir]
+# Kafka Directories                               [kafka_config]
 #--------------------------------------------------------------#
 - name: create kafka directories
   when: item.enabled | default(true) | bool
   file: path={{ item.path }} state=directory owner=kafka group=kafka mode={{ item.mode }}
+  loop_control: { label: "{{ item.path }}" }
   loop:
     - { path: "/etc/kafka"                ,mode: "0750" }
     - { path: "/etc/kafka/pki"            ,mode: "0700" ,enabled: "{{ kafka_security == 'scram' }}" }
@@ -14,26 +15,29 @@
     - { path: "{{ kafka_data }}/data"     ,mode: "0750" }
     - { path: "{{ kafka_data }}/metadata" ,mode: "0750" }
 
-- name: create kafka bootstrap manifest
-  when: kafka_manifest_internal | length == 0
+#--------------------------------------------------------------#
+# Bootstrap Manifest
+#--------------------------------------------------------------#
+# Generate IDs once on the first broker. Persist them before the first format.
+- name: init kafka manifest
+  when: kafka_manifest | length == 0
   block:
-    # one generation per cluster on its anchor; other members read the
-    # result through hostvars
-    - name: generate cluster and controller directory uuids
+    - name: generate kafka cluster and directory IDs
       when:
         - not ansible_check_mode
-        - inventory_hostname == kafka_admin_host_internal
+        - inventory_hostname == kafka_admin_host
       become_user: kafka
       command: /opt/kafka/bin/kafka-storage.sh random-uuid
       loop: "{{ ['cluster'] + kafka_controller_nodes }}"
       loop_control: { label: "{{ item if item is string else item.seq }}" }
-      register: kafka_new_uuids_internal
+      register: kafka_new_uuids
       changed_when: false
-    - name: build kafka bootstrap manifest
+
+    - name: build kafka manifest
       vars:
-        kafka_anchor_uuids: "{{ hostvars[kafka_admin_host_internal].kafka_new_uuids_internal | default({}) }}"
+        kafka_anchor_uuids: "{{ hostvars[kafka_admin_host].kafka_new_uuids | default({}) }}"
       set_fact:
-        kafka_manifest_internal:
+        kafka_manifest:
           schema: 1
           cluster_id: >-
             {{ kafka_cluster_id | default(
@@ -54,38 +58,31 @@
           replication_factor: "{{ [3, kafka_broker_nodes | length] | min }}"
           min_insync_replicas: "{{ [1, ([3, kafka_broker_nodes | length] | min) - 1] | max }}"
 
-# node copies are written before any storage is formatted, so a bootstrap
-# interrupted after formatting began resumes with the same frozen identities
-- name: sync bootstrap manifest to cluster nodes
-  # Do not mark an empty joining disk as commissioned before format succeeds.
-  when: not ansible_check_mode and (kafka_storage_formatted_internal or not kafka_manifest_internal.commissioned | default(true) | bool)
+# A joining node gets its commissioned manifest only after it catches up.
+- name: copy kafka manifest
+
+  when:
+    - not ansible_check_mode
+    - kafka_formatted or not kafka_manifest.commissioned | default(true) | bool
   copy:
     dest: /etc/kafka/manifest.yml
-    content: "{{ kafka_manifest_internal | to_nice_yaml(indent=2) }}"
+    content: "{{ kafka_manifest | to_nice_yaml(indent=2) }}"
     owner: kafka
     group: kafka
     mode: '0600'
 
 #--------------------------------------------------------------#
-# Install Role Helper Scripts                     [kafka_config]
+# Kafka Config                                    [kafka_config]
 #--------------------------------------------------------------#
-# installed before security.yml so rotation checks always run
-# the current predicate (e.g. after upgrading a cluster from an older release)
-- name: install kafka health helper
+# Credential rotation uses the current health script.
+- name: install kafka health script
   copy: src=kafka_health.py dest=/usr/local/bin/pigsty-kafka-health owner=root group=root mode=0755
 
-#--------------------------------------------------------------#
-# Configure Security Material                   [kafka_security]
-#--------------------------------------------------------------#
-# kafka_secret, kafka_principal, kafka_cert, kafka_pem, kafka_admin
 - import_tasks: security.yml
 
-#--------------------------------------------------------------#
-# Render Runtime Configuration                    [kafka_config]
-#--------------------------------------------------------------#
-- name: prepare kafka server configuration
+- name: config kafka server
   block:
-    - name: validate and install kafka server properties
+    - name: validate and install server.properties
       no_log: "{{ kafka_security == 'scram' }}"
       diff: false
       template:
@@ -94,8 +91,8 @@
         owner: kafka
         group: kafka
         mode: '0640'
-        validate: "{{ '/opt/kafka/bin/kafka-storage.sh info -c %s' if kafka_storage_formatted_internal else omit }}"
-      register: kafka_server_render_internal
+        validate: "{{ '/opt/kafka/bin/kafka-storage.sh info -c %s' if kafka_formatted else omit }}"
+      register: kafka_server_config
   rescue:
     - fail:
         msg: >-
@@ -103,27 +100,22 @@
           Check kafka_parameters, file permissions and the mounted storage.
           Formatted disks must pass kafka-storage.sh info with the candidate.
 
-- name: render kafka runtime configuration
+- name: config kafka service
   when: item.enabled | default(true) | bool
   template: src={{ item.src }} dest={{ item.dest }} owner={{ item.owner | default('kafka') }} group={{ item.owner | default('kafka') }} mode={{ item.mode }}
+  loop_control: { label: "{{ item.dest }}" }
   loop:
     - { src: log4j2.yaml.j2       ,dest: /etc/kafka/log4j2.yaml            ,mode: "0640" }
     - { src: jmx_exporter.yml.j2  ,dest: /etc/kafka/jmx_exporter.yml       ,mode: "0640" ,enabled: "{{ kafka_jmx_exporter_enabled }}" }
     - { src: kafka.env.j2         ,dest: /etc/default/kafka                ,mode: "0644" ,owner: root }
     - { src: kafka.service        ,dest: /etc/systemd/system/kafka.service ,mode: "0644" ,owner: root }
-  register: kafka_render_result_internal
+  register: kafka_service_config
 
 #--------------------------------------------------------------#
-# Inspect Loaded Static State                      [kafka_state]
+# Restart Plan
 #--------------------------------------------------------------#
-# kafka reads its static config only at start, so a running node is stale when
-# any of these files is newer than its process: that also remembers a change
-# rendered by an earlier run that failed before the restart. State and start
-# time come from one systemd snapshot, the start time as recorded by systemd
-# and printed in UTC, so neither a clock step nor the node time zone moves it;
-# an unparsable start time counts as stale. Prints `active` followed by the
-# stale files, or `inactive`.
-- name: inspect kafka service and detect stale config
+# Compare static files to the running process to catch changes from an interrupted play.
+- name: check kafka config changes
   shell: |
     set -euo pipefail
     show=$(TZ=UTC0 LC_ALL=C systemctl show kafka --property=ActiveState --property=ExecMainStartTimestamp)
@@ -142,85 +134,65 @@
       {{ ['/etc/kafka/server.properties', '/etc/kafka/log4j2.yaml', '/etc/kafka/jmx_exporter.yml',
           '/etc/default/kafka', '/etc/systemd/system/kafka.service'] +
          (['/etc/kafka/pki/kafka.pem', '/etc/pki/ca.crt'] if kafka_security == 'scram' else []) }}
-  register: kafka_runtime_state_internal
+  register: kafka_service_state
   check_mode: false
   changed_when: false
 
-#--------------------------------------------------------------#
-# Select Lifecycle Path                        [kafka_lifecycle]
-#--------------------------------------------------------------#
-# anchored on the cluster admin host: one probe per cluster, and the verdict
-# is read back by every member through hostvars below
 - name: check kafka cluster health
   when:
     - not ansible_check_mode
-    - inventory_hostname == kafka_admin_host_internal
+    - inventory_hostname == kafka_admin_host
   become_user: kafka
-  command: /usr/local/bin/pigsty-kafka-health discover --bootstrap-server {{ kafka_broker_bootstrap_internal }} {{ kafka_expected_members }}
-  register: kafka_health_before_internal
+  command: /usr/local/bin/pigsty-kafka-health discover --bootstrap-server {{ kafka_broker_endpoints }} {{ kafka_expected_members }}
+  register: kafka_discovery
   changed_when: false
   failed_when: false
 
-# a healthy cluster takes the strict rolling path, anything else converges
-# first. restart-hosts are the running nodes with stale static config, or all
-# of them for a certificate rotation or -e kafka_restart=true (a host var
-# restarts that node only), e.g. after a package upgrade: a stopped node loads
-# the current config whenever it is started, and the render results keep a
-# dry run honest about what a real run would restart
-- name: select kafka lifecycle path
+- name: plan kafka restarts
   set_fact:
-    kafka_lifecycle_internal: >-
+    kafka_lifecycle: >-
       {{ 'check' if ansible_check_mode else
-         ('rolling' if hostvars[kafka_admin_host_internal].kafka_health_before_internal.rc | default(1) == 0
+         ('rolling' if hostvars[kafka_admin_host].kafka_discovery.rc | default(1) == 0
           else 'converge') }}
-    kafka_restart_hosts_internal: >-
+    kafka_restart_hosts: >-
       {%- set hosts = [] -%}
       {%- for host in kafka_cluster_members -%}
-      {%-   set state = hostvars[host].kafka_runtime_state_internal.stdout_lines -%}
+      {%-   set state = hostvars[host].kafka_service_state.stdout_lines -%}
       {%-   if state[0] == 'active' and
                (state[1:] | length > 0 or
                 hostvars[host].kafka_restart | default(false) | bool or
                 kafka_rotate_certificates | default(false) | bool or
-                hostvars[host].kafka_server_render_internal is changed or
-                hostvars[host].kafka_render_result_internal is changed or
-                hostvars[host].kafka_pki_copy_internal | default({}) is changed) -%}
+                hostvars[host].kafka_server_config is changed or
+                hostvars[host].kafka_service_config is changed or
+                hostvars[host].kafka_pki_copy | default({}) is changed) -%}
       {%-     set _ = hosts.append(host) -%}
       {%-   endif -%}
       {%- endfor -%}
       {{ hosts }}
 
-# anchored so a multi-cluster play prints one summary per cluster (run_once
-# would print only the first cluster's)
-- name: print kafka topology and lifecycle path
-  when: inventory_hostname == kafka_admin_host_internal
+- name: print kafka cluster status
+  when: inventory_hostname == kafka_admin_host
   debug:
     msg: >-
-      Kafka {{ kafka_cluster }} ({{ kafka_controller_nodes | length }} controller,
-      {{ kafka_broker_nodes | length }} broker, {{ kafka_security }}):
-      lifecycle={{ kafka_lifecycle_internal }};
-      restart-hosts={{ kafka_restart_hosts_internal | join(',') | default('none', true) }};
-      {% if kafka_security == 'scram' %}node-cn={{ kafka_node_cn_internal }}{{
-      '' if kafka_manifest_internal.node_cn is defined else
-      ' (shared by every cluster born before per-cluster node identities: rebuild to isolate)' }};
-      {% endif %}health={{ kafka_health_before_internal.stdout | default('check-mode or unreachable') }}
-      {%- if kafka_controller_nodes | length is even %} | WARNING: even controller count, odd is recommended{% endif %}
-      {%- if kafka_security == 'plaintext' %} | WARNING: plaintext listeners, use kafka_security=scram for production{% endif %}
+      {{ kafka_cluster }} | controllers={{ kafka_controller_nodes | length }} | brokers={{ kafka_broker_nodes | length }} |
+      {{ kafka_security }} | lifecycle={{ kafka_lifecycle }} | restart-hosts={{ kafka_restart_hosts | join(',') | default('none', true) }}
+      {%- if kafka_security == 'scram' %} | node-cn={{ kafka_node_cn }}{{ ' (legacy shared CN)' if kafka_manifest.node_cn is not defined else '' }}{% endif %}
+      {%- if kafka_lifecycle == 'converge' and kafka_any_formatted %} | health={{ kafka_discovery.stdout | default('unreachable', true) }}{% endif %}
+      {%- if kafka_controller_nodes | length is even %} | WARNING: prefer an odd controller count{% endif %}
+      {%- if kafka_security == 'plaintext' %} | WARNING: use SCRAM in production{% endif %}
 
 #--------------------------------------------------------------#
-# Format KRaft Storage                            [kafka_format]
+# Kafka Storage
 #--------------------------------------------------------------#
-# an empty controller-capable node of a commissioned cluster can only join, so
-# a live voter that still holds its node.id belongs to a dead predecessor and
-# would never catch up: refuse before its disk is formatted or anything starts.
-# An unreadable quorum cannot establish that the previous directory has retired.
-- name: require live voter evidence before formatting a joining controller
+# Check live voters before formatting an empty controller in an existing cluster.
+- name: check kafka voter before format
   when:
     - not ansible_check_mode
-    - kafka_has_controller | bool
-    - not kafka_storage_formatted_internal | bool
-    - kafka_manifest_internal.commissioned | default(true) | bool
+    - kafka_has_controller
+    - not kafka_formatted
+    - kafka_manifest.commissioned | default(true) | bool
   vars:
-    health: "{{ hostvars[kafka_admin_host_internal].kafka_health_before_internal.stdout | default('{}', true) | from_json }}"
+    health: "{{ hostvars[kafka_admin_host].kafka_discovery.stdout | default('{}', true) | from_json }}"
     voters: "{{ health.voters | default([]) }}"
   assert:
     that:
@@ -235,39 +207,35 @@
       and at least one broker before formatting {{ inventory_hostname }}.
       {% endif %}
 
-# only the initial controllers of a never-commissioned cluster carry the
-# frozen voter set and initial bootstrap SCRAM record; every later node and
-# every pure broker formats with --no-initial-controllers and receives SCRAM
-# credentials from the controller quorum via metadata replication.
-- name: format uninitialized kafka storage
+# Only initial controllers seed SCRAM. Pass Java arguments on stdin to keep passwords out of argv.
+- name: format kafka storage
   when:
-    - not kafka_storage_formatted_internal
+    - not kafka_formatted
     - not ansible_check_mode
   become_user: kafka
   no_log: "{{ kafka_security == 'scram' }}"
   vars:
     kafka_initial_controller_format: >-
-      {{ kafka_has_controller | bool and
-         not (kafka_manifest_internal.commissioned | default(true) | bool) }}
+      {{ kafka_has_controller and
+         not (kafka_manifest.commissioned | default(true) | bool) }}
     kafka_initial_controllers_arg: >-
       {%- set specs = [] -%}
-      {%- for controller in kafka_manifest_internal.initial_controllers -%}
+      {%- for controller in kafka_manifest.initial_controllers -%}
       {%-   for node in kafka_controller_nodes if node.seq == controller.node_id | int -%}
       {%-     set _ = specs.append(node.seq ~ '@' ~ node.host ~ ':' ~ node.controller_port ~ ':' ~ controller.directory_id) -%}
       {%-   endfor -%}
       {%- endfor -%}
       {{ specs | join(',') }}
-  # The Java launcher expands @/dev/stdin before the main class. No SCRAM
-  # credential or password-equivalent hash is exposed in the OS argument list.
+
   command:
     argv: [java, -cp, "/opt/kafka/libs/*", "@/dev/stdin"]
     stdin: >-
       {{ (['kafka.tools.StorageTool', 'format',
-          '--cluster-id=' ~ kafka_manifest_internal.cluster_id,
+          '--cluster-id=' ~ kafka_manifest.cluster_id,
           '--config', '/etc/kafka/server.properties'] +
          (['--initial-controllers', kafka_initial_controllers_arg]
-          if kafka_initial_controller_format | bool
+          if kafka_initial_controller_format
           else ['--no-initial-controllers']) +
-         (['--add-scram', 'SCRAM-SHA-512=[name=' ~ kafka_broker_principal_internal ~ ',password=' ~ kafka_broker_password_internal ~ ']']
-          if (kafka_security == 'scram' and kafka_initial_controller_format | bool) else [])) | join(' ') }}
+         (['--add-scram', 'SCRAM-SHA-512=[name=' ~ kafka_broker_principal ~ ',password=' ~ kafka_broker_password ~ ']']
+          if (kafka_security == 'scram' and kafka_initial_controller_format) else [])) | join(' ') }}
 ...
