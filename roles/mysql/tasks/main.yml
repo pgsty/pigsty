@@ -3,8 +3,22 @@
 # MYSQL
 #--------------------------------------------------------------#
 # Fixed MySQL 8.4 platform: check, install, bootstrap, access, provision,
-# backup, and monitor. Removal lives in mysql_remove.
-- import_tasks: check.yml
+# monitor, and backup. Removal lives in mysql_remove.
+- name: check mysql identity
+  tags: [ always, mysql_check ]
+  assert:
+    that:
+      - mysql_cluster is defined and mysql_cluster is match('^[A-Za-z0-9_][A-Za-z0-9_.-]{0,62}$')
+      - mysql_cluster in groups and inventory_hostname in groups[mysql_cluster]
+      - groups[mysql_cluster] | length in [1, 3]
+      - groups[mysql_cluster] | map('extract', hostvars, 'mysql_seq') | map('string') | sort == (['1', '2', '3'] if mysql_is_ha | bool else ['1'])
+      - groups[mysql_cluster] | reject('match', '^[A-Za-z0-9_.-]+$') | list | length == 0
+    fail_msg: MySQL requires a 1-node or 3-node cluster with sequential mysql_seq values.
+
+# File-SD registration uses only inventory identity and the infra nodes.
+- name: check mysql nodes
+  include_tasks: { file: check.yml, apply: { tags: always } }
+  when: ansible_run_tags | difference(mysql_register_tags) | length > 0
   tags: [ always, mysql_check ]
 
 - import_tasks: install.yml
@@ -27,19 +41,21 @@
   tags: [ mysql_access, mysql_router ]
 
 - import_tasks: provision.yml
-  tags: mysql_provision
-
-- import_tasks: backup.yml
-  tags: mysql_backup
+  tags: [ mysql_provision, mysql_platform_user, mysql_db, mysql_user ]
 
 - import_tasks: monitor.yml
   tags: [ mysql_monitor, monitor ]
 
+- import_tasks: backup.yml
+  tags: mysql_backup
+
 - name: mysql init done
   tags: mysql_done
-  connection: local
+  vars:
+    router: "{{ mysql_vip or mysql_local_address }}"
   debug:
     msg: >-
-      mysql://{{ mysql_local_address }}:3306 | {{ mysql_instance }} | {{ mysql_topology }}{% if mysql_is_ha | bool %}
-      | router={{ mysql_vip if mysql_vip else mysql_local_address }}:6446/6447{% endif %}
+      {% if mysql_is_ha | bool %}RW {{ router }}:6446 | RO {{ router }}:6447 |
+      {%- if mysql_runtime_member.stdout is defined %} {{ mysql_runtime_member.stdout }} |{% endif %}
+      {% endif %}mysql://{{ mysql_local_address }}:3306 | {{ mysql_instance }} | {{ mysql_topology }}
 ...
