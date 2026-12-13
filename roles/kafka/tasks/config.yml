@@ -60,10 +60,9 @@
 
 # A joining node gets its commissioned manifest only after it catches up.
 - name: copy kafka manifest
-
   when:
     - not ansible_check_mode
-    - kafka_formatted or not kafka_manifest.commissioned | default(true) | bool
+    - kafka_formatted or not kafka_commissioned
   copy:
     dest: /etc/kafka/manifest.yml
     content: "{{ kafka_manifest | to_nice_yaml(indent=2) }}"
@@ -190,7 +189,7 @@
     - not ansible_check_mode
     - kafka_has_controller
     - not kafka_formatted
-    - kafka_manifest.commissioned | default(true) | bool
+    - kafka_commissioned
   vars:
     health: "{{ hostvars[kafka_admin_host].kafka_discovery.stdout | default('{}', true) | from_json }}"
     voters: "{{ health.voters | default([]) }}"
@@ -215,9 +214,7 @@
   become_user: kafka
   no_log: "{{ kafka_security == 'scram' }}"
   vars:
-    kafka_initial_controller_format: >-
-      {{ kafka_has_controller and
-         not (kafka_manifest.commissioned | default(true) | bool) }}
+    kafka_initial_controller_format: "{{ kafka_has_controller and not kafka_commissioned }}"
     kafka_initial_controllers_arg: >-
       {%- set specs = [] -%}
       {%- for controller in kafka_manifest.initial_controllers -%}

@@ -36,7 +36,7 @@
       {%- set steps = [] -%}
       {%- set voter_dirs = voters | map(attribute='directoryId') | list -%}
       {%- for node in kafka_controller_nodes
-            if kafka_manifest.commissioned | default(false) | bool and
+            if kafka_commissioned and
                (not hostvars[node.host].kafka_formatted or
                 hostvars[node.host].kafka_meta['directory.id'] not in voter_dirs) -%}
       {%-   set _ = steps.append({'host': node.host, 'restart': false}) -%}
@@ -59,7 +59,7 @@
   when: inventory_hostname == kafka_admin_host
   vars:
     kafka_missing: >-
-      {{ [] if kafka_manifest.commissioned | default(true) | bool else
+      {{ [] if kafka_commissioned else
          kafka_manifest.initial_controllers | map(attribute='directory_id')
          | reject('in', kafka_voters | map(attribute='directoryId') | list) | list }}
     kafka_stale: >-
