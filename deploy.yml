@@ -2,9 +2,9 @@
 ---
 #==============================================================#
 # File      :   deploy
-# Desc      :   deploy everything on all nodes
+# Desc      :   initialize infrastructure, nodes and database clusters
 # Ctime     :   2021-01-19
-# Mtime     :   2026-08-06
+# Mtime     :   2026-12-13
 # Path      :   deploy.yml
 # Docs      :   https://pigsty.io/docs/infra/playbook
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
@@ -14,7 +14,7 @@
 
 #==============================================================#
 # deploy will interleave infra.yml & node.yml in following
-# orders to set up everything in one pass
+# order for initial deployment
 # - id            : generate node & pgsql identity
 # - ca            : create self-signed CA on localhost
 # - repo          : create local yum repo on infra nodes
@@ -22,15 +22,13 @@
 # - infra         : init nginx, dns, victoria, grafana
 # - node-monitor  : init node-exporter & vector
 # - etcd          : init etcd (required for pgsql HA)
-# - vault         : init vault (optional, kms for pg_tde & kes)
 # - minio         : init minio (optional)
 # - pgsql         : init pgsql & pgsql-monitor
 #
-# Which is equivalent to the following 6 playbooks altogether:
+# Which is equivalent to the following 5 playbooks altogether:
 # - infra.yml   -l infra   deploy infrastructure on group 'infra'
 # - node.yml    -l all     init all nodes
 # - etcd.yml    -l etcd    init etcd on group 'etcd' for pg ha
-# - vault.yml   -l vault   init vault on group 'vault' for pg_tde & kes
 # - minio.yml   -l <group> init minio hosts marked with minio_cluster
 # - pgsql.yml   -l all     init pgsql database clusters on all nodes
 #==============================================================#
@@ -114,17 +112,6 @@
   gather_facts: no
   tags: etcd
   roles: [ { role: etcd } ]   # init etcd on fixed group 'etcd'
-
-
-#---------------------------------------------------------------
-# VAULT INIT
-#---------------------------------------------------------------
-- name: VAULT INIT
-  become: true
-  hosts: vault
-  gather_facts: no
-  tags: vault
-  roles: [ { role: vault } ]   # init vault on fixed group 'vault'
 
 
 #---------------------------------------------------------------

@@ -1,0 +1,181 @@
+---
+- name: Check the single-node template and requested database
+  ansible.builtin.assert:
+    that:
+      - pg_mode in ['mimus', 'pgtde']
+      - pg_cluster is match('^[a-zA-Z0-9-]+$')
+      - groups[pg_cluster] == [inventory_hostname] and groups.get('vault', []) == [inventory_hostname]
+      - (vault_domain | default('vault.pigsty')) is match('^[a-zA-Z0-9.-]+$')
+      - vault_port | default(8200) | string is match('^[0-9]+$')
+      - pg_role == 'primary' and pg_upstream is not defined
+      - tde_database is match('^[a-z][a-z0-9_]{0,40}$')
+      - tde_database in (pg_databases | map(attribute='name') | list)
+      - tde_user is match('^[a-z_][a-z0-9_]{0,62}$')
+      - tde_user in (pg_users | map(attribute='name') | list)
+      - pgbackrest_tde_wal | bool and pgbackrest_repo.local.cipher_type == 'aes-256-cbc'
+      - (vault_dir + '/init.json') is file
+      - (playbook_dir + '/files/pki/pgbackrest/' + pg_cluster + '/cipher') is file
+    fail_msg: "Run deploy.yml, then vault.yml -l vault, with the single-node fork/mimus or fork/pgtde inventory and original controller PKI."
+    quiet: true
+
+- name: Reject recovery mode, unrecognized providers and existing keys from another store
+  become_user: postgres
+  ansible.builtin.command:
+    cmd: "{{ psql }}"
+    stdin: |
+      SELECT pg_is_in_recovery(), current_setting('pg_tde.cipher'),
+             coalesce((SELECT key_name || '/' || coalesce(provider_name, '?') FROM public.pg_tde_key_info()), '-'),
+             coalesce((SELECT key_name || '/' || coalesce(provider_name, '?') FROM public.pg_tde_server_key_info()), '-'),
+             (SELECT count(*) FROM (
+                SELECT * FROM public.pg_tde_list_all_database_key_providers()
+                UNION ALL SELECT * FROM public.pg_tde_list_all_global_key_providers()
+              ) p WHERE name <> 'openbao' OR type <> 'vault-v2' OR
+                options->>'url' IS DISTINCT FROM '{{ vault_url }}' OR
+                options->>'mountPath' IS DISTINCT FROM '{{ mount }}' OR
+                options->>'tokenPath' IS DISTINCT FROM '/etc/pg-tde/openbao.token' OR
+                options->>'caPath' IS DISTINCT FROM '/etc/pki/ca.crt')
+        FROM pg_roles WHERE rolname = '{{ tde_user }}' AND rolcanlogin AND NOT rolsuper;
+  register: key_status
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    key_status.rc != 0 or key_status.stdout.split('|') | length != 5 or
+    key_status.stdout.split('|')[:2] != ['f','aes_256'] or
+    key_status.stdout.split('|')[2] not in ['-', db_key + '/openbao'] or
+    key_status.stdout.split('|')[3] not in ['-', wal_key + '/openbao'] or
+    key_status.stdout.split('|')[4] != '0'
+
+- import_tasks: vault.yml
+
+# Keep the local KMS running until Patroni has archived its last WAL segment.
+- name: Order Patroni after OpenBao on this host
+  when: not ansible_check_mode
+  block:
+    - name: Create the Patroni systemd drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/patroni.service.d
+        state: directory
+        mode: '0755'
+
+    - name: Keep OpenBao available during PostgreSQL shutdown
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/patroni.service.d/pg-tde.conf
+        content: |
+          [Unit]
+          After=openbao.service
+        mode: '0644'
+      register: tde_order
+
+    - name: Reload the new service ordering without restarting PostgreSQL
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: tde_order.changed
+
+- name: Install the database credential outside PGDATA
+  when: not ansible_check_mode
+  block:
+    - name: Protect the TDE credential directory
+      ansible.builtin.file:
+        path: /etc/pg-tde
+        state: directory
+        owner: root
+        group: postgres
+        mode: '0750'
+
+    - name: Install only the read-only token
+      no_log: true
+      diff: false
+      ansible.builtin.copy:
+        src: "{{ credential }}"
+        dest: /etc/pg-tde/openbao.token
+        owner: postgres
+        group: postgres
+        mode: '0600'
+
+- name: Register database and WAL providers, select the keys and verify access
+  become_user: postgres
+  ansible.builtin.command:
+    cmd: "{{ psql }}"
+    stdin: |
+      SELECT public.pg_tde_add_database_key_provider_vault_v2(
+        'openbao', '{{ vault_url }}', '{{ mount }}', '/etc/pg-tde/openbao.token', '/etc/pki/ca.crt')
+        WHERE NOT EXISTS (SELECT FROM public.pg_tde_list_all_database_key_providers());
+      SELECT public.pg_tde_add_global_key_provider_vault_v2(
+        'openbao', '{{ vault_url }}', '{{ mount }}', '/etc/pg-tde/openbao.token', '/etc/pki/ca.crt')
+        WHERE NOT EXISTS (SELECT FROM public.pg_tde_list_all_global_key_providers());
+      SELECT public.pg_tde_set_key_using_database_key_provider('{{ db_key }}', 'openbao')
+        WHERE NOT EXISTS (SELECT FROM public.pg_tde_key_info() WHERE key_name IS NOT NULL);
+      SELECT public.pg_tde_set_server_key_using_global_key_provider('{{ wal_key }}', 'openbao')
+        WHERE NOT EXISTS (SELECT FROM public.pg_tde_server_key_info() WHERE key_name IS NOT NULL);
+      SELECT public.pg_tde_verify_key(), public.pg_tde_verify_server_key();
+  changed_when: "'-' in key_status.stdout.split('|')[2:4]"
+
+# The VAULT role's first snapshot predates the TDE keys.
+- name: Preserve a post-key snapshot and retry an interrupted transfer
+  when: not ansible_check_mode and (snapshot is not file or '-' in key_status.stdout.split('|')[2:4])
+  block:
+    - name: Take a new Raft snapshot
+      ansible.builtin.command: /usr/local/bin/vault-backup
+      register: raft
+
+    - name: Fetch the snapshot into the private controller backup directory
+      ansible.builtin.fetch:
+        src: "{{ raft.stdout_lines | last }}"
+        dest: "{{ snapshot }}"
+        flat: true
+      no_log: true
+
+- name: Protect the controller copy
+  when: not ansible_check_mode
+  ansible.builtin.file:
+    path: "{{ snapshot }}"
+    mode: '0600'
+  delegate_to: localhost
+  become: false
+
+- name: Check the encrypted repository and WAL archiving
+  become_user: postgres
+  ansible.builtin.command: "pgbackrest --stanza={{ pg_cluster }} check"
+  changed_when: false
+
+- name: Show the verified keys and current WAL setting
+  become_user: postgres
+  ansible.builtin.command:
+    cmd: "{{ psql }}"
+    stdin: |
+      SELECT key_name, provider_name FROM public.pg_tde_key_info();
+      SELECT key_name, provider_name FROM public.pg_tde_server_key_info();
+      SHOW pg_tde.wal_encrypt;
+  changed_when: false
+  register: verified
+  failed_when: >-
+    verified.rc != 0 or verified.stdout_lines[:2] != [db_key + '|openbao', wal_key + '|openbao']
+
+# Change only future connections to the chosen database, after all key checks.
+- name: Enable encrypted DDL for the application login
+  become_user: postgres
+  ansible.builtin.command:
+    cmd: "{{ psql }}"
+    stdin: |
+      SELECT EXISTS (
+        SELECT FROM pg_db_role_setting
+        WHERE setdatabase = (SELECT oid FROM pg_database WHERE datname = current_database())
+          AND setrole = '{{ tde_user }}'::regrole
+          AND setconfig @> ARRAY['default_table_access_method=tde_heap', 'pg_tde.enforce_encryption=on']
+      ) AS configured \gset
+      \if :configured
+      \else
+        BEGIN;
+        ALTER ROLE "{{ tde_user }}" IN DATABASE "{{ tde_database }}" SET default_table_access_method = tde_heap;
+        ALTER ROLE "{{ tde_user }}" IN DATABASE "{{ tde_database }}" SET pg_tde.enforce_encryption = 'on';
+        COMMIT;
+        \echo enabled
+      \endif
+  register: tde_login
+  changed_when: "'enabled' in tde_login.stdout_lines"
+
+- name: Report the current WAL setting
+  when: not ansible_check_mode
+  ansible.builtin.debug:
+    msg: "Reconnect as {{ tde_user }} to {{ tde_database }}. WAL encryption is {{ verified.stdout_lines[2] }}. See conf/fork/tde.md."
+...

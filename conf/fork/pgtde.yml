@@ -1,7 +1,7 @@
 ---
 #==============================================================#
 # File      :   pgtde.yml
-# Desc      :   PG TDE with Percona PostgreSQL 1-node template
+# Desc      :   Percona PostgreSQL with optional OpenBao-backed TDE
 # Ctime     :   2025-07-04
 # Mtime     :   2026-12-13
 # Docs      :   https://pigsty.io/docs/conf/pgtde
@@ -15,15 +15,22 @@
 #
 # Usage:
 #   curl https://repo.pigsty.io/get | bash
-#   ./configure -c pgtde
-#   ./deploy.yml
+#   ./configure -c fork/pgtde -g
+#   ./deploy.yml -i pigsty.yml -l 'localhost,pg-meta'
+#
+# Optional after PG is running. New tables use heap until key provisioning succeeds.
+#   ./vault.yml -i pigsty.yml -l vault
+#   ./pgsql-tde.yml -i pigsty.yml -l pg-meta
+#   Enable pg_tde.wal_encrypt below in pigsty.yml, apply pg_param, then restart.
+# See conf/fork/tde.md for the commands, key custody and recovery.
 
 all:
   children:
     infra: { hosts: { 10.10.10.10: { infra_seq: 1 }} ,vars: { repo_enabled: false }}
     etcd:  { hosts: { 10.10.10.10: { etcd_seq: 1  }} ,vars: { etcd_cluster: etcd  }}
     #minio: { hosts: { 10.10.10.10: { minio_seq: 1 }} ,vars: { minio_cluster: minio }}
-    #vault: { hosts: { 10.10.10.10: { vault_seq: 1 }} ,vars: { vault_cluster: vault }}
+    # Reserved for a separate vault.yml run after PostgreSQL is up.
+    vault: { hosts: { 10.10.10.10: { vault_seq: 1 }} ,vars: { vault_cluster: vault }}
 
     #----------------------------------------------#
     # Percona Postgres Database Cluster
@@ -34,6 +41,9 @@ all:
       vars:
         pg_mode: pgtde
         pg_cluster: pg-meta
+        # Only pgsql-tde.yml uses these two settings.
+        tde_database: meta
+        tde_user: dbuser_meta
         pg_users:
           - { name: dbuser_meta ,password: DBUser.Meta   ,pgbouncer: true ,roles: [dbrole_admin   ] ,comment: pigsty admin user }
           - { name: dbuser_view ,password: DBUser.Viewer ,pgbouncer: true ,roles: [dbrole_readonly] ,comment: read-only viewer  }
@@ -52,11 +62,22 @@ all:
         pg_packages: [ pgtde, pgsql-common ]  # install Pigsty private-prefix Percona packages
         pg_libs: 'pg_tde, pgaudit, pg_stat_statements, pg_stat_monitor, auto_explain'
 
-        # With WAL keys, clones need key access and enough wal_keep_size for a full backup.
-        # Protect the repository before enabling this option. It archives decrypted WAL.
-        # pgbackrest_tde_wal: true
-        # Enable WAL encryption only after setting the server key.
-        # pg_parameters: { pg_tde.wal_encrypt: 'on' }
+        # The archive helper decrypts WAL. Use a separate, persistent repository secret.
+        pgbackrest_tde_wal: true
+        pgbackrest_repo:
+          local:
+            path: /pg/backup
+            retention_full_type: count
+            retention_full: 2
+            cipher_type: aes-256-cbc
+            # Keep the repository usable before Vault exists. Never replace a lost file.
+            cipher_pass: >-
+              {%- set dir = playbook_dir + '/files/pki/pgbackrest/' + pg_cluster -%}
+              {{ lookup('ansible.builtin.file', dir + '/cipher') if dir is directory else
+                 lookup('ansible.builtin.password', dir + '/cipher', length=48, chars=['ascii_letters', 'digits']) }}
+        pg_parameters:
+          pg_tde.cipher: aes_256
+          # pg_tde.wal_encrypt: 'on'  # only after provisioning and verifying the server key
 
   vars:
     #----------------------------------------------#
@@ -74,7 +95,7 @@ all:
     #----------------------------------------------#
     nodename_overwrite: false             # do not overwrite node hostname on single node mode
     node_repo_modules: node,infra,pgsql
-    #node_etc_hosts: ["10.10.10.10 vault.pigsty"] # uncomment when enabling single-node vault KMS above
+    node_etc_hosts: ["10.10.10.10 vault.pigsty"] # TLS name in the OpenBao certificate
     node_tune: oltp
 
     #----------------------------------------------#

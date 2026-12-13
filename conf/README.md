@@ -72,11 +72,11 @@ These are 1-node config template, which can be used to install pigsty on a singl
 * [fork/polar.yml](fork/polar.yml) : PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 * [fork/ivory.yml](fork/ivory.yml) : IvorySQL 6.0 (PG 19) with Oracle SQL and PL/SQL compatibility. Use `-v 18` for IvorySQL 5.6.
 * [fork/halo.yml](fork/halo.yml) : OpenHalo Kernel for MySQL Compatibility (`pg_mode: mysql`, PG 19; not available on EL8)
-* [fork/pgtde.yml](fork/pgtde.yml) : Percona PostgreSQL Server with TDE (PG 19 by default, use `-v 18` on EL8)
+* [fork/pgtde.yml](fork/pgtde.yml) : Percona PostgreSQL Server with [optional OpenBao and TDE](fork/tde.md) (PG 19 by default, use `-v 18` on EL8)
 * [fork/oriole.yml](fork/oriole.yml) : OrioleDB Kernel for OLTP Enhancement (16/17/18)
 * [fork/agens.yml](fork/agens.yml) : AgensGraph kernel for Graph DB workloads (18)
 * [fork/pgedge.yml](fork/pgedge.yml) : pgEdge for distributed PostgreSQL (15–19, up to 18 on EL8)
-* [fork/mimus.yml](fork/mimus.yml) : Mimus kernel with TDE, MySQL, Babelfish, and Spock extensions (PG 19; not available on EL8)
+* [fork/mimus.yml](fork/mimus.yml) : Mimus kernel with [optional OpenBao and TDE](fork/tde.md), MySQL enabled by default, Babelfish and Spock available (PG 19, EL9+ on Enterprise Linux)
 * [supabase.yml](supabase.yml) : PostgreSQL configured for Supabase self-hosting (15–19)
 
 You can add more nodes later, or use [HA config templates](#ha-templates) to plan it at the beginning.
@@ -134,7 +134,7 @@ In addition to the main templates, Pigsty provides a set of demo templates for d
 * [demo/redis.yml](demo/redis.yml) : example config for redis clusters
 * [demo/minio.yml](demo/minio.yml) : example config for a 4-node Silo cluster
 * [demo/kafka.yml](demo/kafka.yml) : example config for Kafka KRaft clusters
-* [demo/vault.yml](demo/vault.yml) : 4-node example config (1 infra + 3-member VAULT / OpenBao Raft cluster with L2 VIP)
+* [demo/vault.yml](demo/vault.yml) : 4-node example config (1 infra + 3-member VAULT / OpenBao Raft cluster with L2 VIP). Run `vault.yml -l vault` after `deploy.yml`.
 * [demo/saas.yml](demo/saas.yml) : feature-rich 1-node application template with a broad extension cache.
 * [demo/wool.yml](demo/wool.yml) : low-cost Aliyun ECS demo template.
 * [demo/demo.yml](demo/demo.yml) : config file for the pigsty [public demo](https://demo.pigsty.io)

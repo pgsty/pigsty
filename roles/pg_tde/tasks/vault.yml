@@ -1,0 +1,116 @@
+---
+# Admin credentials are read only by the controller. Never render them into SQL.
+- name: Prepare the cluster KV v2 mount and read-only PostgreSQL identity
+  delegate_to: localhost
+  become: false
+  no_log: true
+  diff: false
+  when: not ansible_check_mode
+  module_defaults:
+    ansible.builtin.uri:
+      ca_path: "{{ playbook_dir }}/files/pki/ca/ca.crt"
+      use_proxy: false
+      follow_redirects: none
+      body_format: json
+      headers:
+        X-Vault-Token: "{{ (lookup('file', vault_dir + '/init.json') | from_json).root_token }}"
+  block:
+    - name: Check for an existing TDE mount
+      ansible.builtin.uri:
+        url: "{{ vault_url }}/v1/sys/mounts/{{ mount }}"
+        status_code: [200, 400, 404]
+      register: engine
+
+    - name: Require KV v2 and refuse to replace a lost mount
+      ansible.builtin.assert:
+        that:
+          - >-
+            (engine.status == 200 and engine.json.data.type == 'kv' and engine.json.data.options.version | int == 2)
+            or (engine.status != 200 and key_status.stdout.split('|')[2:4] == ['-', '-'] and credential is not file)
+        quiet: true
+
+    - name: Create the cluster KV v2 mount
+      when: engine.status != 200
+      ansible.builtin.uri:
+        url: "{{ vault_url }}/v1/sys/mounts/{{ mount }}"
+        method: POST
+        body: { type: kv, options: { version: '2' } }
+        status_code: [200, 204]
+      changed_when: true
+
+    - name: Check both key histories without retrieving key material
+      ansible.builtin.uri:
+        url: "{{ vault_url }}/v1/{{ mount }}/metadata/{{ item }}"
+        status_code: [200, 404]
+      loop: ["{{ db_key }}", "{{ wal_key }}"]
+      register: histories
+
+    - name: Never generate a replacement for a configured key
+      ansible.builtin.assert:
+        that:
+          - >-
+            (item.status == 404 and key_status.stdout.split('|')[idx + 2] == '-' and credential is not file)
+            or (item.status == 200 and item.json.data.current_version | int == 1
+            and not item.json.data.versions['1'].destroyed and not item.json.data.versions['1'].deletion_time)
+        quiet: true
+      loop: "{{ histories.results }}"
+      loop_control: { index_var: idx }
+
+    - name: Seed new AES-256 keys with create-only CAS
+      when: item.status == 404
+      ansible.builtin.uri:
+        url: "{{ vault_url }}/v1/{{ mount }}/data/{{ item.item }}"
+        method: POST
+        body:
+          options: { cas: 0 }
+          data: { key: "{{ lookup('pipe', 'openssl rand -base64 32') }}" }
+      loop: "{{ histories.results }}"
+      changed_when: true
+
+    - name: Inspect the cluster reader policy
+      ansible.builtin.uri:
+        url: "{{ vault_url }}/v1/sys/policies/acl/{{ policy_name }}"
+        status_code: [200, 404]
+      register: policy
+
+    - name: Check for policy name conflicts
+      ansible.builtin.assert:
+        that: policy.status == 404 or policy.json.data.policy | trim == reader_policy | trim
+        quiet: true
+
+    - name: Create the cluster reader policy
+      when: policy.status == 404
+      ansible.builtin.uri:
+        url: "{{ vault_url }}/v1/sys/policies/acl/{{ policy_name }}"
+        method: PUT
+        body: { policy: "{{ reader_policy }}" }
+        status_code: [200, 204]
+      changed_when: true
+
+    - name: Issue the database reader credential once
+      when: credential is not file
+      block:
+        - name: Create an independent reader with no default policy
+          ansible.builtin.uri:
+            url: "{{ vault_url }}/v1/auth/token/create-orphan"
+            method: POST
+            body: { policies: ["{{ policy_name }}"], no_default_policy: true, ttl: 8760h, display_name: "{{ policy_name }}" }
+          register: reader
+
+        - name: Save the credential with the controller PKI
+          ansible.builtin.copy:
+            content: "{{ reader.json.auth.client_token }}"
+            dest: "{{ credential }}"
+            mode: '0600'
+            force: false
+
+    - name: Check the effective policy and require at least 30 days of remaining validity
+      ansible.builtin.uri:
+        url: "{{ vault_url }}/v1/auth/token/lookup"
+        method: POST
+        body: { token: "{{ lookup('file', credential) }}" }
+      register: identity
+      failed_when: >-
+        identity.status != 200 or identity.json.data.policies != [policy_name] or
+        identity.json.data.ttl | int < 2592000
+...

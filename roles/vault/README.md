@@ -21,16 +21,16 @@ on the fixed group `vault`:
 - Enable `secret/` (KV v2), `transit/`, and `approle/` for application use
 - Configure file audit logging with logrotate, daily snapshots, and VictoriaMetrics registration
 
-Consumer automation is separate: PGSQL `pg_mode: pgtde` clusters will use
-`tde/<pg_cluster>`, and KES for MINIO will use `kes/<minio_cluster>`.
-This role deploys and operates the Vault server itself.
+`deploy.yml` prepares the nodes and database clusters. Even with a `vault`
+group in the inventory, OpenBao starts only when you run `vault.yml`.
+The [Mimus and Percona templates](../../conf/fork/tde.md) provision their
+database keys in a separate step after OpenBao is available.
 
 
 ## Playbooks
 
 | Playbook / Wrapper | Description                               |
 |--------------------|-------------------------------------------|
-| `deploy.yml`       | Full deployment (optional `vault` play)   |
 | `vault.yml`        | Deploy / update VAULT cluster             |
 | `vault-rm.yml`     | Remove VAULT cluster or members           |
 | `bin/vault-add`    | CLI wrapper to deploy / append VAULT      |
@@ -89,8 +89,6 @@ vault.yml tags
 ├── vault_backup               # vault-backup script & daily crontab
 └── vault_register             # Register to monitoring [register, add_metrics]
 ```
-
-In `deploy.yml`, the whole VAULT play is tagged `vault`.
 
 Stopped members start in parallel. Running members restart one at a time only when
 the current run changes their certificates, seal key, server config or systemd unit.

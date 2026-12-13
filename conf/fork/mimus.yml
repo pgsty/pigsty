@@ -1,7 +1,7 @@
 ---
 #==============================================================#
 # File      :   mimus.yml
-# Desc      :   Mimus 19 kernel with TDE & MySQL 1-node template
+# Desc      :   Mimus 19 with MySQL and optional OpenBao-backed TDE
 # Ctime     :   2026-12-11
 # Mtime     :   2026-12-13
 # Docs      :   https://pigsty.io/docs/conf/mimus
@@ -12,12 +12,18 @@
 # This is the config template for the Mimus 19 PostgreSQL kernel (/usr/mimus-19)
 # packaged for EL 9/10, Debian 12/13, and Ubuntu 22.04/24.04/26.04 (x86_64, aarch64).
 # It installs the Mimus kernel, contrib, and all 17 Mimus extension packages (mimus-extra),
-# and enables pg_tde and pg_mysql in the mimus database (MySQL listens on 127.0.0.1:3306).
+# and loads pg_tde and pg_mysql in the mimus database (MySQL listens on 127.0.0.1:3306).
 #
 # From a Pigsty v4.7.0 checkout:
 #   ./bootstrap
 #   ./configure -c fork/mimus -g
-#   ./deploy.yml
+#   ./deploy.yml -i pigsty.yml -l 'localhost,pg-meta'
+#
+# Optional after PG is running. New tables use heap until key provisioning succeeds.
+#   ./vault.yml -i pigsty.yml -l vault
+#   ./pgsql-tde.yml -i pigsty.yml -l pg-meta
+#   Enable pg_tde.wal_encrypt below in pigsty.yml, apply pg_param, then restart.
+# See conf/fork/tde.md for the commands, key custody and recovery.
 #
 # Check:
 #   sudo -iu postgres psql -d mimus -c 'SELECT version()' -c 'SHOW mimus_required_features'
@@ -28,7 +34,8 @@ all:
     infra: { hosts: { 10.10.10.10: { infra_seq: 1 }} ,vars: { repo_enabled: false }}
     etcd:  { hosts: { 10.10.10.10: { etcd_seq: 1  }} ,vars: { etcd_cluster: etcd  }}
     #minio: { hosts: { 10.10.10.10: { minio_seq: 1 }} ,vars: { minio_cluster: minio }}
-    #vault: { hosts: { 10.10.10.10: { vault_seq: 1 }} ,vars: { vault_cluster: vault }}
+    # Reserved for a separate vault.yml run after PostgreSQL is up.
+    vault: { hosts: { 10.10.10.10: { vault_seq: 1 }} ,vars: { vault_cluster: vault }}
 
     #----------------------------------------------#
     # Mimus Postgres Database Cluster
@@ -39,6 +46,9 @@ all:
       vars:
         pg_mode: mimus
         pg_cluster: pg-meta
+        # Only pgsql-tde.yml uses these two settings.
+        tde_database: mimus
+        tde_user: dbuser_mimus
         pg_users:
           - { name: dbuser_mimus ,password: DBUser.Meta   ,pgbouncer: true ,roles: [dbrole_admin   ] ,comment: mimus admin user }
           - { name: dbuser_view  ,password: DBUser.Viewer ,pgbouncer: true ,roles: [dbrole_readonly] ,comment: read-only viewer }
@@ -57,11 +67,22 @@ all:
         pg_packages: [ mimus, pgsql-common ]  # install Mimus kernel, contrib, and common utilities
         pg_extensions: [ mimus-extra ]        # install all 17 Mimus extension packages
         pg_libs: 'pg_tde, pg_mysql, pg_stat_statements, auto_explain'
-        # With WAL keys, clones need key access and enough wal_keep_size for a full backup.
-        # Protect the repository before enabling this option. It archives decrypted WAL.
-        # pgbackrest_tde_wal: true
+        # The archive helper decrypts WAL. Use a separate, persistent repository secret.
+        pgbackrest_tde_wal: true
+        pgbackrest_repo:
+          local:
+            path: /pg/backup
+            retention_full_type: count
+            retention_full: 2
+            cipher_type: aes-256-cbc
+            # Keep the repository usable before Vault exists. Never replace a lost file.
+            cipher_pass: >-
+              {%- set dir = playbook_dir + '/files/pki/pgbackrest/' + pg_cluster -%}
+              {{ lookup('ansible.builtin.file', dir + '/cipher') if dir is directory else
+                 lookup('ansible.builtin.password', dir + '/cipher', length=48, chars=['ascii_letters', 'digits']) }}
         pg_parameters:
-          # pg_tde.wal_encrypt: 'on'  # only after setting the server key
+          pg_tde.cipher: aes_256
+          # pg_tde.wal_encrypt: 'on'  # only after provisioning and verifying the server key
           mimus_required_features: 'tde,mysql'
           mysql.listen_addresses: '127.0.0.1'
           mysql.database: mimus
@@ -75,14 +96,14 @@ all:
     region: default                   # upstream mirror region: default,china,europe
     infra_portal:                     # infra services exposed via portal
       home : { domain: i.pigsty }     # default domain name
-    repo_extra_packages: [ mimus, mimus-extra ] # include Mimus packages when building a local repo
+    repo_extra_packages: [ mimus, mimus-extra, openbao ] # include Mimus packages when building a local repo
 
     #----------------------------------------------#
     # NODE : https://pigsty.io/docs/node/param
     #----------------------------------------------#
     nodename_overwrite: false             # do not overwrite node hostname on single node mode
     node_repo_modules: node,infra,pgsql
-    #node_etc_hosts: ["10.10.10.10 vault.pigsty"] # uncomment when enabling single-node vault KMS above
+    node_etc_hosts: ["10.10.10.10 vault.pigsty"] # TLS name in the OpenBao certificate
     node_tune: oltp
 
     #----------------------------------------------#
