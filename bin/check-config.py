@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Offline regression tests for configure and bin/validate."""
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class InventoryTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.work = Path(temp.name)
+        self.out = self.work / 'inventory.yml'
+        self.env = {k: v for k, v in os.environ.items() if not k.lower().endswith('_proxy')}
+        self.env['PATH'] = str(self.work) + os.pathsep + os.environ['PATH']
+        # Exercise the admin-only path without SSH, sudo or OS package checks.
+        self.stub('uname', 'echo Darwin')
+
+    def stub(self, name, command):
+        path = self.work / name
+        path.write_text('#!/bin/sh\n' + command + '\n')
+        path.chmod(0o700)
+
+    def configure(self, mode, *args, output=None):
+        return subprocess.run([str(ROOT / 'configure'), '-n', '-r', 'default', '-c', mode,
+                               '-o', str(output or self.out), *args], env=self.env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+
+    def validate(self, source):
+        self.out.write_text(source)
+        return subprocess.run([str(ROOT / 'bin/validate'), str(self.out)], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, universal_newlines=True)
+
+    def test_write_failure(self):
+        self.out.write_text('original')
+        result = self.configure('meta', '-s', output=self.out / 'child.yml')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('pigsty configured', result.stdout)
+        self.stub('sed', 'exit 1')
+        self.assertNotEqual(self.configure('meta', '-s').returncode, 0)
+        self.assertEqual(self.out.read_text(), 'original')
+        self.assertFalse(list(self.work.glob('.configure.*')))
+
+    def test_validation_failure_keeps_previous_inventory(self):
+        self.out.write_text('original')
+        self.env['HTTP_PROXY'] = 'http://invalid"quote'
+        result = self.configure('meta', '-x', '-s')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('failed validation', result.stdout)
+        self.assertEqual(self.out.read_text(), 'original')
+
+    def test_address_collision(self):
+        self.out.write_text('original')
+        for mode, ip in [('trio', '10.10.10.11'), ('demo/mysql', '10.10.10.11'),
+                         ('ha/citus', '10.10.10.21')]:
+            with self.subTest(mode=mode):
+                result = self.configure(mode, '-i', ip)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('already a host', result.stdout)
+                self.assertEqual(self.out.read_text(), 'original')
+
+    def test_address_and_permissions(self):
+        for args, expected in [(('-i', '10.10.10.100'), '10.10.10.100'), (('-s',), '10.10.10.10')]:
+            self.assertEqual(self.configure('trio', *args).returncode, 0)
+            self.assertEqual(self.out.stat().st_mode & 0o777, 0o600)
+            inventory = yaml.safe_load(self.out.read_text())['all']
+            hosts = inventory['children']['pg-meta']['hosts']
+            self.assertEqual(len(hosts), 3)
+            self.assertEqual(hosts[expected]['pg_role'], 'primary')
+            self.assertEqual(inventory['vars']['admin_ip'], expected)
+
+    def test_default_locale(self):
+        for mode in ('demo/bare', 'ha/simu', 'app/maybe'):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.configure(mode, '-s').returncode, 0)
+                default = yaml.safe_load(self.out.read_text())
+                self.assertEqual(self.configure(mode, '-s', '-v', '18').returncode, 0)
+                self.assertEqual(default, yaml.safe_load(self.out.read_text()))
+                self.assertEqual(default['all']['vars']['pg_locale'], 'C.UTF-8')
+
+    def test_duplicate_keys_and_merges(self):
+        source = (ROOT / 'conf/demo/bare.yml').read_text()
+        invalid = source.replace('pg_role: primary', 'pg_role: replica, "pg_role": primary')
+        result = self.validate(invalid)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('duplicate YAML key at line', result.stdout)
+        merged = source.replace('pg_seq: 1, pg_role: primary', '<<: *member, pg_role: primary')
+        merged = merged.replace('all:\n', 'defaults: &member {pg_seq: 1, pg_role: replica}\nall:\n')
+        self.assertEqual(self.validate(merged).returncode, 0)
+
+    def test_one_primary_per_effective_cluster(self):
+        source = (ROOT / 'conf/ha/citus.yml').read_text()
+        self.assertEqual(self.validate(source).returncode, 0)
+        for role, count in [('primary', 2), ('replica', 0)]:
+            changed = yaml.safe_load(source)
+            for member in changed['all']['children']['pg-citus']['hosts'].values():
+                if member['pg_cluster'] == 'pg-citus1':
+                    member['pg_role'] = role
+            result = self.validate(yaml.safe_dump(changed))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('pg-citus1 requires exactly one primary, found %d' % count, result.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()

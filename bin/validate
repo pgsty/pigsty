@@ -4,7 +4,7 @@
 # File      :   validate
 # Desc      :   validate pigsty config file
 # Ctime     :   2023-04-21
-# Mtime     :   2026-12-07
+# Mtime     :   2026-12-13
 # Path      :   bin/validate
 # Deps      :   yaml
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
@@ -12,7 +12,6 @@
 # ==============================================================#
 __author__ = 'Vonng (rh@vonng.com)'
 
-from argparse import ArgumentParser
 import os, sys, re, yaml
 
 
@@ -90,27 +89,47 @@ def inventory_vars(groups, prefix=''):
 #######################
 # parse
 #######################
+class InventoryLoader(yaml.SafeLoader):
+    def flatten_mapping(self, node):
+        # Check explicit keys before PyYAML expands <<. An anchor can be merged
+        # more than once, and explicit overrides of inherited keys are legal.
+        if not getattr(node, 'keys_checked', False):
+            seen = {}
+            for key, _ in node.value:
+                if key.tag == 'tag:yaml.org,2002:merge' or not isinstance(key, yaml.ScalarNode):
+                    continue
+                value = self.construct_object(key)
+                line = key.start_mark.line + 1
+                if value in seen:
+                    raise ValueError("duplicate YAML key at line %d (first at line %d)" % (line, seen[value]))
+                seen[value] = line
+            node.keys_checked = True
+        super().flatten_mapping(node)
+
+
 def parse_conf(path):
     try:
         with open(path, 'r') as stream:
-            conf = yaml.safe_load(stream)
-    except Exception as e:
-        raise Exception("fail to parse config %s" % path)
+            conf = yaml.load(stream, Loader=InventoryLoader)
+    except yaml.YAMLError as e:
+        mark = getattr(e, 'problem_mark', None)
+        location = " at line %d" % (mark.line + 1) if mark else ""
+        raise ValueError("invalid YAML%s" % location) from None
     if not conf:
-        raise Exception("empty config file")
+        raise ValueError("empty config file")
     if 'all' not in conf:
-        raise Exception("invalid config: `all` not found")
+        raise ValueError("invalid config: `all` not found")
     if not isinstance(conf['all'], dict):
-        raise Exception("invalid config: `all` is not dict")
+        raise ValueError("invalid config: `all` is not dict")
     if 'children' not in conf['all']:
-        raise Exception("invalid config: `all.children` not found")
+        raise ValueError("invalid config: `all.children` not found")
     if not isinstance(conf['all']['children'], dict):
-        raise Exception("invalid config: `all.children` is not dict")
+        raise ValueError("invalid config: `all.children` is not dict")
     if 'vars' not in conf['all']:
         print("[WARN] global vars `all.vars` not found")
         conf['all']['vars'] = {}
     if not isinstance(conf['all']['vars'], dict):
-        raise Exception("invalid config: `all.vars` is not dict")
+        raise ValueError("invalid config: `all.vars` is not dict")
     return conf
 
 
@@ -237,7 +256,7 @@ def validate_children(conf):
 
     if not success:
         print("[FAIL] all.children")
-        raise Exception("invalid config structure")
+        raise ValueError("invalid config structure")
 
     print("[ OK ] all.children")
     return True
@@ -478,6 +497,7 @@ def validate_pgsql_groups(conf):
         members.update(group_hosts)
 
     sequence_hosts = {}
+    primary_counts = {}
     for host, values in inventory_hostvars(conf).items():
         if host not in members and 'pg_cluster' not in values:
             continue
@@ -486,6 +506,10 @@ def validate_pgsql_groups(conf):
         if not valid_cluster:
             print("[ERRO] host %s requires a valid pg_cluster" % host)
             success = False
+        else:
+            primary_counts.setdefault(cluster, 0)
+            if values.get('pg_role') == 'primary':
+                primary_counts[cluster] += 1
         if not is_int(seq) or seq < 0:
             print("[ERRO] host %s requires an integer pg_seq >= 0" % host)
             success = False
@@ -497,6 +521,10 @@ def validate_pgsql_groups(conf):
                 success = False
         if values.get('pg_role') not in ('primary', 'replica', 'standby', 'offline', 'delayed'):
             print("[ERRO] host %s requires pg_role primary, replica, standby, offline, or delayed" % host)
+            success = False
+    for cluster, count in primary_counts.items():
+        if count != 1:
+            print("[ERRO] pg_cluster %s requires exactly one primary, found %d" % (cluster, count))
             success = False
     return success
 
@@ -799,7 +827,9 @@ if __name__ == '__main__':
     path = os.path.abspath(os.path.join(bindir, '../pigsty.yml'))
     if len(sys.argv) > 1:
         path = sys.argv[1]
-    if validate_config(path):
-        sys.exit(0)
-    else:
+    try:
+        valid = validate_config(path)
+    except (OSError, ValueError) as e:
+        print("[ERRO] %s: %s" % (path, e), file=sys.stderr)
         sys.exit(1)
+    sys.exit(0 if valid else 1)

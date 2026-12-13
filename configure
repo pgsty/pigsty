@@ -3,7 +3,7 @@
 # File      :   configure
 # Desc      :   generate pigsty.yml config according to env
 # Ctime     :   2021-05-17
-# Mtime     :   2026-12-08
+# Mtime     :   2026-12-13
 # Path      :   configure
 # Docs      :   https://pigsty.io/docs/concept/iac/configure
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
@@ -17,7 +17,7 @@ PIGSTY_VERSION=v4.7.0
 #./configure
 #    [-c|--conf <confname>   # [meta|dual|trio|full|halo|app/supa|...]
 #    [-i|--ip <ip>]          # primary IP address (skip with -s)
-#    [-v|--version <pgver>   # [19|18|17|16|15|14]
+#    [-v|--version <pgver>   # [19|18|17|16|15], 14 for legacy inventories only
 #    [-r|--region <region>   # [default|china|europe]
 #    [-o|--output <file>]    # output config file (default: pigsty.yml)
 #    [-s|--skip]             # skip IP address probing
@@ -58,7 +58,7 @@ VALID_VERSIONS="14 15 16 17 18 19"
 # Param
 #--------------------------------------------------------------#
 PROG_NAME="$(basename $0)"
-PROG_DIR="$(cd $(dirname $0) && pwd)"
+PROG_DIR="$(cd "$(dirname "$0")" && pwd)"
 PIGSTY_HOME="${PROG_DIR}"
 REPO_NAME=pigsty
 NGINX_HOME=/www
@@ -173,6 +173,9 @@ function check_version(){
                     log_error "PostgreSQL 14 is not supported on ${deb_target} (no Pigsty pg14 packages; use 15..19)" >&2
                     exit 2
                 fi
+            fi
+            if [[ ${PGVER} == 14 ]]; then
+                log_warn "PostgreSQL 14 is for legacy inventories only. Supported Linux platforms start at PG15."
             fi
             log_info "pg_ver = ${PGVER}"
             return 0
@@ -661,17 +664,18 @@ function resolve_conf_mode(){
 #----------------------------------------------#
 # generate config
 #----------------------------------------------#
-function check_config(){
+function check_config() (
+    # Keep errexit and cleanup local to generation. Never edit the live inventory.
+    set -e
+    umask 077
     local primary_ip=${1-${PRIMARY_IP}}
     local pigsty_home=${3-${PIGSTY_HOME}}
     local mode
     mode=$(resolve_conf_mode "${2-${MODE}}" "${pigsty_home}")
     local config_src="${pigsty_home}/conf/${mode}.yml"
-    local config_dst=""
-    if [[ "${OUTPUT}" == /* ]]; then
-        config_dst="${OUTPUT}"
-    else
-        config_dst="${pigsty_home}/${OUTPUT}"
+    local target="${OUTPUT}"
+    if [[ ${target} != /* ]]; then
+        target="${pigsty_home}/${target}"
     fi
 
     # panic if given config file not exists
@@ -679,10 +683,20 @@ function check_config(){
         log_error "config = conf/${mode}.yml not exists"
         exit 11
     fi
-    mkdir -p "$(dirname "${config_dst}")"
+    if [[ ( -e ${target} && ! -f ${target} ) || ${target} -ef ${config_src} ]]; then
+        log_error "invalid output file: ${target}" >&2
+        exit 11
+    fi
+    local parent
+    parent=$(dirname "${target}")
+    mkdir -p "${parent}"
+    work_dir=$(mktemp -d "${parent}/.configure.XXXXXXXX")
+    trap 'rm -rf -- "${work_dir}"' EXIT
+    local config_dst="${work_dir}/pigsty.yml"
     install -m 0600 "${config_src}" "${config_dst}"
 
-    # replace placeholder IP 10.10.10.10 with primary_ip for singleton templates
+    # Check all groups before replacing the placeholder. A cross-group
+    # collision merges two machines even when there are no duplicate YAML keys.
     case "${mode}" in
       build/*) # do not replace ip for build templates
         log_warn "skip ip replacement (due to conf/${MODE})"
@@ -690,30 +704,40 @@ function check_config(){
       *)
         if [[ ${SKIP} == "true" ]]; then
             log_info "skip ip replacement (due to --skip)"
+        elif [[ ${primary_ip} != 10.10.10.10 ]]; then
+            # Match block and inline host keys, including quoted addresses.
+            # This check also works before bootstrap installs PyYAML.
+            awk -v ip="${primary_ip}" '
+                BEGIN {
+                    gsub(/[.]/, "[.]", ip)
+                    key = "(^|[{,])[[:space:]]*[\047\"]?" ip "[\047\"]?[[:space:]]*:([[:space:]{}]|$)"
+                }
+                { sub(/#.*/, "") }
+                $0 ~ key { exit 1 }
+            ' "${config_src}" || {
+                log_error "IP ${primary_ip} is already a host in conf/${mode}.yml. Use -s to keep its topology." >&2
+                exit 7
+            }
+            sed -E -i.bak -e ':again' -e "s/(^|[^0-9.])10[.]10[.]10[.]10([^0-9.]|$)/\1${primary_ip}\2/g" -e 't again' "${config_dst}"
         fi
-        sed -ie "s/10.10.10.10/${primary_ip}/g" "${config_dst}"
-        rm -rf "${config_dst}e"
         ;;
     esac
 
     # replace node_tune & pg_conf with tiny or oltp according to current node cpu count
     if (($(getconf _NPROCESSORS_ONLN)<4)); then   # use tiny template for cpu < 4
         log_warn "replace oltp template with tiny due to cpu < 4"
-        sed -ie "s/pg_conf: oltp.yml/pg_conf: tiny.yml/g" "${config_dst}"
-        sed -ie "s/node_tune: oltp/node_tune: tiny/g"     "${config_dst}"
-        rm -rf "${config_dst}e"
+        sed -i.bak "s/pg_conf: oltp.yml/pg_conf: tiny.yml/g" "${config_dst}"
+        sed -i.bak "s/node_tune: oltp/node_tune: tiny/g"     "${config_dst}"
     fi
 
     # Override the template region in either direction, including china -> default.
     if [[ -n "${REGION}" ]]; then
-        sed -ie "s/^    region:[[:space:]]*[^[:space:]#]*/    region: ${REGION}/" "${config_dst}"
-        rm -rf "${config_dst}e"
+        sed -i.bak "s/^    region:[[:space:]]*[^[:space:]#]*/    region: ${REGION}/" "${config_dst}"
     fi
     if [[ ${REGION} == "china" ]]; then
         # also uncomment docker_registry_mirrors for china region
-        sed -ie 's/#docker_registry_mirrors/docker_registry_mirrors/g' "${config_dst}"
-        sed -ie 's/#PIP_MIRROR_URL/PIP_MIRROR_URL/g' "${config_dst}"
-        rm -rf "${config_dst}e"
+        sed -i.bak 's/#docker_registry_mirrors/docker_registry_mirrors/g' "${config_dst}"
+        sed -i.bak 's/#PIP_MIRROR_URL/PIP_MIRROR_URL/g' "${config_dst}"
     fi
 
     # add proxy_env to config from current environment variables
@@ -728,16 +752,12 @@ function check_config(){
         [[ "${NO_PROXY}"    != "" ]] && proxy_txt="${proxy_txt}${nl}      no_proxy: \"${NO_PROXY}\""
         # remove existing proxy_env config and replace with the new one:
         if [[ "${proxy_txt}" != "${proxy_txt_ori}" ]]; then   # overwrite only if we have proxy settings
-            sed -ie "/^[[:space:]]*proxy_env:.*$/d" "${config_dst}"
-            sed -ie "/^[[:space:]]*http_proxy:.*$/d" "${config_dst}"
-            sed -ie "/^[[:space:]]*https_proxy:.*$/d" "${config_dst}"
-            sed -ie "/^[[:space:]]*all_proxy:.*$/d" "${config_dst}"
-            sed -ie "/^[[:space:]]*no_proxy:.*$/d" "${config_dst}"
-            rm -rf "${config_dst}e"
+            sed -E -i.bak '/^[[:space:]]*(proxy_env|https?_proxy|all_proxy|no_proxy):/d' "${config_dst}"
             PROXY_BLOCK="${proxy_txt}" awk '
                 { print }
                 /^    region:/ && !inserted { print ENVIRON["PROXY_BLOCK"]; inserted=1 }
-            ' "${config_dst}" > "${config_dst}.tmp" && cat "${config_dst}.tmp" > "${config_dst}" && rm -f "${config_dst}.tmp"
+            ' "${config_dst}" > "${config_dst}.tmp"
+            mv -f "${config_dst}.tmp" "${config_dst}"
         fi  # end of proxy_env insertion
     fi  # end of USE_PROXY
 
@@ -745,19 +765,18 @@ function check_config(){
     if [[ -n "${PGVER}" && "${mode}" != "fork/polar" && "${mode}" != "pg19" ]]; then
         # upsert pg_version to given PGVER
         if grep -q 'pg_version:' "${config_dst}"; then
-            sed -ie "s/pg_version:.*$/pg_version: ${PGVER}                      # configured pg major version/g" "${config_dst}"
+            sed -i.bak "s/pg_version:.*$/pg_version: ${PGVER}                      # configured pg major version/g" "${config_dst}"
         else
-            sed -ie '$i\
+            sed -i.bak '$i\
     pg_version: '"${PGVER}"'                      # configured pg major version
 ' "${config_dst}"
         fi
         # fat caches multiple PG majors; change only its instance extensions.
         if [[ "${mode}" == "fat" ]]; then
-            sed -ie "/^[[:space:]]*pg_extensions:/s/pg18-/pg${PGVER}-/g" "${config_dst}"
+            sed -i.bak "/^[[:space:]]*pg_extensions:/s/pg18-/pg${PGVER}-/g" "${config_dst}"
         else
-            sed -ie "s/pg18-/pg${PGVER}-/g" "${config_dst}"
+            sed -i.bak "s/pg18-/pg${PGVER}-/g" "${config_dst}"
         fi
-        rm -rf "${config_dst}e"
     fi
 
     # Check if PG version is >= 17 or if C.UTF-8 locale is available, if so, use C.UTF-8 locale by default
@@ -773,20 +792,19 @@ function check_config(){
     fi
     
     # Keep explicit locale settings in reference templates (el/debian).
-    if [[ "${should_set_locale}" == "true" ]] && ! grep -Eq '^    pg_(locale|lc_collate|lc_ctype):' "${config_dst}"; then
-        log_info "locale  = C.UTF-8"
-        sed -ie '/^    pg_version:/a\
+    if [[ "${should_set_locale}" == "true" ]] && grep -q '^    pg_version:' "${config_dst}" &&
+       ! grep -Eq '^    pg_(locale|lc_collate|lc_ctype):' "${config_dst}"; then
+        sed -i.bak '/^    pg_version:/a\
     pg_locale: C.UTF-8                  # overwrite default C local\
     pg_lc_collate: C.UTF-8              # overwrite default C lc_collate\
     pg_lc_ctype: C.UTF-8                # overwrite default C lc_ctype\
 ' "${config_dst}"
-        rm -rf "${config_dst}e"
+        log_info "locale  = C.UTF-8"
     fi
 
     # if a beta postgresql major (20+) is used, add beta repo: PG 19 is GA and lives in the pgsql module
     if [[ "${PGVER}" -ge 20 ]]; then
-        sed -ie "s/node,infra,pgsql/node,infra,pgsql,beta/g" "${config_dst}"
-        rm -rf "${config_dst}e"
+        sed -i.bak "s/node,infra,pgsql/node,infra,pgsql,beta/g" "${config_dst}"
     fi
 
     # replace default passwords with random ones if -g is specified
@@ -798,14 +816,27 @@ function check_config(){
                 if [[ "${mode}" != "app/keycloak" ]]; then
                     python3 "${pigsty_home}/app/supabase/bin/gen-keys" "${config_dst}" || exit 12
                 fi
-                log_info "generated credentials in ${config_dst}, keep this file safe"
             fi
             ;;
         *) replace_passwords "${config_dst}" ;;
     esac
 
-    return 0
-}
+    # A standalone configure can run before Ansible and PyYAML are installed.
+    if python3 -c 'import yaml' >/dev/null 2>&1; then
+        if ! "${pigsty_home}/bin/validate" "${config_dst}" >"${work_dir}/validation" 2>&1; then
+            grep '^\[ERRO\]' "${work_dir}/validation" >&2 || true
+            log_error "generated inventory failed validation" >&2
+            exit 11
+        fi
+    else
+        log_warn "PyYAML not found, run bin/validate after bootstrap"
+    fi
+    chmod 0600 "${config_dst}"
+    mv -f "${config_dst}" "${target}"
+    if [[ ${GENERATE_PASSWORD} == true ]]; then
+        log_info "generated credentials in ${target}, keep this file safe"
+    fi
+)
 
 #----------------------------------------------#
 # random password generation
@@ -814,7 +845,10 @@ function check_config(){
 # works on Linux (Debian/Ubuntu/EL) and macOS
 function generate_password(){
     local length=${1:-24}
-    LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "${length}"
+    local password
+    password=$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "${length}")
+    [[ ${#password} == "${length}" ]] || return 1
+    printf '%s' "${password}"
 }
 
 # replace default passwords with random generated ones
@@ -848,7 +882,7 @@ function replace_passwords(){
     for key in "${prefix_keys[@]}"; do
         local new_pass
         new_pass=$(generate_password 24)
-        sed -i'' -e "s|^\([[:space:]]*${key}:\)[[:space:]]*.*|\1 ${new_pass}|" "${config_dst}"
+        sed -i.bak -e "s|^\([[:space:]]*${key}:\)[[:space:]]*.*|\1 ${new_pass}|" "${config_dst}"
         printf "    ${__CG}%-24s${__CN} : ${__CC}%s${__CN}\n" "${key}" "${new_pass}"
     done
 
@@ -866,11 +900,10 @@ function replace_passwords(){
     for old_pass in "${global_passwords[@]}"; do
         local new_pass
         new_pass=$(generate_password 24)
-        sed -i'' -e "s|${old_pass}|${new_pass}|g" "${config_dst}"
+        sed -i.bak -e "s|${old_pass}|${new_pass}|g" "${config_dst}"
         printf "    ${__CG}%-24s${__CN} : ${__CC}%s${__CN}\n" "${old_pass}" "${new_pass}"
     done
 
-    rm -rf "${config_dst}-e"  # cleanup macOS sed backup
     log_info "random passwords generated, check and save them"
 }
 
@@ -897,6 +930,7 @@ function main(){
         case $1 in
             -h|--help)
                 echo './configure [-c|--conf <confname>] [-i|--ip <ipaddr>] [-v|--version <pgver>] [-r|--region <region>] [-o|--output <file>] [-n|--non-interactive] [-s|--skip] [-x|--proxy] [-p|--port <ssh_port>] [-g|--generate]'
+                echo 'Native PostgreSQL 15-19 (15-18 on EL8), subject to template restrictions. PG14 is for legacy inventories only.'
                 exit 0;;
             -c|--conf|--config) MODE="$2" ; shift;;
             -i|--ip) PRIMARY_IP="$2" ; shift;;
@@ -929,7 +963,13 @@ function main(){
     check_ipaddr          # primary_ip (arg|probe|input)                    (INTERACTIVE: ask for ip)
     check_admin           # check current_user@primary_ip nopass ssh sudo
     check_conf            # check config template
-    check_config          # generate config according to primary_ip and mode
+    # Call outside an if/|| list so errexit applies throughout the subshell.
+    check_config
+    local config_status=$?
+    if (( config_status != 0 )); then
+        log_error "could not generate ${OUTPUT}" >&2
+        exit "${config_status}"
+    fi
     check_utils           # check ansible sshpass and other utils installed
 
     if [[ ${OUTPUT} != "pigsty.yml" ]]; then
