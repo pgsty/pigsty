@@ -265,7 +265,7 @@ group exists and is non-empty.
 | `pg_getkey_script`       | `''`                               | Template path for `/pg/bin/pg-getkey`         |
 | `pg_rto`                 | `norm`                             | RTO mode: fast,norm,safe,wide                 |
 | `pg_rto_plan`            | `{...}`                            | RTO presets for Patroni HA & HAProxy HC       |
-| `pg_ssl_groups`          | `default`                          | TLS key exchange groups (PG 18+)              |
+| `pg_ssl_groups`          | `auto`                             | TLS key exchange groups (PG 18+)              |
 | `patroni_enabled`        | `true`                             | Enable Patroni                                |
 | `patroni_mode`           | `default`                          | Patroni mode (`default`/`pause`/`remove`)     |
 | `patroni_port`           | `8008`                             | Patroni API port                              |
@@ -274,8 +274,8 @@ group exists and is non-empty.
 
 | Value | Behavior |
 |-------|----------|
-| `default` / `''` / `null` | Default. Omit `ssl_groups`, PostgreSQL uses its built-in default `X25519:prime256v1`. |
-| `auto` | Used by `conf/ha/safe.yml`. Render `'?X25519MLKEM768/?X25519:prime256v1:secp384r1'` (hybrid post-quantum ML-KEM, classical clients still work) for `pgsql`/`citus` on EL 9.7+ / EL 10.1+, Debian 13+, Ubuntu 26.04+ (OpenSSL 3.5+), unless `pg_parameters` already sets `ssl_groups`/`ssl_ecdh_curve`. Otherwise same as `default`. |
+| `auto` (default) | Prefer hybrid ML-KEM with `?X25519MLKEM768/?X25519:prime256v1:secp384r1` for `pgsql`/`citus` on EL 9.7+, EL 10.1+, Debian 13+ and Ubuntu 26.04+ (OpenSSL 3.5+). P-256 remains allowed. Omit the setting elsewhere or when `pg_parameters` sets `ssl_groups` or `ssl_ecdh_curve`. |
+| `default` / `''` / `null` | Omit `ssl_groups` to use PostgreSQL's built-in default `X25519:prime256v1`. |
 | `pqtls` | `'X25519MLKEM768/?X25519:prime256v1:secp384r1'`, requires OpenSSL 3.5+. |
 | `nist` | `'prime256v1:secp384r1'`, e.g. for FIPS hosts that reject `X25519`. |
 | `<raw>` | Any OpenSSL group list, passed verbatim (case-sensitive). |
