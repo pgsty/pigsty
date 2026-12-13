@@ -205,6 +205,9 @@ that comes up after dnsmasq (overlay network, VIP), or several infra nodes list 
 | `acme_curve`             | `ec384`  | Lego private key type (e.g. `ec384`/`rsa2048`) |
 | `acme_options`           | `''`     | Extra CLI arguments passed to `lego`         |
 
+TLS listeners allow TLS 1.2 and 1.3. TLS 1.2 uses ECDHE with AES-GCM or
+ChaCha20. Nginx uses the OpenSSL default key exchange groups.
+
 Portals with a public `domain` are enrolled in ACME by default (using the
 lowercased `domain` as the certificate group name, plus any public `domains`
 aliases). Pigsty's internal `*.pigsty` domains are always skipped and keep the
