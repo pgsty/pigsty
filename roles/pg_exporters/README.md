@@ -27,6 +27,21 @@ branches for legacy and external RDS databases, including `pg_sub_19`,
 `pg_xact_age`, and the current state-value updates. Its units are written to
 `/etc/systemd/system`.
 
+The v1.8.0 template reports `pg_lag` as `NaN` when it cannot verify streaming,
+including when the monitoring role cannot see the receiver status. External
+targets use the `pgrds` job and are outside the managed `PostgresReceiverDown`
+alert. On PostgreSQL 13 and later this template keeps `primary_conninfo` as
+a label. Use a passfile for replication credentials on the monitored server.
+
+If the target restricts system functions, check the monitoring role's EXECUTE
+privilege on `pg_catalog.pg_stat_get_wal_receiver()` before upgrading. Without
+it, the standby's base query fails and `pg_up` drops to zero. See the
+[compatibility workaround](https://exp.pgsty.com/collectors/#replica-lag).
+
+After upgrading `pg-exporter` on the infra nodes, run `pgsql-monitor.yml`
+with `-t pg_exporters` to render the per-instance YAML and restart the units.
+Merge collector changes separately if you supply your own `pg_exporter_config`.
+
 
 ## Playbooks
 

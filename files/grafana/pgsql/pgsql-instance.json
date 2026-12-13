@@ -511,21 +511,22 @@
     },
     {
       "datasource":{"type":"prometheus","uid":"ds-prometheus"},
+      "description":"A primary shows the maximum replay lag of its connected downstreams, or zero if there are none. A standby shows its local replay lag. An empty value means the estimate is unavailable.",
       "fieldConfig":{
         "defaults":{
           "color":{"mode":"thresholds"},
           "links":[{"title":"PGSQL Replication for Cluster ${cls}","url":"/d/pgsql-replication?var-cls=${cls}&viewPanel=74&${__url_time_range}"}],
           "mappings":[{"options":{"match":"null+nan","result":{"color":"gray","index":0,"text":"\u2205"}},"type":"special"}],
-          "min":0,
+          "min":0,"noValue":"\u2205",
           "thresholds":{"mode":"absolute","steps":[{"color":"#346f36cc","value":0},{"color":"#fcdb72","value":0.1},{"color":"#f79f64","value":1},{"color":"#cc4637d9","value":4},{"color":"#b783af","value":16},{"color":"text","value":64}]},
           "unit":"s"
         }
       },
       "gridPos":{"h":4,"w":3,"x":18,"y":14},
       "id":48,
-      "options":{"colorMode":"background","graphMode":"area","justifyMode":"auto","orientation":"auto","percentChangeColorMode":"standard","reduceOptions":{"calcs":["lastNotNull"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":16,"valueSize":32},"textMode":"value_and_name","wideLayout":true},
+      "options":{"colorMode":"background","graphMode":"none","justifyMode":"auto","orientation":"auto","percentChangeColorMode":"standard","reduceOptions":{"calcs":["last"],"fields":"","values":false},"showPercentChange":false,"text":{"titleSize":16,"valueSize":32},"textMode":"value_and_name","wideLayout":true},
       "pluginVersion":"13.4.0",
-      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (cls,ins)(pg_repl_replay_lag{ins=\"$ins\"} or pg:ins:lag_seconds{ins=\"$ins\"} or pg_lag{ins=\"$ins\"})","interval":"","legendFormat":"Lag","refId":"A"}],
+      "targets":[{"datasource":{"type":"prometheus","uid":"ds-prometheus"},"exemplar":false,"expr":"max by (cls,ins) (((pg_repl_replay_lag{ins=\"$ins\"} or pg_lag{ins=\"$ins\"}) and on (job,instance) (pg_in_recovery{ins=\"$ins\"} == 0)) or (pg_lag{ins=\"$ins\"} and on (job,instance) (pg_recv_state{ins=\"$ins\"} == 0)))","instant":true,"range":false,"interval":"","legendFormat":"Lag","refId":"A"}],
       "title":"",
       "type":"stat"
     },

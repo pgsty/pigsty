@@ -1531,7 +1531,7 @@ groups:
       #==============================================================#
       #                         Replication                          #
       #==============================================================#
-      # replication break for 1m triggers a P1 alert (WARN: heal in 5m)
+      # A change in the number of streaming downstreams stays visible for 5m.
       - alert: PostgresReplicationBreak
         expr: changes(pg_downstream_count{state="streaming"}[5m]) > 0
         # for: 1m
@@ -1541,6 +1541,24 @@ groups:
           description: |
             changes(pg_downstream_count{ins={{ $labels.ins }}, instance={{ $labels.instance }}, state="streaming"}[5m]) > 0
 
+
+      # Only managed standbys with a configured upstream expect a WAL receiver.
+      # A disconnected receiver can disappear from pg_stat_wal_receiver entirely.
+      - alert: PostgresReceiverDown
+        expr: |
+          (
+            (pg_in_recovery{job="pgsql"} == 1)
+            and on (job, instance) (pg_up{job="pgsql"} == 1)
+            and on (job, instance) pg_meta_info{job="pgsql", primary_conninfo!="", primary_conninfo!="N/A"}
+          )
+          unless on (job, instance) (pg_recv_state{job="pgsql"} == 0)
+        for: 1m
+        labels: { level: 1, severity: WARN, category: pgsql }
+        annotations:
+          summary: "WARN PostgresReceiverDown: {{ $labels.ins }}@{{ $labels.instance }}"
+          description: |
+            Standby {{ $labels.ins }} has had no streaming WAL receiver for at least one minute.
+            /ui/d/pgsql-replication?var-cls={{ $labels.cls }}
 
       # replication lag bytes > 1MiB or lag seconds > 1s
       - alert: PostgresReplicationLag

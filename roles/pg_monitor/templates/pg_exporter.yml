@@ -3,7 +3,7 @@
 # Desc      :   pg_exporter metrics collector definition
 # Ver       :   PostgreSQL 15 ~ 19+
 # Ctime     :   2019-12-09
-# Mtime     :   2026-12-09
+# Mtime     :   2026-12-12
 # Homepage  :   https://exp.pgsty.com/docs/
 # Author    :   Ruohang Feng (rh@vonng.com)
 # License   :   Apache-2.0 @ https://github.com/pgsty/pg_exporter
@@ -52,7 +52,7 @@ pg_primary_only:
     - reload_time:          { usage: GAUGE   ,description: time when configuration was last reloaded }
     - conf_reload_time:     { usage: GAUGE   ,description: seconds since last configuration reload }
     - last_replay_time:     { usage: GAUGE   ,description: time when last transaction been replayed }
-    - lag:                  { usage: GAUGE   ,description: "replica only, replication lag in seconds" }
+    - lag:                  { usage: GAUGE   ,description: "local replay lag estimate in seconds, 0 on primary, NaN if streaming cannot be confirmed" }
     - is_in_recovery:       { usage: GAUGE   ,description: 1 if in recovery mode }
     - is_wal_replay_paused: { usage: GAUGE   ,description: 1 if wal play is paused }
 
@@ -64,19 +64,25 @@ pg_replica_only:
       extract(EPOCH FROM CURRENT_TIMESTAMP)                  AS timestamp,
       extract(EPOCH FROM now() - pg_postmaster_start_time()) AS uptime,
       extract(EPOCH FROM pg_postmaster_start_time())         AS boot_time,
-      pg_last_wal_replay_lsn() - '0/0'                       AS lsn,
+      wal.replayed - '0/0'                                   AS lsn,
       NULL::BIGINT                                           AS insert_lsn,
       NULL::BIGINT                                           AS write_lsn,
       NULL::BIGINT                                           AS flush_lsn,
-      pg_last_wal_receive_lsn() - '0/0'                      AS receive_lsn,
-      pg_last_wal_replay_lsn() - '0/0'                       AS replay_lsn,
+      wal.received - '0/0'                                   AS receive_lsn,
+      wal.replayed - '0/0'                                   AS replay_lsn,
       extract(EPOCH FROM pg_conf_load_time())                AS reload_time,
       extract(EPOCH FROM now() - pg_conf_load_time())        AS conf_reload_time,
-      extract(EPOCH FROM pg_last_xact_replay_timestamp())    AS last_replay_time,
-      CASE WHEN pg_last_wal_receive_lsn() = pg_last_wal_replay_lsn() THEN 0
-          ELSE EXTRACT(EPOCH FROM now() - pg_last_xact_replay_timestamp()) END AS lag,
+      extract(EPOCH FROM wal.replayed_at)                    AS last_replay_time,
+      CASE
+        WHEN NOT pg_catalog.has_column_privilege('pg_catalog.pg_stat_wal_receiver', 'status', 'SELECT') THEN NULL
+        WHEN (pg_catalog.pg_stat_get_wal_receiver()).status IS DISTINCT FROM 'streaming' THEN NULL
+        WHEN wal.received = wal.replayed THEN 0
+        ELSE EXTRACT(EPOCH FROM now() - wal.replayed_at)
+      END AS lag,
       pg_is_in_recovery() AS is_in_recovery,
-      pg_is_wal_replay_paused() AS is_wal_replay_paused;
+      pg_is_wal_replay_paused() AS is_wal_replay_paused
+    FROM (SELECT pg_last_wal_receive_lsn() AS received, pg_last_wal_replay_lsn() AS replayed,
+                 pg_last_xact_replay_timestamp() AS replayed_at) AS wal;
 
   tags: [ cluster, replica ]
   ttl: {{ ttl_fast }}
@@ -96,7 +102,7 @@ pg_replica_only:
     - reload_time:          { usage: GAUGE   ,description: time when configuration was last reloaded }
     - conf_reload_time:     { usage: GAUGE   ,description: seconds since last configuration reload }
     - last_replay_time:     { usage: GAUGE   ,description: time when last transaction been replayed }
-    - lag:                  { usage: GAUGE   ,description: "replica only, replication lag in seconds" }
+    - lag:                  { usage: GAUGE   ,description: "local replay lag estimate in seconds, 0 on primary, NaN if streaming cannot be confirmed" }
     - is_in_recovery:       { usage: GAUGE   ,description: 1 if in recovery mode }
     - is_wal_replay_paused: { usage: GAUGE   ,description: 1 if wal play is paused }
 
@@ -104,6 +110,7 @@ pg_replica_only:
 #==============================================================#
 # 0120 pg_meta
 #==============================================================#
+# Pigsty keeps the upstream connection string here. Patroni uses /pg/conf/pgpass.
 pg_meta_13:
   name: pg_meta
   desc: PostgreSQL meta info for pg 13, with extra primary conninfo
@@ -1144,7 +1151,8 @@ pg_wait:
   name: pg_wait
   desc: PostgreSQL backend client count group by wait event type since 9.6
   query: |
-    SELECT coalesce(datname, '_system') AS datname, coalesce(wait_event_type, 'Running') AS event, count(*) AS count FROM pg_stat_activity GROUP BY 1, 2;
+    SELECT coalesce(datname, '_system') AS datname, coalesce(wait_event_type, 'Running') AS event, count(*) AS count
+    FROM pg_stat_activity WHERE pid <> pg_backend_pid() GROUP BY 1, 2;
   ttl: {{ ttl_norm }}
   min_version: 90600
   tags: [ cluster ]
@@ -1181,8 +1189,8 @@ pg_xact:
   tags: [ cluster ]
   metrics:
     - xmin: { usage: COUNTER ,description: Earliest txid that is still active }
-    - xmax: { usage: COUNTER ,description: First as-yet-unassigned txid. txid >= this are invisible. }
-    - xnum: { usage: GAUGE   ,description: Current active transaction count }
+    - xmax: { usage: COUNTER ,description: "Snapshot upper bound, XIDs at or above it are invisible" }
+    - xnum: { usage: GAUGE   ,description: Number of in-progress XIDs listed in the current snapshot }
 
 
 #==============================================================#
@@ -1961,7 +1969,7 @@ pg_seq:
   metrics:
     - datname:             { usage: LABEL    ,description: Database name of this sequence }
     - seqname:             { usage: LABEL    ,description: Fully schema qualified sequence name }
-    - last_value:          { usage: COUNTER  ,description: The last sequence value written to disk }
+    - last_value:          { usage: GAUGE    ,description: The last sequence value written to disk }
     - blks_read:           { usage: COUNTER  ,description: Number of disk blocks read from this sequence }
     - blks_hit:            { usage: COUNTER  ,description: Number of buffer hits in this sequence }
 

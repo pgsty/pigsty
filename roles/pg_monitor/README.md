@@ -29,6 +29,18 @@ branches). Current additions include the PostgreSQL 19 `pg_sub_19`,
 collectors, the `pg_xact_age` histogram, the replication-slot `idle_timeout`
 invalidation reason, and the WAL-receiver `connecting` state.
 
+The [v1.8.0 collectors](https://exp.pgsty.com/release/v1.8.0/) report `pg_lag`
+as `NaN` when a standby cannot confirm streaming. Pigsty keeps
+the `primary_conninfo` label on `pg_meta_info` because Patroni uses `/pg/conf/pgpass`.
+`PostgresReceiverDown` checks reachable managed standbys with a configured
+upstream and fires after one minute without a streaming receiver.
+
+After upgrading the `pg-exporter` package, rerun `pgsql.yml` with
+`-t pg_exporter,pgbouncer_exporter` for the selected cluster. Both units run
+`/usr/bin/pg_exporter`. Update the Grafana dashboards and VMAlert rules on
+the infra nodes, including the sequence panel that now uses `delta()` on a
+gauge. See the [upgrade procedure](https://pigsty.io/docs/pgsql/admin/component/#upgrade-pg-exporter).
+
 
 ## Playbooks
 
