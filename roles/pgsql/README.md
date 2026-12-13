@@ -340,12 +340,32 @@ This setting does not enable `pg_tde.wal_encrypt`.
 
 The built-in Patroni templates set `restore_command` at bootstrap when pgBackRest is enabled, `pgbackrest_method` selects a non-`local` repository, and the inventory primary has no `pg_upstream`. Replicas fetch missing WAL from the cluster's stanza, which must be readable by every member.
 
-For an existing cluster, set the command in Patroni's dynamic configuration. On a member of `pg-test`, run the following as the database OS user, then check `SHOW restore_command` on a replica. For Citus, pass the shard scope and `--group <n>` to `edit-config` and use the group's `pg_cluster` as the stanza.
+On Mimus and Percona TDE, enabling `pgbackrest_tde_wal` also selects the TDE commands in Patroni's bootstrap configuration. The outer helper receives the WAL file name and path. Doubled percent signs pass the inner placeholders through to the helper.
+
+For an existing cluster using **ordinary WAL**, set the command in Patroni's dynamic configuration. On a member of `pg-test`, run the following as the database OS user, then check `SHOW restore_command` on a replica. For Citus, pass the shard scope and `--group <n>` to `edit-config` and use the group's `pg_cluster` as the stanza.
 
 ```bash
 patronictl -c /etc/patroni/patroni.yml edit-config pg-test \
   --set 'postgresql.recovery_conf.restore_command=/usr/bin/pgbackrest --stanza=pg-test archive-get "%f" "%p"'
 ```
+
+For an existing **TDE WAL** cluster that uses the helpers and a shared repository, update both commands in the dynamic configuration. The example uses the default binary path and stanza `pg-test`. Check the current settings for custom commands first.
+
+```bash
+patronictl -c /etc/patroni/patroni.yml edit-config pg-test \
+  --set 'postgresql.parameters.archive_command=/usr/pgsql/bin/pg_tde_archive_decrypt %f %p "pgbackrest --stanza=pg-test archive-push %%p"' \
+  --set 'postgresql.recovery_conf.restore_command=/usr/pgsql/bin/pg_tde_restore_encrypt %f %p "pgbackrest --stanza=pg-test archive-get %%f %%p"'
+```
+
+Check `SHOW archive_command` on the primary and `SHOW restore_command` on each replica. Recheck after promotion and recovery. Confirm that a test standby can replay WAL from the archive with streaming disabled. A healthy streaming connection can conceal a broken archive command.
+
+For Mimus with encrypted WAL and `pg_tde` installed in `public`, check key access on each promotion candidate and on a restored instance. A plain `SELECT 1` can succeed while encrypted data is unreadable. Run [the read-only probe](test/tde-readiness.sql) as a database administrator with a nonempty encrypted table in each physical database. Supply the physical PostgreSQL schema and table names. The probe reads a row without returning its contents and exits with an error on a failed check.
+
+```bash
+psql -X -d mimus -v probe_schema=dbo -v probe_table=heartbeat -f roles/pgsql/test/tde-readiness.sql
+```
+
+Use this as a manual preflight and repeat a representative read through the application endpoint. The role leaves Patroni elections and health checks unchanged.
 
 ### Maintenance
 

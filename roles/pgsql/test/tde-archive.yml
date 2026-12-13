@@ -1,0 +1,49 @@
+---
+# Read-only rendering test. Run from the Pigsty root against a sandbox PG inventory.
+# ANSIBLE_ROLES_PATH="$PWD/roles" ansible-playbook -i <inventory> -l <cluster> roles/pgsql/test/tde-archive.yml --check
+- name: Check Patroni WAL commands for encrypted and ordinary archives
+  hosts: all
+  gather_facts: false
+  become: true
+  roles:
+    - node_id
+    - pg_id
+    - { role: pgsql, when: false }  # Load defaults only.
+  tasks:
+    - name: Check bootstrap commands without exposing Patroni configuration
+      no_log: true
+      run_once: true
+      vars:
+        node_fs_bytes: 42949672960
+        cases:
+          - { guc: mimus_wal_requires_tde, enabled: true,  wrapped: true,  method: s3 }
+          - { guc: pg_tde.wal_requires_tde, enabled: true,  wrapped: true,  method: s3 }
+          - { guc: mimus_wal_requires_tde, enabled: false, wrapped: false, method: s3 }
+          - { guc: '',                     enabled: true,  wrapped: false, method: s3 }
+          - { guc: mimus_wal_requires_tde, enabled: true,  wrapped: true,  method: local }
+          - { guc: mimus_wal_requires_tde, enabled: true,  wrapped: false, method: disabled }
+        opts:
+          pg_tde_wal_guc: "{{ item.1.guc }}"
+          pgbackrest_enabled: "{{ item.1.method != 'disabled' }}"
+          pgbackrest_tde_wal: "{{ item.1.enabled }}"
+          pgbackrest_method: "{{ item.1.method }}"
+        rendered: "{{ lookup('template', playbook_dir + '/../templates/' + item.0, template_vars=opts) | from_yaml }}"
+        dcs: "{{ rendered.bootstrap.dcs.postgresql }}"
+        fetch: "{{ (dcs.recovery_conf | default({})).restore_command | default('') }}"
+        push: "{{ dcs.parameters.archive_command | default('') }}"
+        shared: "{{ item.1.method == 's3' and hostvars[pg_primary_ip].pg_upstream is not defined }}"
+        decrypt: '{{ pg_bin_dir }}/pg_tde_archive_decrypt %f %p "pgbackrest --stanza={{ pg_cluster }} archive-push %%p"'
+        encrypt: '{{ pg_bin_dir }}/pg_tde_restore_encrypt %f %p "pgbackrest --stanza={{ pg_cluster }} archive-get %%f %%p"'
+        normal_get: '/usr/bin/pgbackrest --stanza={{ pg_cluster }} archive-get "%f" "%p"'
+        normal_push: 'pgbackrest --stanza={{ pg_cluster }} archive-push %p'
+        profiles: [oltp.yml, olap.yml, tiny.yml, crit.yml]
+      ansible.builtin.assert:
+        that:
+          - fetch == ((encrypt if item.1.wrapped else normal_get) if shared else '')
+          - push == ((decrypt if item.1.wrapped else normal_push) if item.1.method != 'disabled' else '')
+        quiet: true
+      loop: "{{ profiles | product(cases) | list }}"
+    - name: Report template coverage
+      run_once: true
+      ansible.builtin.debug:
+        msg: "All four Patroni profiles passed six WAL archive configurations each."

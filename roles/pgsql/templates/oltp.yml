@@ -30,6 +30,7 @@
 {% set pg_listen_address = ((_raw_listen|string | replace('${ip}', inventory_hostname|string) | replace('${lo}', '127.0.0.1') | replace('${vip}', pg_vip_ip)).split(',') | map('trim') | reject('equalto', '') | unique | join(',')) or '127.0.0.1' %}
 {% set pg_effective_io_method = pg_io_method if pg_io_method|default('auto') != 'auto' else ('io_uring' if (os_package|default('rpm') == 'deb' or os_version|default(9)|int >= 10) else 'worker') %}
 {% set pg_params = {} %}
+{% set tde_wal = pg_tde_wal_guc|default('') and pgbackrest_tde_wal|default(false)|bool %}
 {% if pg_parameters is defined and pg_parameters is mapping %}
 {% for k, v in pg_parameters.items() if v is not none %}{% set _ = pg_params.update({(k|string|lower): v}) %}{% endfor %}
 {% endif %}
@@ -286,7 +287,11 @@ bootstrap:
       remove_data_directory_on_rewind_failure: true
 {% if pgbackrest_enabled|bool and pgbackrest_method != 'local' and hostvars[pg_primary_ip].pg_upstream is not defined %}
       recovery_conf:
+{% if tde_wal %}
+        restore_command: '{{ pg_bin_dir }}/pg_tde_restore_encrypt %f %p "pgbackrest --stanza={{ pg_cluster }} archive-get %%f %%p"'
+{% else %}
         restore_command: '/usr/bin/pgbackrest --stanza={{ pg_cluster }} archive-get "%f" "%p"'
+{% endif %}
 {% endif %}
 
       parameters:
@@ -375,7 +380,11 @@ bootstrap:
 {% if pgbackrest_enabled|bool %}
         archive_mode: 'on'
         archive_timeout: 300                    # 5min archive timeout
+{% if tde_wal %}
+        archive_command: '{{ pg_bin_dir }}/pg_tde_archive_decrypt %f %p "pgbackrest --stanza={{ pg_cluster }} archive-push %%p"'
+{% else %}
         archive_command: 'pgbackrest --stanza={{ pg_cluster }} archive-push %p'
+{% endif %}
 {% endif %}
 
         #------------------------------------------------------#
