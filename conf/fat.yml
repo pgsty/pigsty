@@ -9,11 +9,11 @@
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
 
-# Single-node sandbox with a package cache for PostgreSQL 15 through 18.
+# Single-node sandbox with a PG15-18 cache. Selecting PG19 also caches its packages.
 #
 # Usage:
 #   curl https://repo.pigsty.io/get | bash
-#   ./configure -c fat [-v 18|17|16|15]
+#   ./configure -c fat [-v 19|18|17|16|15]
 #   ./deploy.yml
 
 all:
@@ -126,7 +126,8 @@ all:
         10.10.10.10: { infra_seq: 1 }
       vars:
         repo_enabled: true # build local repo:  https://pigsty.io/docs/infra/admin/repo
-        #repo_extra_packages: [ pg18-main ,pg18-time ,pg18-gis ,pg18-rag ,pg18-fts ,pg18-olap ,pg18-feat ,pg18-lang,pg18-type ,pg18-util ,pg18-func ,pg18-admin ,pg18-stat ,pg18-sec ,pg18-fdw ,pg18-sim ,pg18-etl]
+        # Add the selected major and its extensions only when missing from the cache below.
+        repo_extra_packages: "{{ repo_extra_packages_default if ('pg' ~ pg_version ~ '-full') in repo_packages else ['pgsql-full'] + pg_extensions }}"
         repo_packages: [
           node-bootstrap, infra-package, infra-addons, node-package1, node-package2, node-package3, pgsql-utility, extra-modules,
           pg18-full,pg18-time,pg18-gis,pg18-rag,pg18-fts,pg18-olap,pg18-feat,pg18-lang,pg18-type,pg18-util,pg18-func,pg18-admin,pg18-stat,pg18-sec,pg18-fdw,pg18-sim,pg18-etl,

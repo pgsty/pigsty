@@ -121,6 +121,54 @@ class InventoryTest(unittest.TestCase):
                 self.assertEqual(yaml.safe_load(self.out.read_text())['all']['vars']['pg_version'], 19)
                 self.assertNotEqual(self.configure(mode, '-s', '-v', '14').returncode, 0)
 
+    def test_citus_pg19(self):
+        self.assertEqual(self.configure('ha/citus', '-s', '-v', '19').returncode, 0)
+        config = yaml.safe_load(self.out.read_text())['all']
+        self.assertEqual(config['vars']['pg_version'], 19)
+        shard = config['children']['pg-citus']['vars']
+        self.assertIn('citus', shard['pg_extensions'])
+        self.assertIn('citus', shard['pg_libs'])
+        self.assertIn('citus', shard['pg_databases'][0]['extensions'])
+
+    def test_pg19_timescaledb(self):
+        for mode in ('rich', 'fat', 'docker', 'supabase', 'app/supa', 'fork/pgsql', 'demo/demo', 'demo/saas'):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.configure(mode, '-s').returncode, 0)
+                self.assertEqual(yaml.safe_load(self.out.read_text())['all']['vars']['pg_version'], 18)
+                self.assertEqual(self.configure(mode, '-s', '-v', '19').returncode, 0)
+                config = yaml.safe_load(self.out.read_text())['all']
+                self.assertEqual(config['vars']['pg_version'], 19)
+                scopes = [config['vars']] + [g.get('vars', {}) for g in config['children'].values()]
+                pg = next(s for s in scopes if 'timescaledb' in s.get('pg_libs', ''))
+                packages = pg.get('pg_extensions', config['vars'].get('pg_extensions', []))
+                self.assertTrue('timescaledb' in packages or 'pg19-time' in packages)
+                self.assertIn('timescaledb', [e['name'] if isinstance(e, dict) else e
+                                              for db in pg['pg_databases'] for e in db.get('extensions', [])])
+        self.assertEqual(self.configure('vibe', '-s', '-v', '19').returncode, 2)
+
+    def test_pg19_override_keeps_offline_cache(self):
+        try:
+            from jinja2.nativetypes import NativeEnvironment
+        except ImportError:
+            self.skipTest('rendering the fat template cache requires Jinja2')
+        source = yaml.safe_load((ROOT / 'conf/fat.yml').read_text())['all']
+        cache = source['children']['infra']['vars']['repo_packages']
+        defaults = ['pgsql-main']
+        for major in (17, 18, 19):
+            with self.subTest(major=major):
+                self.assertEqual(self.configure('fat', '-s', '-v', str(major)).returncode, 0)
+                config = yaml.safe_load(self.out.read_text())['all']
+                self.assertEqual(config['vars']['pg_version'], major)
+                extensions = config['children']['pg-meta']['vars']['pg_extensions']
+                self.assertIn('pg%d-time' % major, extensions)
+                self.assertIn('pg%d-olap' % major, extensions)
+                infra = config['children']['infra']['vars']
+                self.assertEqual(infra['repo_packages'], cache)
+                extras = NativeEnvironment().from_string(infra['repo_extra_packages'])
+                selected = extras.render(pg_version=major, pg_extensions=extensions, repo_packages=cache,
+                                         repo_extra_packages_default=defaults)
+                self.assertEqual(selected, ['pgsql-full'] + extensions if major == 19 else defaults)
+
 
 if __name__ == '__main__':
     unittest.main()

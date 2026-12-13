@@ -8,6 +8,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure                     # use the meta.yml config template by default
 ./configure -c meta             # use the meta.yml 1-node template explicitly
 ./configure -c rich             # use the 1-node template with a local extension cache and MinIO
+./configure -c rich -v 19       # select PostgreSQL 19 with TimescaleDB
 ./configure -c slim             # use the minimal 1-node template
 
 # use different kernels
@@ -22,7 +23,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c fork/mongo       # 1-node PostgreSQL Mongo mode (DocumentDB + FerretDB APP, 16~19)
 ./configure -c fork/pgedge      # pgEdge for distributed PostgreSQL (15–19, up to 18 on EL8)
 ./configure -c fork/mimus       # Mimus kernel with TDE, MySQL, Babelfish, and Spock (19)
-./configure -c supabase -g      # fresh Supabase installation (PostgreSQL 15~18)
+./configure -c supabase -g      # fresh Supabase installation (PostgreSQL 15–19, up to 18 on EL8)
 ./configure -c app/keycloak -g  # fresh Keycloak installation (PG 15–18 on supported Linux hosts)
 
 # use multi-node HA templates
@@ -43,6 +44,10 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 
 Pigsty will use the `meta.yml` single node config template if you do not specify a conf.
 
+Omit `-v` to use the template's default. The `meta`, `rich`, `fat`, `docker`, `supabase` (`app/supa`),
+`fork/pgsql`, `ha/citus`, `demo/demo` and `demo/saas` templates default to PostgreSQL 18.
+Use `-v 19` on EL9/10, Debian 12/13 or Ubuntu 22/24/26. Native PostgreSQL on EL8 stops at 18.
+
 
 ----------
 
@@ -52,13 +57,13 @@ These are 1-node config template, which can be used to install pigsty on a singl
 
 * [meta.yml](meta.yml) : **DEFAULT**,  1-node PostgreSQL online installation
 * [pg19.yml](pg19.yml) : PostgreSQL 19 with PostGIS, pgvector and pg_repack (EL9/10 & Debian/Ubuntu; not available on EL8)
-* [rich.yml](rich.yml) : feature-rich config with local repo, minio, and more examples (15~18)
+* [rich.yml](rich.yml) : feature-rich config with local repo, MinIO, and more examples (15–19)
 * [slim.yml](slim.yml) : install postgres directly without monitoring and infra
-* [fat.yml](fat.yml) : extreme feature-rich config with local package cache for PG 15~18 extensions
+* [fat.yml](fat.yml) : caches PG 15–18 packages and adds PG 19 packages when selected
 * [infra.yml](infra.yml) : only install the infra components without postgres
-* [vibe.yml](vibe.yml) : 1-node vibe coding devbox with pgsql and various tools (15~18)
+* [vibe.yml](vibe.yml) : 1-node coding devbox with Apache AGE (15–18)
 * [fork/mongo.yml](fork/mongo.yml) : 1-node PostgreSQL Mongo mode with DocumentDB + FerretDB APP (16~19, up to 18 on EL8)
-* [docker.yml](docker.yml) : 1-node docker coding environment (15~18)
+* [docker.yml](docker.yml) : 1-node docker coding environment (15–19)
 
 **Templates for exotic DBMS and kernels:**
 
@@ -72,7 +77,7 @@ These are 1-node config template, which can be used to install pigsty on a singl
 * [fork/agens.yml](fork/agens.yml) : AgensGraph kernel for Graph DB workloads (18)
 * [fork/pgedge.yml](fork/pgedge.yml) : pgEdge for distributed PostgreSQL (15–19, up to 18 on EL8)
 * [fork/mimus.yml](fork/mimus.yml) : Mimus kernel with TDE, MySQL, Babelfish, and Spock extensions (PG 19; not available on EL8)
-* [supabase.yml](supabase.yml) : PostgreSQL configured for Supabase self-hosting (15~18)
+* [supabase.yml](supabase.yml) : PostgreSQL configured for Supabase self-hosting (15–19)
 
 You can add more nodes later, or use [HA config templates](#ha-templates) to plan it at the beginning.
 
