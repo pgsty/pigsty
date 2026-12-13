@@ -2,42 +2,46 @@
 #--------------------------------------------------------------#
 # HONOR VAULT_SAFEGUARD                        [vault_safeguard]
 #--------------------------------------------------------------#
-- name: abort due to vault_safeguard enabled
-  connection: local
-  when: vault_safeguard|bool
-  tags: [ always , vault_safeguard ]
-  any_errors_fatal: true
-  ignore_errors: false
-  fail: msg="Abort due to vault_safeguard for {{ vault_cluster }}-{{ vault_seq | default('?') }} @ {{ inventory_hostname }} is enabled (TRUE by default), override with -e vault_safeguard=false"
-
-- name: validate vault identity and data path before removal
+# Older Ansible versions coerce unknown strings to false with |bool.
+- name: require explicit vault removal approval
   tags: always
-  any_errors_fatal: true
-  ignore_errors: false
+  assert:
+    that: vault_safeguard|string|lower in ['false', 'no', 'off', '0']
+    fail_msg: "Vault removal is protected by default. Explicitly set vault_safeguard=false to proceed."
+
+- name: validate vault identity before removal
+  tags: always
   assert:
     that:
+      - vault_cluster is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
       - vault_seq is defined and vault_seq|string is match('^[0-9]+$') and vault_seq|int >= 0
       - "'vault' in group_names"
-      - vault_data is match('^(/[^/]+){2,}$') and vault_data.split('/') | intersect(['.', '..']) | length == 0
-      - vault_data not in ['/var/lib', '/var/log', '/home/dba', '/etc/openbao/tls']
-    fail_msg: "group 'vault' requires a nonnegative integer vault_seq and a dedicated absolute vault_data directory"
+      - vault_port|string is match('^[0-9]+$') and vault_port|int > 0 and vault_port|int < 65535
+    fail_msg: "group 'vault' requires a valid vault_cluster, vault_seq and vault_port"
 
 - name: build vault identity
   tags: always
-  any_errors_fatal: true
-  ignore_errors: false
+  vars:
+    survivors: "{{ groups['vault'] | difference(ansible_play_hosts_all) | sort }}"
   set_fact:
     vault_instance: "{{ vault_cluster }}-{{ vault_seq }}"
-    vault_members: "{{ groups['vault'] | default([]) | sort }}"
-    vault_remove_all: "{{ (groups['vault'] | default([]) | difference(ansible_play_hosts_all) | length) == 0 }}"
+    vault_remove_all: "{{ survivors | length == 0 }}"
+    vault_surviving_peer: "{{ survivors | first | default(inventory_hostname) }}"
 
 # bin/vault-rm <ip...> sets vault_rm_member_only=true so passing all member IPs cannot bypass the full-cluster prompt
 - name: abort if member-only removal targets whole cluster
-  tags: always
+  tags: [ always, vault_safeguard ]
   when: vault_rm_member_only|default(false)|bool and vault_remove_all|bool
-  any_errors_fatal: true
-  ignore_errors: false
   fail: msg="Selected targets cover the entire vault cluster; run 'bin/vault-rm' (with no IP args) or './vault-rm.yml -l vault -e vault_safeguard=false' to remove the entire cluster"
+
+- name: require service shutdown before data removal
+  tags: vault_data
+  when: vault_rm_data|bool and 'vault_svc' in ansible_skip_tags
+  fail: msg="Cannot remove vault data while skipping vault_svc."
+
+- import_tasks: "{{ playbook_dir }}/roles/vault/tasks/data.yml"
+  tags: vault_data
+  when: vault_rm_data|bool
 
 #--------------------------------------------------------------#
 # LIST DEPENDENT CONSUMERS                      [vault_consumer]
@@ -56,7 +60,7 @@
       ignore_errors: true
       changed_when: false
       copy:
-        content: "{{ (lookup('file', playbook_dir + '/files/pki/vault/init.json') | default('{}', true) | from_json).root_token | default('') }}"
+        content: "{{ (lookup('file', playbook_dir + '/files/pki/vault/init.json') | from_json).root_token | default(omit, true) }}"
         dest: /run/.pigsty-bao-token
         owner: root
         group: root
@@ -111,8 +115,6 @@
 - name: verify admin unseal key matches all vault members
   tags: [ vault_snapshot, vault_data ]
   when: vault_remove_all|bool and vault_rm_data|bool
-  any_errors_fatal: true
-  ignore_errors: false
   block:
 
     - name: stat vault unseal key on admin node
@@ -142,8 +144,6 @@
 - name: take final vault snapshot before removal
   tags: [ vault_snapshot, vault_data ]
   when: vault_remove_all|bool and vault_rm_data|bool and not ansible_check_mode and inventory_hostname == ansible_play_hosts | first
-  any_errors_fatal: true
-  ignore_errors: false
   block:
 
     - name: take final vault snapshot
@@ -201,7 +201,6 @@
 # also runs with the vault_data tag alone: never wipe the data of a running member
 - name: stop openbao service
   tags: [ vault_svc, vault_data ]
-  ignore_errors: false
   shell: |
     set -e
     systemctl disable openbao 2>/dev/null || true
@@ -228,16 +227,16 @@
 # Remove vault data                                 [vault_data]
 #--------------------------------------------------------------#
 # /etc/openbao holds tls keys, the node copy of unseal key & backup token.
-# local snapshots in {{ vault_data }}/backup go with the data dir.
+# Only remove the two managed subdirectories. Leave the parent and any other files alone.
 # admin node files/pki/vault/* and /var/log/openbao are never deleted.
 - name: remove vault data
   tags: vault_data
   when: vault_rm_data|bool
-  ignore_errors: false
   file: path={{ item }} state=absent
   loop:
     - /etc/openbao
-    - "{{ vault_data }}"
+    - "{{ vault_data }}/backup"
+    - "{{ vault_data }}/raft"
     - /etc/systemd/system/openbao.service
     - /etc/profile.d/bao.sh
     - /etc/logrotate.d/openbao

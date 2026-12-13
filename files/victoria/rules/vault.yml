@@ -61,7 +61,7 @@ groups:
       - record: vault:ins:raft_heartbeat_ms
         expr: max by (job,cls,ins) (label_replace(vault_raft_storage_follower_last_heartbeat_ms{job="vault"} and on(ins) (vault_core_active{job="vault"} == 1), "ins", "$1", "peer_id", "(.+)"))
 
-      # audit device failures in last 5m: openbao rejects requests when audit fails
+      # a response audit failure can occur after a write has committed
       # failure counters only show up after the first failure, increase_pure counts from 0
       - record: vault:ins:audit_failure_5m
         expr: sum by (job,cls,ins,ip,instance) (increase_pure({__name__=~"vault_audit_log_(request|response)_failure",job="vault"}[5m]))
@@ -127,7 +127,7 @@ groups:
             vault:cls:active[cls={{ $labels.cls }}] = {{ $value }} != 1
             /ui/d/vault-overview?from=now-5m&to=now&var-cls={{ $labels.cls }}
 
-      # audit device rejects writes: openbao rejects requests, check disk
+      # request or response audit failed
       - alert: VaultAuditFailure
         expr: vault:ins:audit_failure_5m > 0
         for: 1m
@@ -136,7 +136,7 @@ groups:
           summary: "CRIT VaultAuditFailure: {{ $labels.cls }} {{ $labels.ins }}"
           description: |
             vault:ins:audit_failure_5m[ins={{ $labels.ins }}] = {{ $value | printf "%.0f" }} > 0
-            requests are rejected while the audit log can not be written, check disk on {{ $labels.ip }}
+            Check audit log storage on {{ $labels.ip }}. A write may have committed despite an error. Verify its result before retrying.
             /ui/d/vault-overview?var-cls={{ $labels.cls }}
 
       # production cluster (3+ members) can not survive another member failure

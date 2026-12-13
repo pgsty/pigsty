@@ -22,7 +22,7 @@
       diff: false
       changed_when: false
       copy:
-        content: "{{ (lookup('file', playbook_dir + '/files/pki/vault/init.json') | default('{}', true) | from_json).root_token | default('') }}"
+        content: "{{ (lookup('file', playbook_dir + '/files/pki/vault/init.json') | from_json).root_token | default(omit, true) }}"
         dest: /run/.pigsty-bao-token
         owner: root
         group: root
@@ -50,6 +50,23 @@
       register: vault_mounts
       changed_when: false
 
+    - name: list vault auth methods
+      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao auth list -format=json
+      register: vault_auths
+      changed_when: false
+
+    - name: check existing vault mounts
+      no_log: false
+      vars:
+        mounts: "{{ vault_mounts.stdout | from_json }}"
+        auths: "{{ vault_auths.stdout | from_json }}"
+      assert:
+        that:
+          - "'secret/' not in mounts or (mounts['secret/'].type == 'kv' and mounts['secret/'].options.version|default('') == '2')"
+          - "'transit/' not in mounts or mounts['transit/'].type == 'transit'"
+          - "'approle/' not in auths or auths['approle/'].type == 'approle'"
+        fail_msg: "Existing vault mounts conflict with the expected secret/ (KV v2), transit/ or approle/."
+
     - name: enable kv v2 secret engine on secret/
       when: "'secret/' not in (vault_mounts.stdout | from_json)"
       shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao secrets enable -path=secret -version=2 -description="pigsty kv secrets" kv
@@ -58,45 +75,42 @@
       when: "'transit/' not in (vault_mounts.stdout | from_json)"
       shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao secrets enable -path=transit -description="pigsty transit encryption" transit
 
-    - name: list vault auth methods
-      shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao auth list -format=json
-      register: vault_auths
-      changed_when: false
-
     - name: enable approle auth method
       when: "'approle/' not in (vault_auths.stdout | from_json)"
       shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao auth enable approle
 
     - name: allow long-lived tokens on token auth
+      when: (vault_auths.stdout | from_json)['token/'].config.max_lease_ttl | int != 315360000
       shell: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao auth tune -max-lease-ttl=87600h token/
-      changed_when: false
 
-    - name: write vault-backup policy
-      shell:
-        cmd: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao policy write vault-backup -
-        stdin: |
-          path "sys/storage/raft/snapshot" { capabilities = ["read"] }
-      changed_when: false
-
-    - name: check vault backup token on admin node
-      become: false
-      delegate_to: localhost
-      stat: path=files/pki/vault/backup.token
-      register: vault_backup_token_stat
+    - name: ensure vault-backup policy
+      shell: |
+        set -e
+        BAO_TOKEN="$(cat /run/.pigsty-bao-token)"
+        export BAO_TOKEN
+        policy='path "sys/storage/raft/snapshot" { capabilities = ["read"] }'
+        if [ "$(bao policy read vault-backup)" != "$policy" ]; then
+          echo "$policy" | bao policy write vault-backup -
+        fi
+      register: vault_backup_policy
+      changed_when: vault_backup_policy.stdout != ''
 
     # a blank file would make `token=-` fall back to the current root token
     - name: validate vault backup token
-      when: vault_backup_token_stat.stat.exists and (lookup('file', playbook_dir + '/files/pki/vault/backup.token') | trim) != ''
+      when: (playbook_dir + '/files/pki/vault/backup.token') is file and (lookup('file', playbook_dir + '/files/pki/vault/backup.token') | trim) != ''
       shell:
         cmd: BAO_TOKEN="$(cat /run/.pigsty-bao-token)" bao write -format=json auth/token/lookup token=-
         stdin: "{{ lookup('file', playbook_dir + '/files/pki/vault/backup.token') | trim }}"
         stdin_add_newline: false
       register: vault_backup_token_check
       changed_when: false
-      failed_when: false
+      # Only a definitive rejection warrants replacing a long-lived token.
+      failed_when: vault_backup_token_check.rc != 0 and '* bad token' not in vault_backup_token_check.stderr
 
     - name: issue vault backup token
-      when: not vault_backup_token_stat.stat.exists or (vault_backup_token_check.rc | default(1)) != 0
+      when: >-
+        vault_backup_token_check is skipped or vault_backup_token_check.rc != 0
+        or (vault_backup_token_check.stdout | from_json).data.policies != ['vault-backup']
       block:
         - name: create vault backup token
           shell: >-

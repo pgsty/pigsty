@@ -11,15 +11,14 @@
     - name: assert vault identity
       assert:
         that:
+          - vault_cluster is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
           - vault_seq is defined and vault_seq|string is match('^[0-9]+$') and vault_seq|int >= 0
           - "'vault' in group_names"
           - groups['vault'] | map('extract', hostvars, 'vault_seq') | select('defined') | map('string') | select('match', '^[0-9]+$') | map('int') | unique | length == groups['vault'] | length
-          - vault_data is match('^(/[^/]+){2,}$') and vault_data.split('/') | intersect(['.', '..']) | length == 0
-          - vault_data not in ['/var/lib', '/var/log', '/home/dba', '/etc/openbao/tls']
           - vault_port|string is match('^[0-9]+$') and vault_port|int > 0 and vault_port|int < 65535
           - vault_audit_retention|string is match('^[1-9][0-9]*$')
           - not (vip_enabled|bool) or ((vip_address|default('', true)|string).split('/')[0] | trim != '')
-        fail_msg: "group 'vault' requires unique nonnegative integer vault_seq on all members, valid vault_port (1..65534), positive integer vault_audit_retention, vip_address when vip_enabled=true, and a dedicated absolute vault_data directory"
+        fail_msg: "group 'vault' requires a valid vault_cluster, unique nonnegative integer vault_seq on all members, valid vault_port (1..65534), positive integer vault_audit_retention and vip_address when vip_enabled=true"
 
     # vault_instance : vault-<seq>, raft node id and cert common name
     # vault_members  : sorted member ip list
@@ -31,12 +30,22 @@
         vault_members: "{{ groups['vault'] | sort }}"
         vault_seq_min: "{{ groups['vault'] | map('extract', hostvars, 'vault_seq') | map('int') | min }}"
         vault_vip: "{{ (vip_address|default('', true)|string).split('/')[0] | trim if (vip_enabled|bool) else '' }}"
+        # init.json may be kept offline after bootstrap.
+        vault_has_history: >-
+          {{ (playbook_dir + '/files/pki/vault/init.json') is exists
+             or (playbook_dir + '/files/pki/vault/backup.token') is exists
+             or ((playbook_dir + '/files/pki/vault/backup') is directory and
+                 lookup('fileglob', playbook_dir + '/files/pki/vault/backup/vault-*.snap', wantlist=True) | length > 0) }}
 
     - name: warn about two-member vault cluster
       when: groups['vault'] | length == 2
       run_once: true
       debug:
         msg: "WARNING: a 2-member raft cluster tolerates NO failure, losing either member loses quorum. Use 1 (lab) or 3 (production) members."
+
+# Check ownership only when creating directories, before changing anything.
+- import_tasks: data.yml
+  tags: vault_dir
 
 
 #--------------------------------------------------------------#
@@ -61,7 +70,7 @@
   tags: vault_dir
   block:
     - name: ensure node_data directory exists
-      when: vault_data.startswith(node_data)
+      when: node_data not in ['', '/'] and vault_data.startswith(node_data + '/')
       file: path={{ node_data }} state=directory owner=root group=root mode=0755
     - name: ensure vault directories exist
       file: path={{ item.path }} state=directory owner={{ item.owner }} group={{ item.group }} mode={{ item.mode }}
@@ -84,16 +93,9 @@
 #--------------------------------------------------------------#
 # Launch vault                                    [vault_launch]
 #--------------------------------------------------------------#
-# restart only when cert / seal / config changed, start otherwise
-# Serialize the whole restart/readiness sequence, including in deploy.yml.
-- name: record vault restart requirement
-  tags: vault_launch
-  set_fact:
-    vault_restart_required: "{{ (vault_cert_copy|default({})) is changed or (vault_seal_copy|default({})) is changed or (vault_conf|default({})) is changed or (vault_unit|default({})) is changed }}"
-
 # Release vip:vault_port from legacy v4.6.0 vault_haproxy snippet before openbao binds 0.0.0.0:vault_port.
 - name: remove legacy vault haproxy config if present
-  tags: vault_launch
+  tags: [ vault_launch, vault_restart ]
   when: not ansible_check_mode
   shell: |
     set -e
@@ -112,18 +114,33 @@
 
 # Bring stopped members online before waiting for quorum during rolling restarts.
 - name: start vault members
-  tags: vault_launch
+  tags: [ vault_launch, vault_restart ]
   when: not ansible_check_mode
   systemd: name=openbao state=started enabled=yes daemon_reload=yes
   register: vault_start
 
-- name: launch vault members one at a time
-  tags: vault_launch
+- name: wait for vault members to listen
+  tags: [ vault_launch, vault_restart ]
   when: not ansible_check_mode
+  wait_for: host=127.0.0.1 port={{ vault_port }} state=started timeout=60
+
+# Restart on change or explicit -t vault_restart (e.g. after an interrupted update).
+- name: restart changed vault members one at a time
+  tags: [ vault_launch, vault_restart ]
+  vars:
+    member: "{{ hostvars[vault_launch_host] }}"
+  when:
+    - not ansible_check_mode
+    - member.vault_start.status.ActiveState == 'active'
+    - >-
+      'vault_restart' in ansible_run_tags
+      or (member.vault_cert_copy|default({})) is changed
+      or (member.vault_seal_copy|default({})) is changed
+      or (member.vault_conf|default({})) is changed
   run_once: true
   include_tasks:
     file: launch.yml
-    apply: { tags: vault_launch }
+    apply: { tags: [ vault_launch, vault_restart ], any_errors_fatal: true }
   loop: "{{ ansible_play_hosts }}"
   loop_control: { loop_var: vault_launch_host }
 
@@ -133,6 +150,7 @@
 #--------------------------------------------------------------#
 - import_tasks: init.yml
   tags: vault_init
+  any_errors_fatal: true
   when: not ansible_check_mode
 
 
@@ -141,6 +159,7 @@
 #--------------------------------------------------------------#
 - import_tasks: provision.yml
   tags: vault_provision
+  any_errors_fatal: true
   when: not ansible_check_mode
 
 
@@ -150,11 +169,24 @@
 # every member takes a daily snapshot from the active member
 - name: setup vault backup
   tags: vault_backup
+  vars:
+    vault_initial_backup: >-
+      {{ vault_seq|int == vault_seq_min|int
+         and (playbook_dir + '/files/pki/vault/init.json') is file
+         and lookup('fileglob', playbook_dir + '/files/pki/vault/backup/vault-*.snap', wantlist=True) | length == 0 }}
   block:
+    - name: require backup token before scheduling snapshots
+      run_once: true
+      when: >-
+        not ansible_check_mode and
+        ((playbook_dir + '/files/pki/vault/backup.token') is not file
+         or not (lookup('file', playbook_dir + '/files/pki/vault/backup.token') | trim))
+      fail:
+        msg: "Missing or empty files/pki/vault/backup.token. Restore it or run vault_provision on the lowest-sequence member with init.json available."
     - name: ensure node_exporter textfile directory exists
       file: path=/var/lib/node_exporter/textfile state=directory owner=root group=root mode=0755
     - name: install vault backup token
-      when: (playbook_dir + '/files/pki/vault/backup.token') is file
+      when: not ansible_check_mode or (playbook_dir + '/files/pki/vault/backup.token') is file
       no_log: true
       diff: false
       copy: src={{ playbook_dir }}/files/pki/vault/backup.token dest=/etc/openbao/backup.token owner=root group=root mode=0600
@@ -170,31 +202,33 @@
           # {{ vault_instance }} daily raft snapshot, managed by pigsty, logs: journalctl -t vault-backup
           {{ (vault_seq|int * 10) % 60 }} 3 * * * root /usr/local/bin/vault-backup 2>&1 | logger -t vault-backup
 
-    # keep an initial snapshot on admin node, also after an interrupted first deployment
-    - name: take initial vault snapshot
-      when:
-        - not ansible_check_mode and vault_seq|int == vault_seq_min|int
-        - (playbook_dir + '/files/pki/vault/init.json') is file
-        - (playbook_dir + '/files/pki/vault/backup.token') is file
-        - (vault_init_result|default({})) is changed or lookup('fileglob', playbook_dir + '/files/pki/vault/backup/vault-*.snap', wantlist=True) | length == 0
-      command: /usr/local/bin/vault-backup
-      register: vault_initial_snapshot
+    # One snapshot covers both the first local backup and the admin copy.
+    # A failed backup leaves the last success untouched. Retry until that
+    # success is newer than both the installed token and the script.
+    - name: take first vault snapshot or verify changed backup
+      when: not ansible_check_mode
+      shell: |
+        success=/var/lib/node_exporter/textfile/vault.prom
+        if {{ vault_initial_backup|bool | ternary('true', 'false') }} || [ ! -s "$success" ] ||
+           [ /etc/openbao/backup.token -nt "$success" ] || [ /usr/local/bin/vault-backup -nt "$success" ]; then
+          exec /usr/local/bin/vault-backup
+        fi
+      args: { executable: /bin/bash }
+      register: vault_snapshot
+      changed_when: vault_snapshot.stdout != ''
+
     - name: fetch initial vault snapshot to admin node
-      when: vault_initial_snapshot is changed
-      fetch: src={{ vault_initial_snapshot.stdout_lines | last }} dest={{ playbook_dir }}/files/pki/vault/backup/ flat=yes
+      when: vault_snapshot is changed and vault_initial_backup|bool
+      fetch: src={{ vault_snapshot.stdout_lines | last }} dest={{ playbook_dir }}/files/pki/vault/backup/ flat=yes
+      register: vault_snapshot_fetch
+
     - name: restrict initial snapshot permissions on admin node
-      when: vault_initial_snapshot is changed
+      when: vault_snapshot_fetch is not skipped
       become: false
       delegate_to: localhost
       file:
-        path: "{{ playbook_dir }}/files/pki/vault/backup/{{ vault_initial_snapshot.stdout_lines | last | basename }}"
+        path: "{{ playbook_dir }}/files/pki/vault/backup/{{ vault_snapshot.stdout_lines | last | basename }}"
         mode: '0600'
-
-    # every member keeps its own local snapshot (and backup metrics) from day one
-    - name: take first vault snapshot on each member
-      when: not ansible_check_mode and (playbook_dir + '/files/pki/vault/backup.token') is file
-      command: /usr/local/bin/vault-backup
-      args: { creates: /var/lib/node_exporter/textfile/vault.prom }
 
 
 #--------------------------------------------------------------#

@@ -5,12 +5,15 @@
 # `bao operator init` runs ONLY when ALL of the following hold:
 #   1. this member has the smallest vault_seq in group `vault`
 #   2. every member is reachable AND reports "not initialized"
-#   3. there is no files/pki/vault/init.json on admin node
+#   3. the admin node has no init.json, backup.token or managed snapshots
 # so appending a member with `-l <ip>`, or rebuilding one member,
 # never bootstraps a second, empty cluster. new members join the
 # existing cluster with raft retry_join and auto-unseal.
 - name: init vault cluster
   when: vault_seq|int == vault_seq_min|int
+  vars:
+    vault_unreachable: "{{ vault_init_probe.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') | list }}"
+    vault_initialized: "{{ vault_init_probe.results | selectattr('rc', 'equalto', 0) | map(attribute='stdout') | map('from_json') | selectattr('initialized') | list | length > 0 }}"
   block:
 
     - name: probe init state of vault members
@@ -25,28 +28,27 @@
     - name: check vault init material on admin node
       become: false
       delegate_to: localhost
-      stat: path=files/pki/vault/init.json
+      stat: { path: "{{ playbook_dir }}/files/pki/vault/init.json", checksum_algorithm: sha256 }
       register: vault_init_json
 
-    - name: summarize vault init state
-      set_fact:
-        vault_unreachable: "{{ vault_init_probe.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') | list }}"
-        vault_initialized: "{{ vault_init_probe.results | selectattr('rc', 'equalto', 0) | map(attribute='stdout') | map('from_json') | selectattr('initialized') | list | length > 0 }}"
+    - name: check for pending vault init material on member
+      stat: { path: /root/vault-init.json, checksum_algorithm: sha256 }
+      register: vault_init_pending
 
     - name: abort if vault init state is unknown
       when: not vault_initialized|bool and vault_unreachable|length > 0
       fail: msg="vault members {{ vault_unreachable }} are unreachable, cluster init state unknown, abort to avoid bootstrapping a split cluster"
 
     - name: abort if vault was initialized before
-      when: not vault_initialized|bool and vault_init_json.stat.exists
+      when: not vault_initialized|bool and (vault_has_history|bool or vault_init_json.stat.exists or vault_init_pending.stat.exists)
       fail:
         msg: >-
-          no vault member is initialized, but files/pki/vault/init.json exists: this cluster was initialized before
-          and its data is gone. Restore it from a snapshot (see https://pigsty.io/docs/vault/admin),
-          or move files/pki/vault/init.json away to bootstrap a brand-new EMPTY cluster.
+          All members report uninitialized but init.json, backup.token, snapshots or /root/vault-init.json still exist.
+          Check the data mounts or restore from a snapshot (https://pigsty.io/docs/vault/admin).
+          To bootstrap an EMPTY cluster, archive these files first. Keep the matching unseal.key.
 
     - name: stat /root/vault-init.json.tmp
-      when: vault_initialized|bool and not vault_init_json.stat.exists
+      when: not vault_init_json.stat.exists
       stat: path=/root/vault-init.json.tmp
       register: vault_init_tmp
 
@@ -74,14 +76,13 @@
       register: vault_init_result
 
     - name: fetch vault init material to admin node
-      when: not vault_init_json.stat.exists
+      when: not vault_init_json.stat.exists and (vault_init_result is changed or vault_init_pending.stat.exists)
       no_log: true
       diff: false
       fetch:
         src: /root/vault-init.json
         dest: "{{ playbook_dir }}/files/pki/vault/init.json"
         flat: yes
-        fail_on_missing: "{{ vault_init_result is changed }}"
       register: vault_init_fetch
 
     - name: abort if vault init material is missing before provisioning
@@ -108,20 +109,31 @@
       delegate_to: localhost
       file: path={{ playbook_dir }}/files/pki/vault/init.json mode=0600
 
-    - name: verify vault init material on admin node
-      when: vault_init_json.stat.exists or vault_init_fetch is changed
+    # After an interrupted fetch both copies may exist. Never discard the
+    # member's copy on the strength of an unrelated local init.json.
+    - name: abort on conflicting vault init material
+      when: vault_init_json.stat.exists and vault_init_pending.stat.exists and vault_init_pending.stat.checksum != vault_init_json.stat.checksum
+      fail: msg="Member /root/vault-init.json differs from files/pki/vault/init.json. Both copies have been retained."
+
+    - name: verify vault init material before removing member copy
+      when: vault_init_fetch is changed or vault_init_pending.stat.exists
       become: false
       delegate_to: localhost
       command:
         argv:
           - python3
           - -c
-          - "import json,sys; d=json.load(open(sys.argv[1])); assert isinstance(d.get('root_token'), str) and d['root_token'], 'missing root_token'"
+          - |
+            import json, sys
+            d = json.load(open(sys.argv[1]))
+            keys = d.get('recovery_keys_b64', [])
+            if not d.get('root_token') or len(keys) != 5 or not all(keys):
+                sys.exit('incomplete vault init material, retaining member copy')
           - "{{ playbook_dir }}/files/pki/vault/init.json"
       changed_when: false
 
     - name: remove vault init material from vault member
-      when: vault_init_json.stat.exists or vault_init_fetch is changed
+      when: vault_init_fetch is changed or vault_init_pending.stat.exists
       file: path=/root/vault-init.json state=absent
 
 
@@ -140,4 +152,11 @@
   until: vault_status.rc == 0 and (vault_status.stdout|from_json).initialized and not (vault_status.stdout|from_json).sealed and (vault_status.stdout|from_json).leader_address|default('') != ''
   retries: 24
   delay: 5
+
+- name: verify vault members belong to the same cluster
+  run_once: true
+  when: ansible_play_hosts | length > 1
+  assert:
+    that: ansible_play_hosts | map('extract', hostvars, 'vault_status') | map(attribute='stdout') | map('from_json') | map(attribute='cluster_id') | unique | length == 1
+    fail_msg: "Vault members report different cluster IDs. Check the inventory and data directories."
 ...

@@ -37,7 +37,7 @@
         subject_alt_name: "{{ ['DNS:localhost', 'DNS:' + vault_instance, 'DNS:' + vault_domain, 'IP:127.0.0.1', 'IP:' + inventory_hostname] + ((vault_vip != '') | ternary(['IP:' + vault_vip], [])) }}"
 
     - name: issue vault server certificate
-      when: not ansible_check_mode or (playbook_dir + '/files/pki/csr/' + vault_instance + '.csr') is file
+      when: not ansible_check_mode or ((playbook_dir + '/files/pki/vault') is directory and (playbook_dir + '/files/pki/csr/' + vault_instance + '.csr') is file)
       openssl_certificate:
         path: "files/pki/vault/{{ vault_instance }}.crt"
         csr_path: "files/pki/csr/{{ vault_instance }}.csr"
@@ -71,6 +71,7 @@
 # keep snapshots, this key, init.json and the service/TLS configuration together.
 - name: generate vault unseal key if not exists
   tags: vault_seal
+  when: not vault_has_history|bool
   run_once: true
   become: false
   connection: local
@@ -79,17 +80,9 @@
   shell: |
     set -e
     mkdir -p files/pki/vault && chmod 0700 files/pki/vault
-    if [ ! -s files/pki/vault/unseal.key ]; then
-      if [ -e files/pki/vault/init.json ]; then
-        echo "files/pki/vault/unseal.key is missing while files/pki/vault/init.json exists; restore the matching unseal.key instead of generating a new random key" >&2
-        exit 1
-      fi
-      umask 077 && openssl rand -out files/pki/vault/unseal.key 32
-      echo created
-    fi
-  args: { executable: /bin/bash }
-  register: vault_seal_gen
-  changed_when: "'created' in vault_seal_gen.stdout"
+    umask 077
+    openssl rand -out files/pki/vault/unseal.key 32
+  args: { creates: files/pki/vault/unseal.key }
 
 # shared by vault_seal (divergent-key check) and vault_conf (derive current_key_id)
 - name: stat vault unseal key on admin node
@@ -99,6 +92,17 @@
   delegate_to: localhost
   stat: { path: "{{ playbook_dir }}/files/pki/vault/unseal.key", follow: true, get_checksum: true, checksum_algorithm: sha256 }
   register: vault_seal_local
+
+- name: require valid 32-byte vault unseal key
+  tags: [ vault_seal, vault_conf ]
+  run_once: true
+  when: not ansible_check_mode or vault_has_history|bool or vault_seal_local.stat.exists
+  assert:
+    that:
+      - vault_seal_local.stat.isreg | default(false)
+      - (vault_seal_local.stat.size | default(0) | int) == 32
+      - vault_seal_local.stat.checksum is defined
+    fail_msg: "Missing or invalid files/pki/vault/unseal.key. Restore the matching 32-byte key for an existing cluster."
 
 - name: sync vault unseal key
   tags: vault_seal
@@ -129,30 +133,18 @@
   tags: vault_conf
   block:
 
-    - name: require valid 32-byte vault unseal key
-      when: not ansible_check_mode
-      assert:
-        that:
-          - vault_seal_local.stat.isreg | default(false)
-          - (vault_seal_local.stat.size | default(0) | int) == 32
-          - (vault_seal_local.stat.checksum | default('')) | length > 0
-        fail_msg: "files/pki/vault/unseal.key must be a 32-byte regular file on admin node; run vault_seal first"
-
-    - name: derive vault unseal key id
-      set_fact:
+    - name: render openbao config and systemd service
+      vars:
         vault_seal_key_id: "{{ vault_cluster }}-{{ (vault_seal_local.stat.checksum | default('check-mode'))[:12] }}"
-
-    - name: render openbao config
-      template: src=openbao.hcl dest=/etc/openbao/openbao.hcl owner=root group=openbao mode=0640
+      template: src={{ item.src }} dest={{ item.dest }} owner=root group={{ item.group }} mode={{ item.mode }}
+      loop:
+        - { src: openbao.hcl, dest: /etc/openbao/openbao.hcl, group: openbao, mode: '0640' }
+        - { src: openbao.svc, dest: /etc/systemd/system/openbao.service, group: root, mode: '0644' }
       register: vault_conf
 
-    - name: render openbao systemd service
-      template: src=openbao.svc dest=/etc/systemd/system/openbao.service owner=root group=root mode=0644
-      register: vault_unit
-
-    - name: render bao cli environment
-      template: src=bao.sh dest=/etc/profile.d/bao.sh owner=root group=root mode=0644
-
-    - name: render openbao logrotate config
-      template: src=openbao.logrotate dest=/etc/logrotate.d/openbao owner=root group=root mode=0644
+    - name: render bao cli environment and logrotate config
+      template: src={{ item.src }} dest={{ item.dest }} owner=root group=root mode=0644
+      loop:
+        - { src: bao.sh, dest: /etc/profile.d/bao.sh }
+        - { src: openbao.logrotate, dest: /etc/logrotate.d/openbao }
 ...

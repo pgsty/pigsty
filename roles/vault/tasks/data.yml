@@ -1,0 +1,31 @@
+---
+# Check before changing ownership or removing a data directory. Existing
+# installations already have an openbao-owned raft/ directory.
+- name: require a dedicated vault data path
+  tags: always
+  assert:
+    that:
+      - vault_data is match('^(/[^/]+){2,}$') and vault_data.split('/') | intersect(['.', '..']) | length == 0
+      - vault_data not in ['/var/lib', '/var/log', '/home/dba', '/etc/openbao/tls']
+      - vault_data not in [node_data|default('/data'), pg_fs_main|default('/data/postgres'), pg_data|default('/pg/data')]
+    fail_msg: "vault_data must be a dedicated absolute directory"
+
+- name: refuse unrelated data in vault directory
+  shell: |
+    set -eu
+    dir={{ vault_data | quote }}
+    [ ! -L "$dir" ] && [ ! -L "$dir/raft" ] && [ ! -L "$dir/backup" ] || {
+      echo "Refusing a symlink in $dir, raft or backup" >&2
+      exit 1
+    }
+    [ -e "$dir" ] || exit 0
+    [ -d "$dir" ]
+    entry=$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit)
+    [ -n "$entry" ] || exit 0
+    [ -d "$dir/raft" ] && [ "$(stat -c %U -- "$dir/raft")" = openbao ] || {
+      echo "Refusing non-empty $dir without an openbao-owned raft directory" >&2
+      exit 1
+    }
+  check_mode: false
+  changed_when: false
+...

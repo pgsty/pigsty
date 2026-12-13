@@ -13,7 +13,7 @@
 The `vault_remove` role removes VAULT members or the entire cluster:
 
 - Honor `vault_safeguard` (**true by default**, like `mysql_remove`)
-- List `tde/*` and `kes/*` consumers before removing the entire cluster
+- List known `tde/*` and `kes/*` mounts before full removal. Check other consumers separately.
 - Save a final snapshot to the admin node before removing the entire cluster, **aborting**
   if the snapshot fails or if `files/pki/vault/unseal.key` on the admin node is missing or
   differs from the member's key
@@ -27,8 +27,10 @@ The `vault_remove` role removes VAULT members or the entire cluster:
 Existing admin-node material in `files/pki/vault/*` (unseal key, init material, snapshots)
 and `/var/log/openbao` (audit trail) are **never** deleted.
 
-Local snapshots under `vault_data` are wiped with the data directory, so full-cluster
-removal first takes a final snapshot and fetches it (`0600`) to `files/pki/vault/backup/`.
+Removal deletes only `raft/` and `backup/` under `vault_data`, leaving the parent
+directory and unrelated files in place. A nonempty data directory must contain
+an OpenBao-owned `raft/`. Full removal first takes a final snapshot and fetches
+it (`0600`) to `files/pki/vault/backup/`.
 To remove a broken or never-initialized cluster that cannot take a snapshot, pass
 `--skip-tags vault_snapshot`.
 
@@ -53,6 +55,10 @@ remove the retired member's VRRP config first (e.g. `systemctl disable --now kee
 on a dedicated node, or `bin/node-rm <ip>` before editing `pigsty.yml`), then also run
 `./node.yml -l vault -t vip_refresh` so keepalived drops the retired peer.
 
+Partial removal needs `files/pki/vault/init.json` on the admin node. The role checks
+all selected peers before removing any. If one removal fails, it stops before the
+next peer and before local cleanup. Check membership before retrying.
+
 
 ## Tags
 
@@ -74,8 +80,7 @@ vault-rm.yml tags
 > `vault_data` so `-t vault_data` still warns about consumers, pauses, takes the final snapshot
 > (or leaves Raft on partial removal), and stops OpenBao before deleting files. Passing
 > `--skip-tags vault_snapshot` or `--skip-tags vault_leave` still skips those checks for broken
-> clusters; do not pass `--skip-tags vault_svc` when removing data, as Ansible skips any task
-> carrying a skipped tag.
+> clusters. The role refuses to remove data with `--skip-tags vault_svc`.
 
 
 ## Variables
@@ -97,6 +102,6 @@ Destroying the VAULT cluster destroys the keys of `pg_tde` clusters and KES obje
 encrypted data **and all its backups** become permanently unreadable unless VAULT is
 restored from a snapshot with the matching `files/pki/vault/unseal.key`.
 
-To bootstrap a brand-new empty cluster after full removal, move `files/pki/vault/init.json`
-away first; otherwise `vault.yml` refuses to initialize (it treats an existing `init.json`
-with uninitialized members as data loss).
+To deliberately bootstrap an empty cluster after full removal, archive `init.json`,
+`backup.token` and `backup/` outside `files/pki/vault/` first. Keep the original
+`unseal.key` for recovery. The unseal key alone allows initialization to resume.

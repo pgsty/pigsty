@@ -1,0 +1,136 @@
+# Run with vmalert-tool unittest -files=files/victoria/test/vault.yml
+rule_files:
+  - ../rules/vault.yml
+evaluation_interval: 10s
+
+tests:
+  - name: VIP holder stops responding while a standby remains available
+    interval: 10s
+    input_series:
+      - { series: 'vault_up{job="vault",cls="vault",ins="vault-1",ip="a",instance="a:8200",vip="v"}', values: '0x7 1x4' }
+      - { series: 'vault_up{job="vault",cls="vault",ins="vault-2",ip="b",instance="b:8200",vip="v"}', values: '1x12' }
+      - { series: 'keepalived_vrrp_state{ip="a",vip="v"}', values: '2x12' }
+      - { series: 'keepalived_vrrp_state{ip="b",vip="v"}', values: '1x12' }
+    alert_rule_test:
+      - { eval_time: 50s, groupname: vault-alert, alertname: VaultVipDown, exp_alerts: [] }
+      - eval_time: 1m10s
+        groupname: vault-alert
+        alertname: VaultVipDown
+        exp_alerts:
+          - exp_labels: { job: vault, cls: vault, ins: vault-1, ip: a, instance: "a:8200", vip: v, level: "0", severity: CRIT, category: vault }
+            exp_annotations:
+              summary: "CRIT VaultVipDown vault-1@a:8200"
+              description: |
+                vault-1 holds the vip but is down or sealed: requests to the vip fail
+                hand the vip over with `systemctl stop keepalived` on a
+                /ui/d/vault-overview?var-cls=vault
+      - { eval_time: 1m40s, groupname: vault-alert, alertname: VaultVipDown, exp_alerts: [] }
+      - eval_time: 1m10s
+        groupname: vault-alert
+        alertname: VaultDown
+        exp_alerts:
+          - exp_labels: { job: vault, cls: vault, ins: vault-1, ip: a, instance: "a:8200", vip: v, level: "0", severity: CRIT, category: vault }
+            exp_annotations:
+              summary: "CRIT VaultDown vault-1@a:8200"
+              description: |
+                vault_up[ins=vault-1, instance=a:8200] = 0 < 1
+                metrics of the member can not be scraped: check openbao service on a
+                /ui/d/vault-overview?var-cls=vault
+
+  - name: Sealed standby does not hold the VIP
+    interval: 10s
+    input_series:
+      - { series: 'vault_core_unsealed{job="vault",cls="vault",ins="vault-2",ip="b",instance="b:8200",vip="v"}', values: '0x9' }
+      - { series: 'keepalived_vrrp_state{ip="b",vip="v"}', values: '1x9' }
+    alert_rule_test:
+      - { eval_time: 1m10s, groupname: vault-alert, alertname: VaultVipDown, exp_alerts: [] }
+      - eval_time: 1m10s
+        groupname: vault-alert
+        alertname: VaultSealed
+        exp_alerts:
+          - exp_labels: { job: vault, cls: vault, ins: vault-2, ip: b, instance: "b:8200", vip: v, level: "1", severity: WARN, category: vault }
+            exp_annotations:
+              summary: "WARN VaultSealed vault-2@b:8200"
+              description: |
+                vault_core_unsealed[ins=vault-2] = 0 < 1
+                the member is sealed and can not serve keys: check `bao status` on b
+                /ui/d/vault-overview?var-cls=vault
+
+  - name: Failed scrapes with no remaining active metric still report leader loss
+    interval: 10s
+    input_series:
+      - { series: 'up{job="vault",cls="vault",ins="vault-1"}', values: '0x9' }
+    alert_rule_test:
+      - { eval_time: 20s, groupname: vault-alert, alertname: VaultNoLeader, exp_alerts: [] }
+      - eval_time: 1m
+        groupname: vault-alert
+        alertname: VaultNoLeader
+        exp_alerts:
+          - exp_labels: { job: vault, cls: vault, level: "0", severity: CRIT, category: vault }
+            exp_annotations:
+              summary: "CRIT VaultNoLeader: vault 0"
+              description: |
+                vault:cls:active[cls=vault] = 0 != 1
+                /ui/d/vault-overview?from=now-5m&to=now&var-cls=vault
+
+  - name: Only the active member determines failure tolerance in a three-member cluster
+    interval: 10s
+    input_series:
+      - { series: 'vault_up{job="vault",cls="vault",ins="vault-1"}', values: '1x20' }
+      - { series: 'vault_up{job="vault",cls="vault",ins="vault-2"}', values: '1x20' }
+      - { series: 'vault_up{job="vault",cls="vault",ins="vault-3"}', values: '0x20' }
+      - { series: 'vault_core_active{job="vault",cls="vault",ins="vault-1"}', values: '1x20' }
+      - { series: 'vault_core_active{job="vault",cls="vault",ins="vault-2"}', values: '0x20' }
+      - { series: 'vault_autopilot_failure_tolerance{job="vault",cls="vault",ins="vault-1"}', values: '0x20' }
+      - { series: 'vault_autopilot_failure_tolerance{job="vault",cls="vault",ins="vault-2"}', values: '1x20' }
+    alert_rule_test:
+      - eval_time: 2m30s
+        groupname: vault-alert
+        alertname: VaultNoFailureTolerance
+        exp_alerts:
+          - exp_labels: { job: vault, cls: vault, level: "1", severity: WARN, category: vault }
+            exp_annotations:
+              summary: "WARN VaultNoFailureTolerance: vault 0"
+              description: |
+                vault:cls:failure_tolerance[cls=vault] = 0 < 1
+                losing one more member loses quorum
+                /ui/d/vault-overview?var-cls=vault
+
+  - name: Both request and response audit failures count
+    interval: 10s
+    input_series:
+      - { series: 'vault_audit_log_request_failure{job="vault",cls="vault",ins="vault-1",instance="a:8200",ip="a"}', values: '0 1x14' }
+      - { series: 'vault_audit_log_response_failure{job="vault",cls="vault",ins="vault-1",instance="a:8200",ip="a"}', values: '0 1x14' }
+    alert_rule_test:
+      - eval_time: 1m40s
+        groupname: vault-alert
+        alertname: VaultAuditFailure
+        exp_alerts:
+          - exp_labels: { job: vault, cls: vault, ins: vault-1, instance: "a:8200", ip: a, level: "0", severity: CRIT, category: vault }
+            exp_annotations:
+              summary: "CRIT VaultAuditFailure: vault vault-1"
+              description: |
+                vault:ins:audit_failure_5m[ins=vault-1] = 2 > 0
+                Check audit log storage on a. A write may have committed despite an error. Verify its result before retrying.
+                /ui/d/vault-overview?var-cls=vault
+
+  # vmalert-tool starts at 2000-01-01 00:00 UTC. No backup means no success timestamp.
+  - name: Missing backup metrics fire after five minutes while a fresh sibling stays healthy
+    interval: 10s
+    input_series:
+      - { series: 'vault_up{job="vault",cls="vault",ins="vault-1",ip="a",instance="a:8200"}', values: '1x40' }
+      - { series: 'vault_up{job="vault",cls="vault",ins="vault-2",ip="b",instance="b:8200"}', values: '1x40' }
+      - { series: 'vault_backup_last_success_timestamp_seconds{ip="b"}', values: '946684800x40' }
+    alert_rule_test:
+      - { eval_time: 4m50s, groupname: vault-alert, alertname: VaultBackupStale, exp_alerts: [] }
+      - eval_time: 6m
+        groupname: vault-alert
+        alertname: VaultBackupStale
+        exp_alerts:
+          - exp_labels: { job: vault, cls: vault, ins: vault-1, ip: a, instance: "a:8200", level: "1", severity: WARN, category: vault }
+            exp_annotations:
+              summary: "WARN VaultBackupStale vault-1@a:8200"
+              description: |
+                last successful snapshot of vault-1 is 10957d 0h 6m 0s ago (or never)
+                check `journalctl -t vault-backup` and node_exporter on a
+                /ui/d/vault-overview?var-cls=vault

@@ -40,6 +40,7 @@ This role deploys and operates the Vault server itself.
 ./vault.yml -l vault                                  # create or converge cluster
 ./vault.yml -l 10.10.10.14                            # append a new member
 ./vault.yml -l 'vault,!10.10.10.14' -t vault_config,vault_launch  # refresh existing members
+./vault.yml -l vault -t vault_restart                 # finish an interrupted configuration rollout
 bin/vault-add                                         # wrapper for create / converge
 bin/vault-add 10.10.10.14                             # wrapper for append
 ```
@@ -53,6 +54,7 @@ roles/vault/
 ├── meta/main.yml             # Role metadata
 ├── tasks/
 │   ├── main.yml              # Entry point
+│   ├── data.yml              # Data directory checks shared with vault_remove
 │   ├── config.yml            # [vault_config] certs, seal key, config
 │   ├── init.yml              # [vault_init] one-time cluster init
 │   ├── launch.yml            # [vault_launch] serialized restart and readiness
@@ -81,6 +83,7 @@ vault.yml tags
 │   ├── vault_seal             # Generate & copy static unseal key
 │   └── vault_conf             # openbao.hcl, systemd, cli env, logrotate
 ├── vault_launch               # Start openbao (restart only on change, serialized)
+├── vault_restart              # Explicit rolling restart, including unchanged members
 ├── vault_init                 # One-time init on the smallest seq member
 ├── vault_provision            # secret/, transit/, approle/, backup token
 ├── vault_backup               # vault-backup script & daily crontab
@@ -88,6 +91,12 @@ vault.yml tags
 ```
 
 In `deploy.yml`, the whole VAULT play is tagged `vault`.
+
+Stopped members start in parallel. Running members restart one at a time only when
+the current run changes their certificates, seal key, server config or systemd unit.
+Before each rolling restart of an initialized member, all configured members must
+respond as active or standby, with exactly one active. If a previous run stopped
+after writing files, use `-t vault_restart` once the cluster is healthy.
 
 
 ## Variables
@@ -174,26 +183,37 @@ or rebuilding a member never bootstraps a second, empty cluster:
 
 1. This member has the smallest `vault_seq` in group `vault`
 2. Every member in group `vault` is reachable and reports *not initialized*
-3. `files/pki/vault/init.json` does not exist on the admin node
+3. The admin node has no `init.json`, `backup.token` or `backup/vault-*.snap` under
+   `files/pki/vault/`, and the bootstrap member has no pending init material
 
 Init material lands on `/root/vault-init.json` (`0600`) first and is removed only after
 being fetched and verified on the admin node (`files/pki/vault/init.json`, `0600`), so an
 interrupted first run resumes cleanly without losing credentials. Once provisioned
 (`backup.token` present), `init.json` may be moved offline without blocking day-2
 `vault.yml` runs (`vault_provision` is skipped with a notice).
+If the two copies of the init material differ, the play stops and retains both.
+An existing `unseal.key` alone allows the first deployment to resume.
+
+If every member unexpectedly reports an empty store, check the data mounts first.
+For an intentional empty bootstrap, archive the old `init.json`, `backup.token` and
+`backup/` outside `files/pki/vault/`. Keep the matching `unseal.key` for recovery.
 
 
 ## Backup
 
+The default NODE packages include cron (cronie on EL) and logrotate. On minimal
+images without NODE, install both and make sure the cron service is running.
+
 Every member runs `/usr/local/bin/vault-backup` daily (staggered by `vault_seq`), pulling
 a snapshot from the **active** member into `/data/vault/backup/` (retaining 7). Run
-`vault-backup` manually for an ad-hoc snapshot. Copy snapshots off-cluster for disaster
+`sudo /usr/local/bin/vault-backup` for an ad-hoc snapshot. Copy snapshots off-cluster for disaster
 recovery; the admin node only keeps the initial snapshot and the final pre-removal one.
 
-`vault_provision` validates `files/pki/vault/backup.token` on every run and reissues it
-when missing, empty, or invalid (keeping the previous copy as `backup.token.*~`). Run
-`./vault.yml -l vault -t vault_provision,vault_backup` to repair an invalid token; to
-rotate a still-valid token, revoke it or move `files/pki/vault/backup.token` aside first.
+With `init.json` available, `vault_provision` replaces a missing, empty or rejected
+`backup.token`, or one with the wrong policies. Lookup errors stop the play.
+`vault_backup` requires a nonempty token and tests a real snapshot when the script
+or token changes. If the test fails, the next run retries it. To repair a token, run
+`./vault.yml -l vault -t vault_provision,vault_backup` with `init.json` in place.
 
 Each successful snapshot writes `vault_backup_last_success_timestamp_seconds` and
 `vault_backup_size_bytes` (`0644`) to `/var/lib/node_exporter/textfile/vault.prom`.
@@ -207,6 +227,10 @@ Metrics are scraped from each member over HTTPS (`/v1/sys/metrics?format=prometh
 unauthenticated metrics access) and visualized in the `Vault Overview` dashboard.
 Alert rules: `VaultDown`, `VaultSealed`, `VaultVipDown`, `VaultNoLeader`,
 `VaultNoFailureTolerance`, `VaultAuditFailure`, `VaultBackupStale`.
+
+If the audit disk fills up, OpenBao can return HTTP 500 even after committing a
+write when it fails to log the response. Restore audit logging and check the
+result before retrying. For KV v2, use check-and-set (CAS) with the expected version.
 
 
 ## See Also

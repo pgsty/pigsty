@@ -1,27 +1,29 @@
 ---
-# A single loop iteration must finish before the next member is restarted.
-# Wait for rejoin only when the cluster currently has a live leader, so a
-# cold-started / quorum-lost cluster can bring remaining members online first.
-- name: probe for active vault leader
+# Cold starts already ran in parallel. Don't take down another member
+# while any peer is unavailable or the cluster is electing a leader.
+- name: check vault members before restart
   delegate_to: "{{ vault_launch_host }}"
   shell: |
-    for addr in 127.0.0.1 {{ vault_members | join(' ') }}; do
-      if out=$(curl -fsS --max-time 3 --cacert /etc/openbao/tls/ca.crt "https://${addr}:{{ vault_port }}/v1/sys/leader" 2>/dev/null); then
-        if python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("is_self") else 1)' <<< "$out" 2>/dev/null; then
-          echo active; exit 0
-        fi
-      fi
+    active=0
+    for addr in 127.0.0.1 {{ vault_members | reject('equalto', vault_launch_host) | map('quote') | join(' ') }}; do
+      code=$(curl -s --max-time 3 --cacert /etc/openbao/tls/ca.crt -o /dev/null -w '%{http_code}' "https://${addr}:{{ vault_port }}/v1/sys/health")
+      case "$addr:$code" in
+        127.0.0.1:501) echo uninitialized; exit 0 ;;
+        *:200) active=$((active + 1)) ;;
+        *:429) ;;  # healthy standby
+        *) echo "Vault member $addr unavailable (HTTP $code), refusing to restart" >&2; exit 1 ;;
+      esac
     done
-  args: { executable: /bin/bash }
+    [ "$active" = 1 ] || { echo "Expected one active Vault member, found $active" >&2; exit 1; }
+    echo active
   register: vault_cluster_before_launch
   changed_when: false
-  failed_when: false
+  until: vault_cluster_before_launch.rc == 0
+  retries: 6
+  delay: 5
 
 - name: restart openbao service when changed
   delegate_to: "{{ vault_launch_host }}"
-  when:
-    - hostvars[vault_launch_host].vault_restart_required|bool
-    - hostvars[vault_launch_host].vault_start.status.ActiveState == 'active'
   systemd: name=openbao state=restarted
 
 - name: wait for openbao online
@@ -30,7 +32,7 @@
 
 - name: wait for leader address on vault member
   delegate_to: "{{ vault_launch_host }}"
-  when: "'active' in (vault_cluster_before_launch.stdout | default(''))"
+  when: vault_cluster_before_launch.stdout == 'active'
   command: >-
     curl -fsS --max-time 5 --cacert /etc/openbao/tls/ca.crt
     https://127.0.0.1:{{ vault_port }}/v1/sys/leader

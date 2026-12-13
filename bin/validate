@@ -290,6 +290,43 @@ def validate_etcd_group(conf):
     return success
 
 
+def validate_vault_group(conf):
+    if 'vault' not in conf['all']['children']:
+        return True
+    hosts = inventory_hostvars(conf)
+    seen = set()
+    clusters = set()
+    ports = set()
+    success = True
+    for host in conf['all']['children']['vault']['hosts']:
+        values = hosts[host]
+        seq = str(values.get('vault_seq'))
+        if not re.fullmatch(r'[0-9]+', seq) or int(seq) in seen:
+            print("[ERRO] vault host %s needs a unique nonnegative integer vault_seq" % host)
+            success = False
+        else:
+            seen.add(int(seq))
+        cluster = values.get('vault_cluster', 'vault')
+        if not isinstance(cluster, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', cluster):
+            print("[ERRO] vault host %s needs a valid vault_cluster" % host)
+            success = False
+        clusters.add(str(cluster))
+        port = str(values.get('vault_port', 8200))
+        if not re.fullmatch(r'[0-9]+', port) or not 1 <= int(port) <= 65534:
+            print("[ERRO] vault host %s needs a vault_port in 1..65534" % host)
+            success = False
+        ports.add(port)
+        data = values.get('vault_data', '/data/vault')
+        if data in (values.get('node_data', '/data'), values.get('pg_fs_main', '/data/postgres'), values.get('pg_data', '/pg/data')):
+            print("[ERRO] vault host %s needs a dedicated vault_data directory" % host)
+            success = False
+    if len(clusters) != 1 or len(ports) != 1:
+        print("[ERRO] all vault members must use the same vault_cluster and vault_port")
+        success = False
+    print("[ OK ] all.children.vault" if success else "[FAIL] all.children.vault")
+    return success
+
+
 def validate_minio_group(conf):
     success = True
     children = conf["all"]["children"]
@@ -748,6 +785,7 @@ def validate_config(path):
     success = validate_children(c) and success
     success = validate_infra_group(c) and success
     success = validate_etcd_group(c) and success
+    success = validate_vault_group(c) and success
     success = validate_minio_group(c) and success
     success = validate_pgsql_groups(c) and success
     for var_path, variables in inventory_vars(c):
