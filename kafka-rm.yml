@@ -14,19 +14,12 @@
   hosts: all
   become: true
   gather_facts: no
-  ignore_errors: true
-  ignore_unreachable: true    # a dead member is retired via surviving members
-  vars:
-    #kafka_safeguard: false            # set true to halt removal (safety switch)
-    #kafka_rm_data: true               # remove data dir & /etc/kafka recovery state? true by default
-    kafka_rm_pkg: false                # uninstall kafka packages? false by default, explicit override required
+  any_errors_fatal: true
   pre_tasks:
     - name: require explicit kafka remove limit
       connection: local
       run_once: true
       tags: always
-      any_errors_fatal: true
-      ignore_errors: false
       assert:
         that:
           - ansible_limit is defined
@@ -37,8 +30,7 @@
       when: kafka_cluster is not defined
       tags: always
   roles:
-    - { role: node_id      ,when: kafka_cluster is defined }
-    - { role: kafka_remove ,when: kafka_cluster is defined }
+    - { role: kafka_remove, when: kafka_cluster is defined }
 
 
 #--------------------------------------------------------------#
@@ -52,19 +44,13 @@
 #         -e kafka_safeguard=true    # abort: refuse to remove anything
 #  It will abort if `kafka_safeguard` is set to `true` explicitly.
 #
-#  Retire a member (shrink, or clean up after a dead node):
-#     ./kafka-rm.yml -l 10.10.10.13  # remove a single member from its cluster
-#  Selecting a strict subset of a cluster also retires the leaving kraft voter
-#  entry and broker registration through a surviving member, so this works
-#  even when the node itself is unreachable. The voter entry is retired first,
-#  one member at a time, while the member is still running: if the quorum is
-#  unreadable or the change cannot commit, the play aborts before anything is
-#  stopped or removed, so retire dead members before live ones. Keep an odd
-#  controller count, and note that partition replicas still assigned to the
-#  retired broker stay under-replicated until a replacement with the same
-#  kafka_seq rejoins via ./kafka.yml (it inherits assignments and resyncs only
-#  from surviving replicas; records with no other replica are lost if the disk
-#  is wiped), or until you reassign them explicitly.
+#  Retire exactly one member while it is still listed in the inventory.
+#    ./kafka-rm.yml -l 10.10.10.13 --check          # inspect before retirement
+#    ./kafka-rm.yml -l 10.10.10.13                  # shrink after reassignment, retain disk
+#    ./kafka-rm.yml -l 10.10.10.13 -e kafka_replace=true
+#  Replacement keeps the existing assignments and disk. Isolate the old host
+#  first. Every assigned partition needs another live in-sync replica. Use
+#  the same IP and kafka_seq on the new host and run kafka.yml on the group.
 #
 #--------------------------------------------------------------#
 # Tasks
@@ -75,7 +61,7 @@
 # kafka            : stop & disable kafka and kafka_exporter services
 # kafka_retire     : retire broker registration via a survivor (after stop)
 # kafka_config     : stop services; remove config, systemd units, and helper scripts
-# kafka_data       : retire partial member, stop services, remove data and /etc/kafka state (disable with kafka_rm_data=false)
+# kafka_data       : retire partial member, stop services, honor kafka_rm_data (default true for whole group only)
 # kafka_pkg        : uninstall kafka-stack packages         (enable  with kafka_rm_pkg=true)
 #--------------------------------------------------------------#
 ...

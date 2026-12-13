@@ -1,61 +1,16 @@
 ---
 #--------------------------------------------------------------#
-# Validate Declared Kafka Objects               [kafka_validate]
-#--------------------------------------------------------------#
-# reject declared topics whose min.insync.replicas exceeds replication_factor:
-# Kafka clamps effective minISR to RF, which makes rolling restarts unsafe for acks=all
-- name: validate declared kafka users and topics
-  when: inventory_hostname == kafka_admin_host_internal
-  vars:
-    kafka_topics_below_min_isr: >-
-      {%- set found = [] -%}
-      {%- for topic in kafka_topics if topic is mapping and topic.replication_factor is defined -%}
-      {%-   set min_isr = (topic.config | default({}, true))['min.insync.replicas']
-                          | default(kafka_manifest_internal.min_insync_replicas) -%}
-      {%-   if min_isr | int > topic.replication_factor | int -%}
-      {%-     set _ = found.append(topic.name | default('unnamed')) -%}
-      {%-   endif -%}
-      {%- endfor -%}{{ found }}
-  assert:
-    that:
-      - kafka_users | reject('mapping') | list | length == 0
-      - kafka_topics | reject('mapping') | list | length == 0
-      - kafka_users | map('dict2items') | flatten | map(attribute='key')
-        | difference(['name','password','acls','quota']) | length == 0
-      - kafka_topics | map('dict2items') | flatten | map(attribute='key')
-        | difference(['name','partitions','replication_factor','config']) | length == 0
-      - kafka_users | rejectattr('name', 'defined') | list | length == 0
-      - kafka_topics | rejectattr('name', 'defined') | list | length == 0
-      - kafka_topics | rejectattr('partitions', 'defined') | list | length == 0
-      - kafka_topics | rejectattr('replication_factor', 'defined') | list | length == 0
-      - kafka_users | map(attribute='name') | list | unique | length == kafka_users | length
-      - kafka_users | map(attribute='name') | list
-        | intersect(['pigsty-monitor', 'pigsty-broker-a', 'pigsty-broker-b'])
-        | length == 0
-      - kafka_topics | map(attribute='name') | list | unique | length == kafka_topics | length
-      - kafka_security == 'scram' or kafka_users | length == 0
-      - kafka_users | map(attribute='password', default=false) | reject('string') | list | length == 0
-      - kafka_users | map(attribute='password') | map('length') | select('lt', 12) | list | length == 0
-      - kafka_topics_below_min_isr | length == 0
-    fail_msg: >-
-      Invalid kafka_users / kafka_topics. Every item is a mapping with known
-      attributes only: a user has a unique name, a quoted string password of at
-      least 12 characters, and optional acls / quota; a topic has a unique name,
-      partitions, a replication_factor no lower than its min.insync.replicas
-      (config, else the cluster's {{ kafka_manifest_internal.min_insync_replicas }}),
-      and optional config. Users require scram mode, and the role-owned
-      pigsty-monitor, pigsty-broker-a, and pigsty-broker-b principals are
-      reserved.
-      {%- if kafka_topics_below_min_isr | length > 0 %} Below min.insync.replicas:
-      {{ kafka_topics_below_min_isr | join(', ') }}.{% endif %}
-
-#--------------------------------------------------------------#
 # Provision Users, ACLs, Quotas & Topics       [kafka_provision]
 #--------------------------------------------------------------#
-# the helper reads the specification on stdin, so passwords never touch the
-# disk; it converges against live metadata and reports what changed. The
+# the helper reads the specification on stdin, keeping passwords out of argv;
+# it converges against live metadata and reports what changed. The
 # role-owned monitor principal converges like a declared user, so a rotated
 # monitor password is (re)applied by whichever run gets this far
+# Always use the same revision for local validation and online reconciliation.
+- name: install current kafka resource helper on the admin broker
+  when: inventory_hostname == kafka_admin_host_internal and not ansible_check_mode
+  copy: src=kafka_provision.py dest=/usr/local/bin/pigsty-kafka-provision owner=root group=root mode=0755
+
 - name: reconcile kafka resources against live metadata
   when:
     - not ansible_check_mode
@@ -70,7 +25,7 @@
       users: >-
         {{ kafka_users +
            ([{'name': 'pigsty-monitor',
-              'password': kafka_monitor_password_internal,
+              'password': kafka_monitor_password_internal | default(kafka_secrets_copy_internal.monitor_password | default('')),
               'acls': [
                 {'resource': 'cluster', 'name': 'kafka-cluster', 'pattern': 'literal', 'operations': ['Describe']},
                 {'resource': 'topic', 'name': '*', 'pattern': 'literal', 'operations': ['Describe']},
@@ -103,7 +58,7 @@
   assert:
     that: kafka_resource_result_internal.rc == 0
     fail_msg: >-
-      Kafka resource convergence failed safely:
+      Kafka resource convergence failed:
       {{ kafka_resource_result_internal.stdout | default('', true) or
          kafka_resource_result_internal.stderr
          | default('resource helper returned no diagnostic', true) }}

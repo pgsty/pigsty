@@ -15,21 +15,24 @@ The `kafka_remove` role removes a Kafka node from a cluster, the mirror of the
 so cluster expansion (`kafka.yml`) and shrink/teardown (`kafka-rm.yml`) stay on
 separate, explicit paths.
 
-Steps:
+Use the original inventory and keep the departing member in it until retirement succeeds.
+The play checks the selection, unique node IDs and both local storage identities before removal.
 
-- Honor the `kafka_safeguard` protection (abort if enabled)
-- When removing a strict subset, retire its KRaft voter entry through a surviving
-  member first, one member at a time, including when the leaving host is
-  unreachable. An unreadable quorum or a membership change that cannot commit
-  aborts the play before any service is stopped or any data is removed
-- Deregister `kafka` / `kafka_exporter` targets from all infra nodes
-- Stop and disable the `kafka` and `kafka_exporter` services
-- When removing a strict subset, retire its broker registration through a
-  surviving member
-- Remove exporter config, systemd environment/units, and role-owned helper scripts
-- Remove the data directory and `/etc/kafka` recovery state when `kafka_rm_data` is set
-- Uninstall the kafka-stack packages when `kafka_rm_pkg` is set
+- **Full cluster** requires the exact group name. The default deletes Kafka storage
+  and its recovery files. Set `kafka_rm_data=false` to keep both.
+- **Shrink** accepts one member. Reassign all replicas first, including internal
+  topics. Data is retained by default. To remove verified storage as well,
+  set `kafka_rm_data=true` during retirement.
+- **Replace** accepts one member with `-e kafka_replace=true`. Isolate the old
+  machine first. Its data, packages and assignments are retained. Every assigned
+  partition must have another live in-sync replica. An unreachable host is left
+  untouched. If Kafka is still active there the play refuses to proceed.
 
+For partial removal a surviving broker checks the live cluster, remaining voter
+majority and assignments. The role removes the voter before stopping services,
+then unregisters the broker. It removes monitoring targets and runtime files
+before any requested storage or package removal. Keep a reachable survivor
+and allow no concurrent membership changes or reassignments.
 
 ## Parameters
 
@@ -38,10 +41,15 @@ Steps:
 | `kafka_cluster`   | —             | Required cluster identifier                              |
 | `kafka_seq`       | —             | Required numeric KRaft node ID                           |
 | `kafka_safeguard` | `false`       | prevent purging a running kafka cluster when `true`      |
-| `kafka_rm_data`   | `true`        | remove data dir and `/etc/kafka` recovery state          |
+| `kafka_rm_data`   | `null`        | Delete storage and recovery files by default for a whole cluster only |
 | `kafka_rm_pkg`    | `false`       | uninstall kafka & kafka-exporter packages during removal |
 | `kafka_data`      | `/data/kafka` | kafka data directory (must match the `kafka` role)       |
 
+
+When the data root is a mount point, cleanup removes the two verified Kafka
+directories and preserves the mount and `lost+found`. Other unrelated entries
+block deletion. Use the data and package switches to control cleanup. Skipping
+individual removal phases is refused.
 
 ## Tags
 
@@ -54,7 +62,7 @@ Steps:
 | `kafka_retire`     | retire voter and broker registration via a survivor             |
 | `kafka_config`     | stop services; remove runtime integration                       |
 | `kafka_data`       | retire partial member, stop services, remove data/runtime state |
-| `kafka_pkg`        | uninstall kafka-stack packages                                  |
+| `kafka_pkg`        | stop services and uninstall kafka-stack packages               |
 
 
 ## Example
@@ -65,7 +73,13 @@ Steps:
 ./kafka-rm.yml -l kf-main -e kafka_rm_pkg=true   # also uninstall the kafka-stack packages
 ```
 
-`kafka-rm.yml` requires an explicit `-l` / `--limit` argument on the command
-line and skips hosts without `kafka_cluster`. A selected host must have a
-valid cluster name and numeric `kafka_seq`; the role fails closed before any
-removal step if either identity input is invalid.
+For a single member, preview the same operation with `--check` first.
+
+```bash
+./kafka-rm.yml -l 10.10.10.13 --check
+./kafka-rm.yml -l 10.10.10.13                    # permanent shrink after reassignment
+./kafka-rm.yml -l 10.10.10.13 -e kafka_replace=true  # alternative for replacement
+```
+
+After a shrink remove the member from inventory. For replacement provision a
+fresh host with the same address and node ID, then run `./kafka.yml -l kf-main`.
