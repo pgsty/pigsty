@@ -59,7 +59,7 @@
 
 - name: inspect mysql runtime tls
   tags: [ mysql_config_file, mysql_launch ]
-  when: mysql_preinstall_system_database.stat.exists
+  when: mysql_initialized
   command: >-
     mysql --defaults-extra-file={{ mysql_root_config }} --protocol=socket --socket={{ mysql_sock }} --batch --raw --skip-column-names -e
     "SELECT VALUE FROM performance_schema.tls_channel_status WHERE CHANNEL='mysql_main' AND PROPERTY='Enabled'"
@@ -70,7 +70,7 @@
 
 - name: inspect mysql pending restart
   tags: [ mysql_config_file, mysql_launch ]
-  when: mysql_preinstall_system_database.stat.exists
+  when: mysql_initialized
   shell: |
     pid=$(systemctl show {{ mysql_service }} --property=MainPID --value)
     [ "${pid:-0}" -gt 0 ] 2>/dev/null || exit 0
@@ -100,31 +100,25 @@
 #--------------------------------------------------------------#
 # Initialize Empty Datadir                           [mysql_init]
 #--------------------------------------------------------------#
-- name: inspect mysql system database
+# Do not adopt data created by a package post-install script.
+- name: verify mysql datadir is still empty after install
   tags: mysql_init
-  stat: { path: "{{ mysql_data }}/mysql", follow: false }
-  register: mysql_system_database
-
-- name: inspect empty mysql datadir
-  tags: mysql_init
-  when: not mysql_system_database.stat.exists
-  find: { paths: "{{ mysql_data }}", recurse: true, hidden: true, file_type: any }
-  register: mysql_uninitialized_files
-
-- name: check empty mysql datadir
-  tags: mysql_init
-  when: not mysql_system_database.stat.exists
-  assert: { that: "mysql_uninitialized_files.files | length == 0", fail_msg: "MySQL datadir is non-empty and unmanaged; refusing initialization." }
+  when: not mysql_initialized
+  command: find {{ mysql_data }} -mindepth 1 -maxdepth 1 -print -quit
+  register: mysql_datadir_after_install
+  changed_when: false
+  failed_when: mysql_datadir_after_install.rc != 0 or mysql_datadir_after_install.stdout | length > 0
+  check_mode: false
 
 - name: initialize mysql datadir
   tags: mysql_init
-  when: not mysql_system_database.stat.exists and not ansible_check_mode
+  when: not mysql_initialized and not ansible_check_mode
   command:
     argv: [mysqld, "--defaults-file={{ mysql_conf }}", --initialize-insecure, --user=mysql, --skip-log-bin, "--relay-log={{ mysql_run_dir }}/initialize-relay", --tmpdir=/tmp, --secure-file-priv=NULL, "--log-error={{ mysql_log_dir }}/initialize.log"]
 
 - name: mark initialized mysql datadir
   tags: mysql_init
-  when: not mysql_preinstall_system_database.stat.exists and not ansible_check_mode
+  when: not mysql_initialized and not ansible_check_mode
   copy: dest={{ mysql_initialized_marker }} content={{ mysql_initialized_marker_identity | to_json }} owner=mysql group=mysql mode=0600
 
 - name: create mysql runtime directories
@@ -132,9 +126,9 @@
   file: path={{ item }} state=directory owner=mysql group=mysql mode=0750
   loop: [ "{{ mysql_data }}/binlog", "{{ mysql_data }}/tmp", "{{ mysql_secure_file_dir }}" ]
 
-- name: restore mysql datadir context
+- name: restore mysql runtime directory contexts
   tags: mysql_init
   when: os_package == 'rpm'
-  command: restorecon -RF {{ mysql_data }} {{ mysql_secure_file_dir }}
+  command: restorecon -F {{ mysql_data }}/binlog {{ mysql_data }}/tmp {{ mysql_secure_file_dir }}
   changed_when: false
 ...

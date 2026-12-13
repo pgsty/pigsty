@@ -2,24 +2,25 @@
 #--------------------------------------------------------------#
 # Provision MySQL                               [mysql_provision]
 #--------------------------------------------------------------#
-- name: render mysql provision sql
-  tags: [ mysql_platform_user, mysql_db, mysql_user ]
-  template: { src: mysql-provision.sql.j2, dest: "{{ mysql_provision_script }}", owner: root, group: root, mode: '0600' }
-  no_log: true
-
 - name: check mysql primary in scope
-  tags: [ mysql_platform_user, mysql_db, mysql_user ]
   when: mysql_is_ha | bool and not ansible_check_mode
   assert:
     that: >-
       ansible_play_hosts_all | intersect(groups[mysql_cluster]) | map('extract', hostvars, 'mysql_runtime_member')
-      | map(attribute='stdout') | select('equalto', 'PRIMARY\tONLINE') | list | length == 1
+      | map(attribute='stdout') | select('equalto', 'PRIMARY') | list | length == 1
     fail_msg: The runtime PRIMARY of {{ mysql_cluster }} must be inside the play limit to reconcile users and databases.
 
+# Older installations kept a copy of every business password on every member.
+- name: remove legacy mysql provisioning file
+  when: mysql_initialized
+  command: rm -f -- {{ mysql_secret_dir }}/provision.sql
+  args: { removes: "{{ mysql_secret_dir }}/provision.sql" }
+
 - name: reconcile mysql platform and business objects
-  tags: [ mysql_platform_user, mysql_db, mysql_user ]
-  when: not ansible_check_mode and (not mysql_is_ha | bool or mysql_runtime_member.stdout == 'PRIMARY\tONLINE')
-  shell: mysql --defaults-extra-file={{ mysql_root_config }} < {{ mysql_provision_script }}
-  args: { executable: /bin/bash }
+  when: not ansible_check_mode and (not mysql_is_ha | bool or mysql_runtime_member.stdout == 'PRIMARY')
+  command:
+    cmd: mysql --defaults-extra-file={{ mysql_root_config }}
+    stdin: "{{ lookup('template', 'mysql-provision.sql.j2') }}"
+  no_log: true
   changed_when: false
 ...

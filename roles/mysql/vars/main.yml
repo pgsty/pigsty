@@ -11,6 +11,7 @@ mysql_is_ha: "{{ groups[mysql_cluster] | length == 3 }}"
 mysql_is_coordinator: "{{ mysql_seq | int == 1 }}"
 mysql_local_address: "{{ inventory_hostname }}"
 mysql_member_addresses: "{{ groups[mysql_cluster] }}"
+mysql_register_tags: [ mysql_register, register, add_metrics ]
 
 # server_id must stay unique across every cluster that may ever replicate with
 # this one: the IPv4 service address as an integer, or a hash of a DNS address.
@@ -58,9 +59,21 @@ mysql_cluster_password_file: "{{ mysql_secret_dir }}/cluster-password"
 mysql_cluster_manage_script: "{{ mysql_secret_dir }}/cluster-manage.js"
 mysql_instance_check_script: "{{ mysql_secret_dir }}/instance-configure.js"
 mysql_adminapi_output_config: "{{ mysql_run_dir }}/pigsty-adminapi.cnf"
-mysql_provision_script: "{{ mysql_secret_dir }}/provision.sql"
 mysql_initialized_marker: "{{ mysql_data }}/.pigsty-mysql-initialized"
 mysql_initialized_marker_identity: { version: 1, cluster: "{{ mysql_cluster }}", instance: "{{ mysql_instance }}", topology: "{{ mysql_topology }}" }
+
+# One local snapshot for planning a restart, rechecking the next member, and
+# waiting for recovery. Only a member of a healthy three-node group gets a role.
+mysql_restart_probe: >-
+  mysql --defaults-extra-file={{ mysql_root_config }} --protocol=socket --socket={{ mysql_sock }} -NBr -e
+  "SELECT CASE
+     WHEN NOT EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name='mysql_innodb_cluster_metadata')
+       THEN IF(COUNT(*)=0 AND COALESCE(@@GLOBAL.group_replication_group_name,'')='', 'NEW', 'UNSAFE')
+     WHEN COUNT(*)=3 AND SUM(MEMBER_STATE='ONLINE')=3
+       AND SUM(MEMBER_ROLE='PRIMARY')=1 AND SUM(MEMBER_ROLE='SECONDARY')=2
+       THEN COALESCE(MAX(IF(MEMBER_ID=@@server_uuid,MEMBER_ROLE,NULL)), 'UNSAFE')
+     ELSE 'UNSAFE' END
+   FROM performance_schema.replication_group_members WHERE MEMBER_STATE<>'OFFLINE'"
 
 # Pigsty PKI: node_ca owns the trusted CA; MySQL installs leaf certs only.
 mysql_pki_dir: "{{ playbook_dir }}/files/pki"

@@ -23,11 +23,11 @@
   tags: [ mysql_cluster_verify, mysql_provision, mysql_platform_user, mysql_db, mysql_user ]
   command: >-
     mysql --defaults-extra-file={{ mysql_root_config }} --protocol=socket --socket={{ mysql_sock }} --batch --raw --skip-column-names -e
-    "SELECT CONCAT_WS(CHAR(9),MEMBER_ROLE,MEMBER_STATE) FROM performance_schema.replication_group_members WHERE MEMBER_ID=@@server_uuid"
+    "SELECT MEMBER_ROLE FROM performance_schema.replication_group_members WHERE MEMBER_ID=@@server_uuid AND MEMBER_STATE='ONLINE'"
   register: mysql_runtime_member
   retries: "{{ 1 if ansible_check_mode else 60 }}"
   delay: "{{ 0 if ansible_check_mode else 5 }}"
-  until: mysql_runtime_member.stdout in ['PRIMARY\tONLINE', 'SECONDARY\tONLINE']
+  until: mysql_runtime_member.stdout in ['PRIMARY', 'SECONDARY']
   changed_when: false
   check_mode: false
 
@@ -35,10 +35,10 @@
   tags: mysql_cluster_verify
   when:
     - mysql_is_coordinator | bool
-    - not ansible_check_mode or (groups[mysql_cluster] | map('extract', hostvars, 'mysql_preinstall_system_database') | map(attribute='stat.exists') | min)
+    - not ansible_check_mode or (groups[mysql_cluster] | map('extract', hostvars, 'mysql_initialized') | min)
   assert:
-    that:
-      - groups[mysql_cluster] | map('extract', hostvars, 'mysql_runtime_member') | map(attribute='stdout') | select('equalto', 'PRIMARY\tONLINE') | list | length == 1
-      - groups[mysql_cluster] | map('extract', hostvars, 'mysql_runtime_member') | map(attribute='stdout') | select('equalto', 'SECONDARY\tONLINE') | list | length == 2
+    that: >-
+      groups[mysql_cluster] | map('extract', hostvars, 'mysql_runtime_member') | map(attribute='stdout')
+      | sort == ['PRIMARY', 'SECONDARY', 'SECONDARY']
     fail_msg: MySQL runtime topology must be exactly one PRIMARY and two ONLINE SECONDARY members.
 ...

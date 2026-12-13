@@ -46,13 +46,13 @@ if (!tlsOnly || (!currentLayout && !legacyLayout)) {
   throw new Error("dbuser_cluster must be TLS-only and use either @% or the exact declared member addresses");
 }
 
-// AdminAPI operations (notably a lone rebootClusterFromCompleteOutage) can
-// persist partial or empty group seeds that override my.cnf on every later
-// restart, leaving the member unable to rejoin. Pin the declared seed list.
-const declaredSeeds = memberHosts.map(function (h) { return h + ":33061"; }).join(",");
-const runtimeSeeds = String(root.runSql("SELECT @@GLOBAL.group_replication_group_seeds").fetchOne()[0]);
-if (runtimeSeeds !== declaredSeeds) {
-  root.runSql("SET PERSIST group_replication_group_seeds = ?", [declaredSeeds]);
+// AdminAPI lists the other two members. my.cnf also includes this member.
+// Accept either complete list and repair partial seeds left by an outage.
+const seeds = memberHosts.map(h => h + ":33061").sort();
+const peers = seeds.filter(s => s !== {{ (mysql_local_address ~ ':33061') | to_json }});
+const actual = String(root.runSql("SELECT @@GLOBAL.group_replication_group_seeds").fetchOne()[0]).split(",").sort().join(",");
+if (actual !== seeds.join(",") && actual !== peers.join(",")) {
+  root.runSql("SET PERSIST group_replication_group_seeds = ?", [seeds.join(",")]);
   changed = true;
 }
 root.close();
