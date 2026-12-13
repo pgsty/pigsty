@@ -1,50 +1,42 @@
 ---
 #--------------------------------------------------------------#
-# Configure Protocol Exporter                   [kafka_exporter]
+# Kafka Exporter                                 [kafka_monitor]
 #--------------------------------------------------------------#
-# at most two broker-capable nodes with the lowest kafka_seq run kafka_exporter;
-# in scram mode it trusts the system-wide pigsty ca at /etc/pki/ca.crt. Every
-# other node has it stopped and disabled (the packaged unit included) while
-# its unit still exists, and only then loses the role-owned env and unit
-- name: render kafka_exporter env and unit
-  when: inventory_hostname in kafka_exporter_hosts_internal
+# Run on the first two brokers. Stop the packaged unit elsewhere before removing its files.
+- name: config kafka_exporter
+  when: kafka_exporter_selected
   no_log: "{{ kafka_security == 'scram' }}"
   diff: false
   template: src={{ item.src }} dest={{ item.dest }} owner=root group=root mode={{ item.mode }}
+  loop_control: { label: "{{ item.dest }}" }
   loop:
     - { src: kafka_exporter.env.j2  ,dest: /etc/default/kafka_exporter                ,mode: "0640" }
     - { src: kafka_exporter.service ,dest: /etc/systemd/system/kafka_exporter.service ,mode: "0644" }
-  register: kafka_exporter_render_internal
+  register: kafka_exporter_config
 
-# a missing unit on an unselected node is as good as a stopped one
-- name: converge kafka exporter service
+- name: manage kafka_exporter service
   when: not ansible_check_mode
-  vars:
-    kafka_exporter_selected: "{{ inventory_hostname in kafka_exporter_hosts_internal }}"
   systemd:
     name: kafka_exporter
     state: >-
-      {{ ('restarted' if kafka_exporter_render_internal is changed else 'started')
-         if kafka_exporter_selected | bool else 'stopped' }}
-    enabled: "{{ kafka_exporter_selected | bool }}"
+      {{ ('restarted' if kafka_exporter_config is changed else 'started')
+         if kafka_exporter_selected else 'stopped' }}
+    enabled: "{{ kafka_exporter_selected }}"
     daemon_reload: true
-  register: kafka_exporter_service_internal
-  failed_when: kafka_exporter_service_internal is failed and kafka_exporter_selected | bool
+  register: kafka_exporter_service
+  failed_when: kafka_exporter_service is failed and kafka_exporter_selected
 
-- name: remove kafka_exporter env and unit
-  when: inventory_hostname not in kafka_exporter_hosts_internal
+- name: remove unused kafka_exporter files
+  when: not kafka_exporter_selected
   file: path={{ item }} state=absent
   loop:
     - /etc/default/kafka_exporter
     - /etc/systemd/system/kafka_exporter.service
 
 #--------------------------------------------------------------#
-# Register Monitoring Targets      [add_metrics][kafka_register]
+# Register Kafka                                [kafka_register]
 #--------------------------------------------------------------#
-# one target file per instance under the single kafka job. The optional jmx
-# target carries the role label; protocol exporter targets are appended on the
-# selected replicas. A node with neither exporter gets a valid empty list.
-- name: register kafka as victoria target
+- name: register kafka to victoria
   tags: [ kafka_register, register, add_metrics ]
   ignore_errors: true
   delegate_to: '{{ item }}'
@@ -60,11 +52,11 @@
       - labels: { ip: {{ inventory_hostname }} , ins: {{ kafka_instance }} , cls: {{ kafka_cluster }} , role: {{ kafka_role }} , node_id: '{{ kafka_seq }}' , instance: {{ inventory_hostname }}:{{ kafka_jmx_exporter_port }} }
         targets: [ {{ inventory_hostname }}:{{ kafka_jmx_exporter_port }} ]
       {% endif %}
-      {% if inventory_hostname in kafka_exporter_hosts_internal %}
+      {% if kafka_exporter_selected %}
       - labels: { ip: {{ inventory_hostname }} , ins: {{ kafka_instance }} , cls: {{ kafka_cluster }} , instance: {{ inventory_hostname }}:{{ kafka_exporter_port }} }
         targets: [ {{ inventory_hostname }}:{{ kafka_exporter_port }} ]
       {% endif %}
-      {% if not (kafka_jmx_exporter_enabled | bool) and inventory_hostname not in kafka_exporter_hosts_internal %}
+      {% if not (kafka_jmx_exporter_enabled | bool) and not kafka_exporter_selected %}
       []
       {% endif %}
 ...

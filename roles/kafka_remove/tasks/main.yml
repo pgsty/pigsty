@@ -1,6 +1,9 @@
 ---
-# A strict subset is a single departure. Never infer a full wipe from a broad limit.
-- name: derive kafka retirement topology
+#--------------------------------------------------------------#
+# Kafka Identity                                      [kafka-id]
+#--------------------------------------------------------------#
+# A full wipe requires the exact inventory group. Retire partial targets one at a time.
+- name: set kafka removal targets
   tags: always
   vars:
     members: >-
@@ -18,17 +21,25 @@
             'controller': host ~ ':' ~ node.kafka_controller_port | default(9093)}) -%}
       {%- endfor -%}
       {{ peers }}
+    brokers: "{{ peers | rejectattr('role', 'eq', 'controller') | list }}"
+    controllers: "{{ peers | rejectattr('role', 'eq', 'broker') | list }}"
   set_fact:
-    kafka_rm_members_internal: "{{ members }}"
-    kafka_rm_partial_internal: "{{ others | length > 0 }}"
-    kafka_rm_brokers_internal: "{{ peers | rejectattr('role', 'eq', 'controller') | list }}"
-    kafka_rm_controllers_internal: "{{ peers | rejectattr('role', 'eq', 'broker') | list }}"
-    kafka_rm_wipe_internal: "{{ (others | length == 0) if kafka_rm_data is none else kafka_rm_data | bool }}"
+    kafka_rm_members: "{{ members }}"
+    kafka_rm_partial: "{{ others | length > 0 }}"
+    kafka_rm_brokers: "{{ brokers | map(attribute='id') | list }}"
+    kafka_rm_controllers: "{{ controllers | map(attribute='id') | list }}"
+    kafka_rm_survivor: "{{ brokers[0].host if brokers else inventory_hostname }}"
+    kafka_rm_bootstrap: "{{ brokers | map(attribute='broker') | join(',') }}"
+    kafka_rm_quorum: "{{ controllers | map(attribute='controller') | join(',') }}"
+    kafka_rm_wipe: "{{ (others | length == 0) if kafka_rm_data is none else kafka_rm_data | bool }}"
 
-- name: verify kafka retirement scope and safeguard
+#--------------------------------------------------------------#
+# Kafka Safeguard                              [kafka_safeguard]
+#--------------------------------------------------------------#
+- name: check kafka removal safeguard
   tags: [ always, kafka-id, kafka_safeguard ]
   vars:
-    members: "{{ kafka_rm_members_internal }}"
+    members: "{{ kafka_rm_members }}"
     selected: "{{ ansible_play_hosts_all }}"
     ids: "{{ members | map('extract', hostvars, 'kafka_seq') | list }}"
   assert:
@@ -40,14 +51,14 @@
       - kafka_role | default('combined') in ['broker', 'combined', 'controller']
       - kafka_data is match('^/[a-zA-Z0-9_./-]+$') and kafka_data not in ['/data', '/var', '/etc', '/opt', '/usr', '/home', '/root', '/pg']
       - kafka_data is not search('(^|/)\.\.?(?:/|$)|//|/$')
-      - kafka_rm_partial_internal or
+      - kafka_rm_partial or
         (ansible_limit | default('') == kafka_cluster and selected | sort == members and groups[kafka_cluster] | default([]) | sort == members)
-      - not kafka_rm_partial_internal or
-        (selected | length == 1 and kafka_rm_brokers_internal | length > 0 and kafka_rm_controllers_internal | length > 0)
+      - not kafka_rm_partial or
+        (selected | length == 1 and kafka_rm_brokers | length > 0 and kafka_rm_controllers | length > 0)
       - not kafka_replace | default(false) | bool or
-        (kafka_rm_partial_internal and not kafka_rm_wipe_internal and not kafka_rm_pkg | bool)
+        (kafka_rm_partial and not kafka_rm_wipe and not kafka_rm_pkg | bool)
       - ansible_skip_tags | intersect(['kafka','kafka_config','kafka_data','kafka_retire','kafka_pkg']) | length == 0
-      - not kafka_rm_partial_internal or
+      - not kafka_rm_partial or
         ansible_run_tags | intersect(['all','kafka_retire','kafka_data']) | length > 0 or
         ansible_run_tags | intersect(['kafka','kafka_config','kafka_pkg']) | length == 0
     fail_msg: >-
@@ -56,102 +67,99 @@
       Use kafka_rm_data and kafka_rm_pkg instead of skipping removal phases.
       Partial service, config and package changes require retirement. kafka_replace=true retains data and packages.
 
-- name: load package mapping for kafka uninstall
+- name: load kafka package names
   tags: kafka_pkg
   when: kafka_rm_pkg | bool
   include_role: { name: node_id }
 
 - import_tasks: ../../kafka/tasks/read.yml
   vars:
-    kafka_check_root: "{{ kafka_rm_wipe_internal }}"
+    kafka_check_root: "{{ kafka_rm_wipe }}"
     kafka_replacement_read: "{{ kafka_replace | default(false) | bool }}"
   tags: [ kafka, kafka_config, kafka_data, kafka_pkg, kafka_retire ]
 
-- name: match kafka disk identities before retirement
+- name: check kafka disk identity
   tags: [ kafka, kafka_config, kafka_data, kafka_pkg, kafka_retire ]
   vars:
-    local: "{{ kafka_meta_internal }}"
-    manifest: "{{ kafka_node_manifest_internal }}"
+    manifest: "{{ kafka_node_manifest }}"
     cluster_ids: >-
-      {{ ansible_play_hosts_all | map('extract', hostvars, 'kafka_node_manifest_internal')
+      {{ ansible_play_hosts_all | map('extract', hostvars, 'kafka_node_manifest')
          | select | map(attribute='cluster_id') | unique(case_sensitive=true) | list }}
   assert:
     that:
       - not kafka_safeguard | bool
       - cluster_ids | length <= 1
-      - not kafka_old_config_internal or
-        (kafka_old_config_internal.get('log.dirs') == kafka_data ~ '/data' and
-         kafka_old_config_internal.get('metadata.log.dir') == kafka_data ~ '/metadata' and
-         kafka_old_config_internal.get('process.roles') == ('broker,controller' if kafka_role | default('combined') == 'combined' else kafka_role))
+      - not kafka_old_config or
+        (kafka_old_config.get('log.dirs') == kafka_data ~ '/data' and
+         kafka_old_config.get('metadata.log.dir') == kafka_data ~ '/metadata' and
+         kafka_old_config.get('process.roles') == ('broker,controller' if kafka_role | default('combined') == 'combined' else kafka_role))
       - manifest.node_cn is not defined or manifest.node_cn == 'pigsty-kafka-' ~ kafka_cluster
       - not manifest or kafka_cluster_id is not defined or kafka_cluster_id == manifest.cluster_id
-      - kafka_storage_formatted_internal or
-        (not manifest and ((not kafka_rm_partial_internal and not kafka_old_config_internal) or kafka_replace | default(false) | bool)) or
-        (not kafka_rm_partial_internal and manifest.schema | default(0) == 1 and
+      - kafka_formatted or
+        (not manifest and ((not kafka_rm_partial and not kafka_old_config) or kafka_replace | default(false) | bool)) or
+        (not kafka_rm_partial and manifest.schema | default(0) == 1 and
          manifest.node_cn is defined and not manifest.commissioned | default(true) | bool)
-      - not kafka_storage_formatted_internal or local['cluster.id'] == manifest.get('cluster_id')
+      - not kafka_formatted or kafka_meta['cluster.id'] == manifest.get('cluster_id')
     fail_msg: "Kafka identity mismatch or incomplete state on {{ inventory_hostname }}. Check mounts, node.id and cluster.id before removal."
 
-# The survivor runs the current checkout's read-only guard, even on older installations.
-- name: preflight kafka member departure
+#--------------------------------------------------------------#
+# Retire Kafka Member                             [kafka_retire]
+#--------------------------------------------------------------#
+# Verify and remove the voter from a surviving broker before stopping the old node.
+- name: retire kafka member
   tags: [ kafka_retire, kafka_data ]
-  when: kafka_rm_partial_internal
+  when: kafka_rm_partial
+  delegate_to: "{{ kafka_rm_survivor | default(inventory_hostname) }}"
   block:
-    - name: select kafka survivor and endpoints
-      set_fact:
-        kafka_rm_survivor_internal: "{{ kafka_rm_brokers_internal[0].host }}"
-        kafka_rm_bootstrap_internal: "{{ kafka_rm_brokers_internal | map(attribute='broker') | join(',') }}"
-        kafka_rm_controller_internal: "{{ kafka_rm_controllers_internal | map(attribute='controller') | join(',') }}"
-
-    - name: read surviving cluster identity
-      delegate_to: "{{ kafka_rm_survivor_internal | default(inventory_hostname) }}"
+    - name: read kafka survivor manifest
       slurp: src=/etc/kafka/manifest.yml
-      register: kafka_rm_manifest_internal
+      register: kafka_rm_manifest
 
-    - name: verify cluster, quorum, registration and remaining replicas
-      delegate_to: "{{ kafka_rm_survivor_internal | default(inventory_hostname) }}"
+    - name: check quorum and replicas
       become_user: kafka
       check_mode: false
       changed_when: false
       vars:
-        peer_id: "{{ (kafka_rm_manifest_internal.content | b64decode | from_yaml).cluster_id }}"
+        peer_id: "{{ (kafka_rm_manifest.content | b64decode | from_yaml).cluster_id }}"
         node_role: "{{ kafka_role | default('combined') }}"
       command: >-
         /usr/bin/python3 - retire
-        --bootstrap-server {{ kafka_rm_bootstrap_internal | quote }}
-        --cluster-id={{ kafka_node_manifest_internal.cluster_id | default(kafka_cluster_id | default(peer_id)) | quote }}
+        --bootstrap-server {{ kafka_rm_bootstrap | quote }}
+        --cluster-id={{ kafka_node_manifest.cluster_id | default(kafka_cluster_id | default(peer_id)) | quote }}
         --node-id {{ kafka_seq }}
         --endpoint {{ (inventory_hostname ~ ':' ~ kafka_controller_port | default(9093)) | quote }}
-        --expected-voters {{ kafka_rm_controllers_internal | map(attribute='id') | join(',') }}
-        --expected-brokers {{ kafka_rm_brokers_internal | map(attribute='id') | join(',') }}
-        {{ '--directory-id=' ~ (kafka_meta_internal['directory.id'] | quote) if kafka_storage_formatted_internal else '--offline' }}
+        --expected-voters {{ kafka_rm_controllers | join(',') }}
+        --expected-brokers {{ kafka_rm_brokers | join(',') }}
+        {{ '--directory-id=' ~ (kafka_meta['directory.id'] | quote) if kafka_formatted else '--offline' }}
         {{ '--controller' if node_role != 'broker' else '' }} {{ '--broker' if node_role != 'controller' else '' }}
         {{ '--replace' if kafka_replace | default(false) | bool else '' }}
       args:
         stdin: "{{ lookup('file', role_path ~ '/../kafka/files/kafka_health.py') }}"
-      register: kafka_rm_preflight_internal
+      register: kafka_rm_check
 
-    - name: retire verified kraft voter before shutdown
+    - name: remove kafka voter
       vars:
-        directory_id: "{{ (kafka_rm_preflight_internal.stdout | from_json).directory }}"
+        directory_id: "{{ (kafka_rm_check.stdout | from_json).directory }}"
       when: not ansible_check_mode and directory_id | length > 0
-      delegate_to: "{{ kafka_rm_survivor_internal | default(inventory_hostname) }}"
       become_user: kafka
       command: >-
-        /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-controller {{ kafka_rm_controller_internal }}
+        /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-controller {{ kafka_rm_quorum }}
         --command-config /etc/kafka/controller.properties remove-controller
         --controller-id {{ kafka_seq }} --controller-directory-id={{ directory_id }}
 
-    - name: report isolated predecessor
-      when: kafka_unreachable_internal
+    - name: report unreachable kafka node
+      when: kafka_unreachable
       debug:
         msg: "Retiring via survivor only. Old host {{ inventory_hostname }} unreachable. Keep it isolated, its disk and services are untouched."
 
-# Missing units are harmless on re-entry. A failed stop must never lead to disk removal.
-- name: stop and disable kafka services
+#--------------------------------------------------------------#
+# Stop Kafka                                             [kafka]
+#--------------------------------------------------------------#
+# Ignore missing units on a retry. A failed stop must prevent storage removal.
+- name: stop kafka services
   tags: [ kafka, kafka_config, kafka_data, kafka_retire, kafka_pkg ]
   when:
-    - not kafka_unreachable_internal
+    - not kafka_unreachable
     - kafka_rm_pkg | bool or ansible_run_tags | difference(['kafka_pkg']) | length > 0
   shell: |
     set -eu
@@ -160,7 +168,7 @@
       [ "$load" != not-found ] || continue
       if systemctl is-enabled --quiet "$unit"; then systemctl disable "$unit"; echo disabled; fi
       if systemctl is-active --quiet "$unit"; then
-        {% if kafka_rm_wipe_internal and not kafka_rm_partial_internal %}
+        {% if kafka_rm_wipe and not kafka_rm_partial %}
         if [ "$unit" = kafka ]; then systemctl kill --kill-who=main --signal=SIGKILL kafka; fi
         {% endif %}
         echo stopped
@@ -168,33 +176,37 @@
       systemctl stop "$unit"
       [ "$(systemctl show "$unit" -p MainPID --value)" = 0 ]
     done
-  register: kafka_rm_stop_internal
-  changed_when: kafka_rm_stop_internal.stdout | default('') | trim | length > 0
+  register: kafka_rm_stop
+  changed_when: kafka_rm_stop.stdout | default('') | trim | length > 0
 
-- name: retire kafka broker registration
+# Unregister only after the broker has stopped.
+- name: unregister kafka broker
   when:
     - not ansible_check_mode
-    - kafka_rm_partial_internal
+    - kafka_rm_partial
     - kafka_role | default('combined') in ['combined', 'broker']
   tags: [ kafka_retire, kafka_data ]
-  delegate_to: "{{ kafka_rm_survivor_internal | default(inventory_hostname, true) }}"
+  delegate_to: "{{ kafka_rm_survivor | default(inventory_hostname) }}"
   become_user: kafka
   command: >-
     /opt/kafka/bin/kafka-cluster.sh unregister
-    --bootstrap-server {{ kafka_rm_bootstrap_internal }}
+    --bootstrap-server {{ kafka_rm_bootstrap }}
     -c /etc/kafka/admin.properties --id {{ kafka_seq }}
-  register: kafka_rm_unregister_internal
+  register: kafka_rm_unregister
   retries: 6
   delay: 3
   vars:
     kafka_rm_unregistered: >-
-      {{ 'no longer registered' in kafka_rm_unregister_internal.stdout | default('') or
-         'IdNotRegisteredException' in (kafka_rm_unregister_internal.stderr | default('') ~ kafka_rm_unregister_internal.stdout | default('')) }}
+      {{ 'no longer registered' in kafka_rm_unregister.stdout | default('') or
+         'IdNotRegisteredException' in (kafka_rm_unregister.stderr | default('') ~ kafka_rm_unregister.stdout | default('')) }}
   until: kafka_rm_unregistered
-  changed_when: "'no longer registered' in kafka_rm_unregister_internal.stdout | default('')"
+  changed_when: "'no longer registered' in kafka_rm_unregister.stdout | default('')"
   failed_when: not kafka_rm_unregistered
 
-- name: deregister kafka targets from victoria
+#--------------------------------------------------------------#
+# Deregister Kafka                            [kafka_deregister]
+#--------------------------------------------------------------#
+- name: deregister kafka from victoria
   when: not kafka_safeguard | bool
   tags: [ kafka_deregister, deregister, rm_metrics ]
   ignore_errors: true
@@ -204,13 +216,13 @@
   file: path=/infra/targets/kafka/{{ kafka_cluster }}-{{ kafka_seq }}.yml state=absent
 
 #--------------------------------------------------------------#
-# Remove Runtime Integration                      [kafka_config]
+# Remove Kafka Config                             [kafka_config]
 #--------------------------------------------------------------#
-- name: remove kafka runtime integration
-  when: not kafka_unreachable_internal
+- name: remove kafka config
+  when: not kafka_unreachable
   tags: kafka_config
   block:
-    - name: remove kafka runtime files
+    - name: remove kafka service files
       file: path={{ item }} state=absent
       loop:
         - /etc/default/kafka
@@ -219,33 +231,30 @@
         - /etc/systemd/system/kafka_exporter.service
         - /usr/local/bin/pigsty-kafka-health
         - /usr/local/bin/pigsty-kafka-provision
-    - name: reload systemd after kafka unit removal
+    - name: reload systemd
       systemd: daemon_reload=yes
 
 #--------------------------------------------------------------#
-# Remove Kafka Data & Recovery State                [kafka_data]
+# Remove Kafka Data                                 [kafka_data]
 #--------------------------------------------------------------#
-# /etc/kafka contains the node manifest and secret copies required to re-adopt
-# retained storage, so it follows the same explicit data-removal gate
-- name: remove kafka data and recovery state
-  when: kafka_rm_wipe_internal and not kafka_unreachable_internal and kafka_node_manifest_internal | length > 0
+# Keep the manifest and credentials until storage removal succeeds.
+- name: remove kafka storage
+  when: kafka_rm_wipe and not kafka_unreachable and kafka_node_manifest | length > 0
   tags: kafka_data
   block:
-    - name: remove verified kafka storage first
-      when: kafka_storage_formatted_internal
+    - name: remove kafka data
+      when: kafka_formatted
       file: path={{ item }} state=absent
-      loop: "{{ [kafka_data ~ '/data', kafka_data ~ '/metadata'] if kafka_storage_mounted_internal else [kafka_data] }}"
-    - name: remove kafka recovery state after storage
+      loop: "{{ [kafka_data ~ '/data', kafka_data ~ '/metadata'] if kafka_mounted else [kafka_data] }}"
+    - name: remove kafka recovery files
       file: path=/etc/kafka state=absent
 
-
 #--------------------------------------------------------------#
-# Uninstall Kafka Packages                           [kafka_pkg]
+# Remove Kafka Packages                              [kafka_pkg]
 #--------------------------------------------------------------#
-# only the kafka-stack payload (kafka/kafka-exporter/jmx-exporter) is removed;
-# the shared java-runtime is never uninstalled
+# Keep the shared Java runtime.
 - name: uninstall kafka packages
-  when: not kafka_unreachable_internal and kafka_rm_pkg | bool
+  when: not kafka_unreachable and kafka_rm_pkg | bool
   tags: kafka_pkg
   package:
     name: "{{ ((package_map['kafka-stack'] | default('kafka')).replace(',', ' ').split()) | unique | list }}"

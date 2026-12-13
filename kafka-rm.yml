@@ -4,19 +4,49 @@
 # File      :   kafka-rm.yml
 # Desc      :   remove kafka cluster / instance from hosts
 # Ctime     :   2024-01-01
-# Mtime     :   2026-11-10
+# Mtime     :   2026-12-13
 # Path      :   kafka-rm.yml
 # Docs      :   https://pigsty.io/docs/kafka/playbook
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
+
+#--------------------------------------------------------------#
+# Usage
+#--------------------------------------------------------------#
+# Retire one member from the original inventory. Move all replicas before shrink.
+#   ./kafka-rm.yml -l 10.10.10.13 --check
+#   ./kafka-rm.yml -l 10.10.10.13                          # shrink and retain data
+#   ./kafka-rm.yml -l 10.10.10.13 -e kafka_replace=true    # isolate old node first
+#
+# Full removal requires the exact group name and deletes data by default.
+#   ./kafka-rm.yml -l kf-main --check
+#   ./kafka-rm.yml -l kf-main                              # keep packages
+#   ./kafka-rm.yml -l kf-main -e kafka_rm_data=false       # keep data and recovery files
+#   ./kafka-rm.yml -l kf-main -e kafka_rm_pkg=true         # remove packages too
+
+#--------------------------------------------------------------#
+# Tasks
+#--------------------------------------------------------------#
+# kafka-id           : identify members and scope
+# kafka_safeguard    : abort if kafka_safeguard is true
+# kafka_retire       : remove the voter before shutdown and unregister the broker after
+# kafka              : stop and disable Kafka and kafka_exporter
+# kafka_deregister   : remove monitoring targets [deregister, rm_metrics]
+# kafka_config       : remove service files and scripts
+# kafka_data         : remove verified storage and recovery files if requested
+# kafka_pkg          : uninstall kafka-stack if kafka_rm_pkg is true
+
+#--------------------------------------------------------------#
+# Remove Kafka Cluster
+#--------------------------------------------------------------#
 - name: KAFKA REMOVE
   hosts: all
   become: true
   gather_facts: no
   any_errors_fatal: true
   pre_tasks:
-    - name: require explicit kafka remove limit
+    - name: check kafka removal limit
       connection: local
       run_once: true
       tags: always
@@ -25,43 +55,11 @@
           - ansible_limit is defined
           - ansible_limit | trim | length > 0
         fail_msg: kafka-rm.yml requires an explicit -l/--limit target
+
     - name: skip non-kafka hosts
       meta: end_host
       when: kafka_cluster is not defined
       tags: always
   roles:
     - { role: kafka_remove, when: kafka_cluster is defined }
-
-
-#--------------------------------------------------------------#
-# Usage
-#--------------------------------------------------------------#
-#  Remove kafka cluster `kf-main` (always with an exact full-cluster -l limit)
-#     ./kafka-rm.yml -l kf-main
-#         -e kafka_rm_data=true      # remove data dir & /etc/kafka recovery state (default)
-#         -e kafka_rm_data=false     # keep data and recovery state; remove service integration only
-#         -e kafka_rm_pkg=true       # also uninstall the kafka-stack packages
-#         -e kafka_safeguard=true    # abort: refuse to remove anything
-#  It will abort if `kafka_safeguard` is set to `true` explicitly.
-#
-#  Retire exactly one member while it is still listed in the inventory.
-#    ./kafka-rm.yml -l 10.10.10.13 --check          # inspect before retirement
-#    ./kafka-rm.yml -l 10.10.10.13                  # shrink after reassignment, retain disk
-#    ./kafka-rm.yml -l 10.10.10.13 -e kafka_replace=true
-#  Replacement keeps the existing assignments and disk. Isolate the old host
-#  first. Every assigned partition needs another live in-sync replica. Use
-#  the same IP and kafka_seq on the new host and run kafka.yml on the group.
-#
-#--------------------------------------------------------------#
-# Tasks
-#--------------------------------------------------------------#
-# kafka_safeguard  : abort when kafka_safeguard=true
-# kafka_retire     : retire voter entry via a survivor (before anything stops)
-# kafka_deregister : remove kafka / kafka_exporter victoria targets from infra
-# kafka            : stop & disable kafka and kafka_exporter services
-# kafka_retire     : retire broker registration via a survivor (after stop)
-# kafka_config     : stop services; remove config, systemd units, and helper scripts
-# kafka_data       : retire partial member, stop services, honor kafka_rm_data (default true for whole group only)
-# kafka_pkg        : uninstall kafka-stack packages         (enable  with kafka_rm_pkg=true)
-#--------------------------------------------------------------#
 ...

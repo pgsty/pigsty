@@ -2,22 +2,16 @@
 # instance={{ kafka_instance }} cluster={{ kafka_cluster }}
 
 ############################# KRaft #############################
-process.roles={{ 'broker,controller' if kafka_role == 'combined' else kafka_role }}
+process.roles={{ kafka_process_roles }}
 node.id={{ kafka_seq }}
-controller.quorum.bootstrap.servers={{ kafka_controller_bootstrap_internal }}
+controller.quorum.bootstrap.servers={{ kafka_controller_endpoints }}
 controller.listener.names=CONTROLLER
 
 ############################# Listeners #########################
-{% if kafka_role == 'combined' %}
-listeners=BROKER://0.0.0.0:{{ kafka_port }},CONTROLLER://{{ inventory_hostname }}:{{ kafka_controller_port }}
+listeners={{ kafka_listeners }}
+{% if kafka_has_broker %}
 advertised.listeners=BROKER://{{ inventory_hostname }}:{{ kafka_port }}
 inter.broker.listener.name=BROKER
-{% elif kafka_role == 'broker' %}
-listeners=BROKER://0.0.0.0:{{ kafka_port }}
-advertised.listeners=BROKER://{{ inventory_hostname }}:{{ kafka_port }}
-inter.broker.listener.name=BROKER
-{% else %}
-listeners=CONTROLLER://{{ inventory_hostname }}:{{ kafka_controller_port }}
 {% endif %}
 listener.security.protocol.map=BROKER:{{ 'SASL_SSL' if kafka_security == 'scram' else 'PLAINTEXT' }},CONTROLLER:{{ 'SSL' if kafka_security == 'scram' else 'PLAINTEXT' }}
 
@@ -36,25 +30,25 @@ listener.name.controller.ssl.client.auth=required
 listener.name.broker.ssl.client.auth=none
 sasl.enabled.mechanisms=SCRAM-SHA-512
 sasl.mechanism.inter.broker.protocol=SCRAM-SHA-512
-listener.name.broker.scram-sha-512.sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="{{ kafka_broker_principal_internal }}" password="{{ kafka_broker_password_internal }}";
+listener.name.broker.scram-sha-512.sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="{{ kafka_broker_principal }}" password="{{ kafka_broker_password }}";
 authorizer.class.name=org.apache.kafka.metadata.authorizer.StandardAuthorizer
 allow.everyone.if.no.acl.found=false
-super.users=User:{{ kafka_broker_principal_internal }};User:{{ kafka_broker_standby_principal_internal }};User:CN={{ kafka_node_cn_internal }}
+super.users=User:{{ kafka_broker_principal }};User:{{ kafka_standby_principal }};User:CN={{ kafka_node_cn }}
 {% endif %}
 
 ############################# Defaults ##########################
-default.replication.factor={{ kafka_manifest_internal.replication_factor }}
+default.replication.factor={{ kafka_manifest.replication_factor }}
 {% if not (kafka_has_broker | bool) and 'num.partitions' in kafka_parameters %}
 num.partitions={{ kafka_parameters['num.partitions'] }}
 {% endif %}
 
 {% if kafka_has_broker | bool %}
 ############################# Broker ############################
-offsets.topic.replication.factor={{ kafka_manifest_internal.replication_factor }}
-transaction.state.log.replication.factor={{ kafka_manifest_internal.replication_factor }}
-transaction.state.log.min.isr={{ kafka_manifest_internal.min_insync_replicas }}
-share.coordinator.state.topic.replication.factor={{ kafka_manifest_internal.replication_factor }}
-share.coordinator.state.topic.min.isr={{ kafka_manifest_internal.min_insync_replicas }}
+offsets.topic.replication.factor={{ kafka_manifest.replication_factor }}
+transaction.state.log.replication.factor={{ kafka_manifest.replication_factor }}
+transaction.state.log.min.isr={{ kafka_manifest.min_insync_replicas }}
+share.coordinator.state.topic.replication.factor={{ kafka_manifest.replication_factor }}
+share.coordinator.state.topic.min.isr={{ kafka_manifest.min_insync_replicas }}
 {% if kafka_security == 'scram' %}
 auto.create.topics.enable=false
 {% endif %}
