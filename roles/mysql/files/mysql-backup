@@ -46,32 +46,41 @@ flock -n 9 || { log "skipped: another backup is running"; exit 0; }
 BACKUP_ID="$(date -u +%Y%m%dT%H%M%SZ)"
 ACTIVE=1
 
-METADATA_SQL="SELECT CONCAT_WS('|',@@server_uuid,@@version,@@global.read_only,COALESCE((SELECT MEMBER_ROLE FROM performance_schema.replication_group_members WHERE MEMBER_ID=@@server_uuid),'NONE'),COALESCE((SELECT MEMBER_STATE FROM performance_schema.replication_group_members WHERE MEMBER_ID=@@server_uuid),'NONE'))"
+SOURCE_ID=@@server_uuid
+[[ "$MYSQL_TOPOLOGY" == standalone ]] || SOURCE_ID=@@global.group_replication_group_name
+METADATA_SQL="SELECT CONCAT_WS('|',COALESCE($SOURCE_ID,''),@@version,@@global.read_only,COALESCE(MEMBER_ROLE,'NONE'),COALESCE(MEMBER_STATE,'NONE'))
+  FROM (SELECT 1) AS local_server LEFT JOIN performance_schema.replication_group_members ON MEMBER_ID=@@server_uuid"
 METADATA="$(mysql --defaults-file="$MYSQL_XTRABACKUP_CNF" --protocol=socket --socket="$MYSQL_SOCKET" --batch --raw --skip-column-names -e "$METADATA_SQL")"
-IFS='|' read -r _ SERVER_VERSION SERVER_READ_ONLY MEMBER_ROLE MEMBER_STATE <<< "$METADATA"
+IFS='|' read -r SOURCE_UUID SERVER_VERSION SERVER_READ_ONLY MEMBER_ROLE MEMBER_STATE <<< "$METADATA"
 [[ "$SERVER_VERSION" == 8.4.* ]] || { log "refusing non-8.4 source"; exit 1; }
-if [[ "$MYSQL_TOPOLOGY" == standalone ]]; then
-  ELIGIBLE=$(( SERVER_READ_ONLY == 0 ))
-else
-  [[ "$MEMBER_ROLE" == PRIMARY && "$MEMBER_STATE" == ONLINE && "$SERVER_READ_ONLY" == 0 ]] && ELIGIBLE=1 || ELIGIBLE=0
-fi
-if (( ! ELIGIBLE )); then
+if [[ "$SERVER_READ_ONLY" != 0 || ( "$MYSQL_TOPOLOGY" != standalone && "$MEMBER_ROLE:$MEMBER_STATE" != PRIMARY:ONLINE ) ]]; then
   ACTIVE=0
   log "skipped: local member is not the writable runtime primary"
   exit 0
 fi
+[[ -n "$SOURCE_UUID" ]] || { log "missing backup source UUID"; exit 1; }
+
+# A reused cluster name can point at a previous installation's backups.
+committed_here() {
+  local path
+  path="$(realpath -e "$1" 2>/dev/null)" || return 1
+  [[ "${path%/*}" == "$CLUSTER_CANONICAL" && "${path##*/}" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] &&
+    [[ -f "$path/backup.ok" && -f "$path/xtrabackup_checkpoints" ]] &&
+    grep -Fxq "source_uuid $SOURCE_UUID" "$path/backup.ok" &&
+    grep -Fxq "committed full backup ${path##*/}" "$path/backup.ok" &&
+    grep -Eq '^backup_type[[:space:]]*=[[:space:]]*full-prepared$' "$path/xtrabackup_checkpoints"
+}
 
 prune_local() {
   local cluster_dir="$1" excess victim
   local -a committed=()
   while IFS= read -r victim; do
-    [[ "$(basename "$victim")" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || continue
-    [[ -f "$victim/backup.ok" && -f "$victim/xtrabackup_checkpoints" ]] || continue
-    grep -Fxq "committed full backup $(basename "$victim")" "$victim/backup.ok" || continue
-    grep -Eq '^backup_type[[:space:]]*=[[:space:]]*full-prepared$' "$victim/xtrabackup_checkpoints" || continue
+    [[ "$victim" != "$FINAL_DIR" ]] || continue
+    committed_here "$victim" || continue
     committed+=("$victim")
   done < <(find -P "$cluster_dir" -mindepth 1 -maxdepth 1 -type d -print | sort)
-  excess=$(( ${#committed[@]} - MYSQL_BACKUP_RETENTION ))
+  # Always keep the new latest, even after a clock correction.
+  excess=$(( ${#committed[@]} + 1 - MYSQL_BACKUP_RETENTION ))
   (( excess > 0 )) || return 0
   for victim in "${committed[@]:0:excess}"; do
     [[ "$(dirname "$(realpath -e "$victim")")" == "$(realpath -e "$cluster_dir")" ]] || return 1
@@ -90,17 +99,24 @@ DATA_CANONICAL="$(realpath -e "$MYSQL_DATA")"
 mkdir -p "$CLUSTER_DIR"
 CLUSTER_CANONICAL="$(realpath -e "$CLUSTER_DIR")"
 [[ "$(dirname "$CLUSTER_CANONICAL")" == "$BASE_CANONICAL" ]] || { log "unsafe local cluster backup path"; exit 1; }
+if [[ "${1:-}" == --initial ]] && committed_here "$CLUSTER_DIR/latest" &&
+   { [[ ! -d "$(dirname "$MYSQL_BACKUP_METRICS")" ]] ||
+     grep -Eq '^mysql_backup_last_success_timestamp_seconds [1-9][0-9]*$' "$MYSQL_BACKUP_METRICS" 2>/dev/null; }; then
+  ACTIVE=0
+  exit 0
+fi
 PARTIAL_DIR="$CLUSTER_DIR/$BACKUP_ID.partial"
-TEMP_DIR="$PARTIAL_DIR"
 FINAL_DIR="$CLUSTER_DIR/$BACKUP_ID"
 [[ ! -e "$PARTIAL_DIR" && ! -e "$FINAL_DIR" ]] || { log "backup id collision"; exit 1; }
+mkdir "$PARTIAL_DIR"
+TEMP_DIR="$PARTIAL_DIR"
 WORK_LOG="$MYSQL_BACKUP_STATE_DIR/$BACKUP_ID.log"
 xtrabackup --defaults-file="$MYSQL_XTRABACKUP_CNF" --datadir="$MYSQL_DATA" --backup --target-dir="$PARTIAL_DIR" >"$WORK_LOG" 2>&1
 xtrabackup --no-defaults --prepare --target-dir="$PARTIAL_DIR" >>"$WORK_LOG" 2>&1
 grep -Eq '^backup_type[[:space:]]*=[[:space:]]*full-prepared$' "$PARTIAL_DIR/xtrabackup_checkpoints"
 mv "$WORK_LOG" "$PARTIAL_DIR/backup.log"
 LAST_SIZE="$(du -sb "$PARTIAL_DIR" | cut -f1)"
-printf 'committed full backup %s\n' "$BACKUP_ID" > "$PARTIAL_DIR/backup.ok"
+printf 'committed full backup %s\nsource_uuid %s\n' "$BACKUP_ID" "$SOURCE_UUID" > "$PARTIAL_DIR/backup.ok"
 mv "$PARTIAL_DIR" "$FINAL_DIR"
 ln -s "$BACKUP_ID" "$CLUSTER_DIR/.latest.$$"
 mv -Tf "$CLUSTER_DIR/.latest.$$" "$CLUSTER_DIR/latest"

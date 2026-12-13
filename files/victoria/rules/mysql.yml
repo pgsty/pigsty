@@ -29,8 +29,11 @@ groups:
       - record: mysql:ins:uptime
         expr: mysql_global_status_uptime{job="mysql"}
 
+      # One target is enough to identify the declared topology, even during a partial registration.
       - record: mysql:cls:instances
-        expr: count by (cls, topology) (up{job="mysql"})
+        expr: >-
+          3 * group by (cls, topology) (up{job="mysql",topology="innodb_cluster"})
+          or count by (cls, topology) (up{job="mysql"})
 
       - record: mysql:cls:up
         expr: >-

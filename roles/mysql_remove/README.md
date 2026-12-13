@@ -21,8 +21,9 @@
 | `mysql_data`       | `/data/mysql`         | data directory; must match the `mysql` role  |
 | `mysql_backup_dir` | `/data/backups/mysql` | local backup directory (preserved)           |
 
-The safeguard defaults to `true` because this is a database. The playbook also
-requires an explicit `-l` limit.
+Removal requires an explicit `-l` limit and `mysql_safeguard=false`. Skipping
+the safeguard also skips all changes. Data removal requires a successful stop
+and, for one HA member, a successful detach.
 
 ```bash
 ./mysql-rm.yml -l my-test -e mysql_safeguard=false                         # remove the cluster

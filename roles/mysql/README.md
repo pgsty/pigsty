@@ -121,7 +121,8 @@ The role creates up to three platform identities:
 - `dbuser_backup@'localhost'`: local XtraBackup account.
 
 Declared databases and users are additive. The role does not implicitly drop
-objects or revoke grants.
+objects or revoke grants. Keep `partial_revokes=OFF` (the default) so grants on
+`performance_schema` and database names with underscores work as intended.
 
 `/etc/profile.d/mysql.sh` defines `my` (local root client) on every member, plus
 `mysh` on HA members to run AdminAPI code as `dbuser_cluster` (printing cluster
@@ -137,10 +138,10 @@ mysh 'dba.getCluster().setPrimaryInstance("10.10.10.12:3306")' # switchover
 ## Access
 
 Every HA member runs a Router, so any member address works. For one stable
-entry, enable the node VIP on the MySQL node cluster (`vip_enabled`,
-`vip_address`, `vip_vrid`): keepalived floats it across the members, clients
-connect to `<vip>:6446` and `<vip>:6447`, and the role adds the VIP to the
-certificate.
+entry, enable the node VIP (`vip_enabled`, `vip_address`, `vip_vrid`). Clients
+connect to `<vip>:6446` and `<vip>:6447`. The role adds the VIP to the
+certificate. Keepalived tracks the node. A Router failure alone may leave
+the VIP in place. Clients that support multiple hosts can list all three Routers.
 
 
 ## PKI
@@ -194,13 +195,15 @@ The alert set is small on purpose; diagnostic signals stay on the dashboards:
 
 ## Backup
 
-The v1 backup contract is deliberately small:
+A daily systemd timer runs XtraBackup on the writable standalone or current
+PRIMARY. Each local backup is a prepared, uncompressed full copy. The role
+runs `mysql-backup --initial` under the same lock and reuses a committed,
+prepared backup from the same server UUID or Group Replication UUID.
 
-- fixed daily systemd timer, plus an initial backup if no committed backup exists;
-- full physical XtraBackup only, prepared and uncompressed;
-- backup runs on standalone or the current MGR PRIMARY;
-- `mysql_backup_dir` holds the last `mysql_backup_retention` backups, each as
-  large as the data.
+Each node keeps `mysql_backup_retention` copies per source. A rebuild or
+upgrade from unmarked backups requires space for a new full backup. The
+script preserves older backups with a different or missing UUID for manual
+cleanup. Re-enabling backups refreshes missing textfile metrics with a new backup.
 
 A successful backup writes `mysql_backup_last_success_timestamp_seconds` and
 `mysql_backup_size_bytes` through the node_exporter textfile collector, which
@@ -230,10 +233,10 @@ mysql
 │   └── mysql_router      reconcile Router on HA nodes
 ├── mysql_provision       reconcile platform and declared business objects
 │   └── mysql_db / mysql_user / mysql_platform_user   aliases of the full provisioning run
-├── mysql_backup          configure daily full backup timer and initial backup
 ├── mysql_monitor         exporter and unified file-SD target [monitor]
 │   ├── mysql_exporter    configure and manage mysqld_exporter
 │   └── mysql_register    write VictoriaMetrics target [register, add_metrics]
+├── mysql_backup          configure daily full backup timer and initial backup
 └── mysql_done            print deployment summary
 ```
 
@@ -256,15 +259,16 @@ judgement once every declared member is reachable:
   reseeds the group from the most advanced member without force. With a member
   unreachable the role stops and leaves that decision to the operator.
 
-Users and databases do not need the whole cluster: `-t mysql_provision`,
-`-t mysql_backup`, and `-t mysql_monitor` accept a partial limit, as long as
-the runtime PRIMARY is inside it for provisioning.
+`-t mysql_provision`, `-t mysql_backup`, and `-t mysql_monitor` accept a partial
+limit. Provisioning requires the runtime PRIMARY and sends SQL to its local
+client over stdin. A run limited to `mysql_register` or either alias validates
+the inventory identity and updates infra targets without contacting MySQL nodes.
 
 Removal lives in `mysql_remove` and follows the other Pigsty modules:
 `mysql_safeguard`, `mysql_rm_data`, and `mysql_rm_pkg`.
 
-Before a real run, inspect the selected nodes and backups, then preview the
-complete cluster scope:
+Inspect the selected nodes and backups before deployment. On fresh nodes
+`--check` ends after the package preview.
 
 ```bash
 ./mysql.yml -l my-test --check
