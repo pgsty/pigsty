@@ -107,6 +107,20 @@ class InventoryTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('pg-citus1 requires exactly one primary, found %d' % count, result.stdout)
 
+    def test_pg19_packages(self):
+        config = yaml.safe_load((ROOT / 'conf/pg19.yml').read_text())['all']
+        self.assertIn('pg_repack', config['children']['pg-meta']['vars']['pg_extensions'])
+        self.assertIn('pg_repack', config['vars']['repo_extra_packages'])
+
+    def test_pg19_kernels(self):
+        for mode in ('fork/pgsql', 'fork/pgedge'):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.configure(mode, '-s').returncode, 0)
+                self.assertEqual(yaml.safe_load(self.out.read_text())['all']['vars']['pg_version'], 18)
+                self.assertEqual(self.configure(mode, '-s', '-v', '19').returncode, 0)
+                self.assertEqual(yaml.safe_load(self.out.read_text())['all']['vars']['pg_version'], 19)
+                self.assertNotEqual(self.configure(mode, '-s', '-v', '14').returncode, 0)
+
 
 if __name__ == '__main__':
     unittest.main()

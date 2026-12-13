@@ -11,7 +11,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c slim             # use the minimal 1-node template
 
 # use different kernels
-./configure -c fork/pgsql       # Vanilla PostgreSQL kernel with basic features (15~18)
+./configure -c fork/pgsql       # PostgreSQL with TimescaleDB and PostGIS (15–19, up to 18 on EL8)
 ./configure -c fork/mssql       # Babelfish with SQL Server wire compatibility (PG 18 by default)
 ./configure -c fork/polar       # PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 ./configure -c fork/ivory       # IvorySQL 6.0 with Oracle SQL and PL/SQL compatibility (PG 19)
@@ -20,7 +20,7 @@ Config templates can be designated using `./configure -c <conf>`, where the conf
 ./configure -c fork/oriole      # OrioleDB Kernel for OLTP Enhancement (16/17/18)
 ./configure -c fork/agens       # AgensGraph kernel for Graph DB workloads (18)
 ./configure -c fork/mongo       # 1-node PostgreSQL Mongo mode (DocumentDB + FerretDB APP, 16~19)
-./configure -c fork/pgedge      # pgEdge kernel for distributed PostgreSQL workloads (15~18)
+./configure -c fork/pgedge      # pgEdge for distributed PostgreSQL (15–19, up to 18 on EL8)
 ./configure -c fork/mimus       # Mimus kernel with TDE, MySQL, Babelfish, and Spock (19)
 ./configure -c supabase -g      # fresh Supabase installation (PostgreSQL 15~18)
 ./configure -c app/keycloak -g  # fresh Keycloak installation (PG 15–18 on supported Linux hosts)
@@ -51,7 +51,7 @@ Pigsty will use the `meta.yml` single node config template if you do not specify
 These are 1-node config template, which can be used to install pigsty on a single node:
 
 * [meta.yml](meta.yml) : **DEFAULT**,  1-node PostgreSQL online installation
-* [pg19.yml](pg19.yml) : PostgreSQL 19 with PostGIS and pgvector (EL9/10 & Debian/Ubuntu; not available on EL8)
+* [pg19.yml](pg19.yml) : PostgreSQL 19 with PostGIS, pgvector and pg_repack (EL9/10 & Debian/Ubuntu; not available on EL8)
 * [rich.yml](rich.yml) : feature-rich config with local repo, minio, and more examples (15~18)
 * [slim.yml](slim.yml) : install postgres directly without monitoring and infra
 * [fat.yml](fat.yml) : extreme feature-rich config with local package cache for PG 15~18 extensions
@@ -62,7 +62,7 @@ These are 1-node config template, which can be used to install pigsty on a singl
 
 **Templates for exotic DBMS and kernels:**
 
-* [fork/pgsql.yml](fork/pgsql.yml) : Vanilla PostgreSQL kernel with basic features (15~18)
+* [fork/pgsql.yml](fork/pgsql.yml) : PostgreSQL with TimescaleDB and PostGIS (15–19, up to 18 on EL8)
 * [fork/mssql.yml](fork/mssql.yml) : Babelfish with SQL Server wire compatibility (PG 18 by default, also supports PG 17)
 * [fork/polar.yml](fork/polar.yml) : PolarDB PG kernel for Aurora / RAC flavor postgres (17)
 * [fork/ivory.yml](fork/ivory.yml) : IvorySQL 6.0 (PG 19) with Oracle SQL and PL/SQL compatibility. Use `-v 18` for IvorySQL 5.6.
@@ -70,7 +70,7 @@ These are 1-node config template, which can be used to install pigsty on a singl
 * [fork/pgtde.yml](fork/pgtde.yml) : Percona PostgreSQL Server with TDE (PG 19 by default, use `-v 18` on EL8)
 * [fork/oriole.yml](fork/oriole.yml) : OrioleDB Kernel for OLTP Enhancement (16/17/18)
 * [fork/agens.yml](fork/agens.yml) : AgensGraph kernel for Graph DB workloads (18)
-* [fork/pgedge.yml](fork/pgedge.yml) : pgEdge kernel for distributed PostgreSQL workloads (15~18)
+* [fork/pgedge.yml](fork/pgedge.yml) : pgEdge for distributed PostgreSQL (15–19, up to 18 on EL8)
 * [fork/mimus.yml](fork/mimus.yml) : Mimus kernel with TDE, MySQL, Babelfish, and Spock extensions (PG 19; not available on EL8)
 * [supabase.yml](supabase.yml) : PostgreSQL configured for Supabase self-hosting (15~18)
 
