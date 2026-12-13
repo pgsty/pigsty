@@ -245,6 +245,11 @@ overwriting shared client aliases on INFRA nodes.
 
 ## Default Provisioning
 
+The `minio_user` task first creates each account, then attaches its optional
+policy. A failed `mcli admin user add` skips the policy for that user. Either
+command can fail the task even though `minio_provision` lets the play continue.
+Check the account and its policy before using the bucket.
+
 Default buckets and users for pgBackRest:
 
 ```yaml

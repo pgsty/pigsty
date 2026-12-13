@@ -207,6 +207,13 @@ servers:
 | `/health`    | Instance is healthy (any role)           | General health     |
 
 
+The [Node HAProxy dashboard](https://pigsty.io/docs/node/monitor/#node-haproxy)
+uses `haproxy_server_status{state="UP"}` for each service and backend.
+In the route matrix, green means at least one proxy reports the route up.
+Gray means none of the reporting proxies see it up. A blank cell means no
+route was reported. An idle route can be healthy with zero sessions.
+
+
 ## Reload Configuration
 
 Update services without restarting:

@@ -38,7 +38,7 @@ roles/pg_pitr/
 ├── meta/
 │   └── main.yml              # Role dependencies
 ├── tasks/
-│   ├── main.yml              # Entry point
+│   ├── main.yml              # Check cluster scope, recovery plan and backup path
 │   ├── print.yml             # [print] Display PITR plan
 │   ├── pause.yml             # [pause] Pause Patroni HA
 │   ├── stop.yml              # [stop] Stop services
@@ -215,6 +215,7 @@ pg_pitr:
    └── Display recovery target and parameters
 
 2. Shutdown Phase            [down]
+   ├── Check <data>-backup on the inventory primary if backup is enabled
    ├── Pause Patroni         [pause]
    │   └── Disable auto-failover
    └── Stop Services         [stop]
@@ -250,10 +251,18 @@ pg_pitr:
   backup: true  # Moves the restore destination to <data>-backup
 ```
 
-This option moves a self-contained primary data directory. The role requires
-the `<data>-backup` path to be free. Back up external WAL and tablespaces
-separately before restoring such a layout. Replica policy can be set
-per member while keeping the target fields identical. Selecting `delta`
+With `backup: true`, the inventory primary checks that `<data>-backup` is
+unused **before pausing Patroni or stopping services**. A separate `-t pitr`
+or `-t backup` run checks again. The move happens during `pitr` and covers
+only a self-contained primary data directory. Back up external WAL,
+tablespaces and mounts separately.
+
+If the path already exists, keep the previous copy. To save the current
+directory too, check free space and rename the previous copy before retrying.
+For an in-place retry, set `backup: false` in the plan. The `--delta` restore
+can overwrite the current data directory and leaves `<data>-backup` intact.
+
+Set replica policy per member and keep the target fields identical. Selecting `delta`
 overwrites that replica's old files during `pitr`, even if the target later
 proves unreachable. Select `preserve` on a member to keep its old PGDATA up
 to handoff. Exploratory restores to an alternate path/port or with

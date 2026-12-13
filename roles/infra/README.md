@@ -208,6 +208,15 @@ that comes up after dnsmasq (overlay network, VIP), or several infra nodes list 
 TLS listeners allow TLS 1.2 and 1.3. TLS 1.2 uses ECDHE with AES-GCM or
 ChaCha20. Nginx uses the OpenSSL default key exchange groups.
 
+For each `infra_portal` entry using `endpoint.conf`, `proxy_read_timeout`
+sets the idle interval between upstream reads in seconds (default `120`).
+The Supabase portal uses `300`. With `overwrite_forwarded_headers: true`,
+Nginx sets `X-Forwarded-Host/Proto/Port/For` from the local request and
+clears `X-Forwarded-Prefix`. Use this when Nginx terminates client TLS, as
+in the Keycloak and Supabase templates. The default (`false`) passes
+`$http_host` as `X-Forwarded-Host` and appends the client address to
+`X-Forwarded-For`. The `Host` header uses `$host` in both cases.
+
 Portals with a public `domain` are enrolled in ACME by default (using the
 lowercased `domain` as the certificate group name, plus any public `domains`
 aliases). Pigsty's internal `*.pigsty` domains are always skipped and keep the

@@ -181,7 +181,7 @@ pgsql (full role)
 │       ├── pg_service_config  # Generate HAProxy config
 │       └── pg_service_reload  # Reload HAProxy
 │
-└── pg_done                    # Print deployment summary
+└── pg_done                    # Print connection details or a pgBackRest warning
 ```
 
 ### Usage Examples
@@ -318,6 +318,25 @@ for existing clusters and verification.
 | `pgbackrest_method`      | `local` | Repo method (`local`/`minio`/custom)  |
 | `pgbackrest_repo`        | `{...}` | Repository configuration              |
 | `pgbackrest_init_backup` | `true`  | Take initial full backup on bootstrap |
+| `pgbackrest_tde_wal`     | `false` | Use TDE tools for WAL archive and restore |
+
+When `pgbackrest_init_backup` is enabled, the initial backup runs on the
+inventory primary without `pg_upstream`.
+If stanza creation fails, that host skips the initial backup. Either failure
+allows deployment to continue, but `pg_done` reports `[WARN]` with the failed
+step outside check mode. Fix the cause and retry only these tasks.
+
+```bash
+./pgsql.yml -i pigsty.yml -l pg-meta -t pgbackrest_init,pgbackrest_backup,pg_done
+```
+
+A successful initial backup writes `/etc/pgbackrest/initial.done` to prevent
+repeat runs. `[DONE]` only summarizes the current run. Verify the repository
+with `pig pb info` on the primary even if no warning appeared.
+
+On Percona TDE and Mimus, `pgbackrest_tde_wal: true` decrypts WAL before
+archiving and re-encrypts it on restore. Protect the repository separately.
+This setting does not enable `pg_tde.wal_encrypt`.
 
 The built-in Patroni templates set `restore_command` at bootstrap when pgBackRest is enabled, `pgbackrest_method` selects a non-`local` repository, and the inventory primary has no `pg_upstream`. Replicas fetch missing WAL from the cluster's stanza, which must be readable by every member.
 
