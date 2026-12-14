@@ -350,17 +350,17 @@ groups:
         annotations:
           summary: "CRIT RedisDown: {{ $labels.ins }} {{ $labels.instance }} {{ $value }}"
           description: |
-            redis_up[ins={{ $labels.ins }}, instance={{ $labels.instance }}] = {{ $value }} == 0
+            redis_up[ins={{ $labels.ins }}, instance={{ $labels.instance }}] = {{ $value }} < 1
             /ui/d/redis-instance?from=now-5m&to=now&var-id={{ $labels.ins }}
 
-      # redis reject connection in last 5m
+      # rejected connections per second over the last minute
       - alert: RedisRejectConn
         expr: redis:ins:conn_reject > 0
         labels: { level: 0, severity: CRIT, category: redis }
         annotations:
           summary: "CRIT RedisRejectConn: {{ $labels.ins }} {{ $labels.instance }} {{ $value }}"
           description: |
-            redis:ins:conn_reject[cls={{ $labels.cls }}, ins={{ $labels.ins }}][5m] = {{ $value }} > 0
+            redis:ins:conn_reject[cls={{ $labels.cls }}, ins={{ $labels.ins }}] = {{ $value }} > 0
             /ui/d/redis-instance?from=now-10m&to=now&viewPanel=88&fullscreen&var-id={{ $labels.ins }}
 
 
@@ -376,7 +376,7 @@ groups:
         annotations:
           summary: "WARN RedisRTHigh: {{ $labels.cls }} {{ $labels.ins }}"
           description: |
-            pg:ins:query_rt[cls={{ $labels.cls }}, ins={{ $labels.ins }}] = {{ $value }} > 160µs
+            redis:ins:rt[cls={{ $labels.cls }}, ins={{ $labels.ins }}] = {{ $value }}s > 0.00016s (160µs)
             /ui/d/redis-instance?from=now-10m&to=now&viewPanel=97&fullscreen&var-id={{ $labels.ins }}
 
 
@@ -392,7 +392,7 @@ groups:
         annotations:
           summary: "WARN RedisCPUHigh: {{ $labels.cls }} {{ $labels.ins }}"
           description: |
-            redis:ins:cpu_all[cls={{ $labels.cls }}, ins={{ $labels.ins }}] = {{ $value }} > 60%
+            redis:ins:cpu_usage[cls={{ $labels.cls }}, ins={{ $labels.ins }}] = {{ $value }} > 0.70 (70%)
             /ui/d/redis-instance?from=now-10m&to=now&viewPanel=43&fullscreen&var-id={{ $labels.ins }}
 
       # redis mem usage more than 70% for 1m
@@ -403,7 +403,7 @@ groups:
         annotations:
           summary: "WARN RedisMemHigh: {{ $labels.cls }} {{ $labels.ins }}"
           description: |
-            redis:ins:mem_usage[cls={{ $labels.cls }}, ins={{ $labels.ins }}] = {{ $value }} > 80%
+            redis:ins:mem_usage[cls={{ $labels.cls }}, ins={{ $labels.ins }}] = {{ $value }} > 0.70 (70%)
             /ui/d/redis-instance?from=now-10m&to=now&viewPanel=7&fullscreen&var-id={{ $labels.ins }}
 
       #==============================================================#
@@ -417,6 +417,6 @@ groups:
         annotations:
           summary: "INFO RedisQPSHigh: {{ $labels.cls }} {{ $labels.ins }}"
           description: |
-            redis:ins:qps[cls={{ $labels.cls }}, ins={{ $labels.ins }}] = {{ $value }} > 16000
+            redis:ins:qps[cls={{ $labels.cls }}, ins={{ $labels.ins }}] = {{ $value }} > 32000
             /ui/d/redis-instance?from=now-10m&to=now&viewPanel=96&fullscreen&var-id={{ $labels.ins }}
 ...

@@ -12,8 +12,10 @@
       - "{{ kafka_seq }}"
       - "{{ 'wipe' if kafka_check_root | default(false) | bool else 'read' }}"
     stdin: "{{ lookup('file', role_path ~ '/../kafka/files/kafka_state.py') }}"
-  any_errors_fatal: "{{ not (kafka_replacement_read | default(false) | bool) }}"
-  ignore_unreachable: "{{ kafka_replacement_read | default(false) | bool }}"
+  # Use literal strategy flags. The assertion below decides whether an
+  # unreachable member is allowed and aborts the entire play otherwise.
+  any_errors_fatal: false
+  ignore_unreachable: true
   register: kafka_state_result
   no_log: true
   failed_when: false
@@ -21,6 +23,7 @@
   changed_when: false
 
 - name: check kafka state
+  any_errors_fatal: true
   assert:
     that: >-
       kafka_state_result.rc | default(1) == 0 or

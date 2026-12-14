@@ -64,22 +64,21 @@ groups:
       #==============================================================#
       #                       Infra Aliveness                        #
       #==============================================================#
-      # infra components (prometheus,grafana) down for 1m triggers a P1 alert
+      # infrastructure target down for 1m
       - alert: InfraDown
         expr: infra_up < 1
         for: 1m
         labels: { level: 0, severity: CRIT, category: infra }
         annotations:
-          summary: "CRIT InfraDown {{ $labels.type }}@{{ $labels.instance }}"
+          summary: "CRIT InfraDown {{ $labels.ins }}@{{ $labels.instance }}"
           description: |
-            infra_up[type={{ $labels.type }}, instance={{ $labels.instance }}] = {{ $value  | printf "%.2f" }} < 1
+            infra_up[ins={{ $labels.ins }}, instance={{ $labels.instance }}] = {{ $value  | printf "%.2f" }} < 1
 
       #==============================================================#
       #                       Agent Aliveness                        #
       #==============================================================#
 
-      # agent aliveness are determined directly by exporter aliveness
-      # including: node_exporter, pg_exporter, pgbouncer_exporter, haproxy_exporter
+      # agent_up selects scrape targets outside the dedicated jobs listed above
       - alert: AgentDown
         expr: agent_up < 1
         for: 1m

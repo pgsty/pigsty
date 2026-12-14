@@ -778,7 +778,7 @@ groups:
       #==============================================================#
       #                          Node : CPU                          #
       #==============================================================#
-      # cpu usage high : 1m avg cpu usage > 70% for 3m
+      # cpu usage high : 1m avg cpu usage > 70% for 1m
       - alert: NodeCpuHigh
         expr: node:ins:cpu_usage_1m > 0.70
         for: 1m
@@ -786,7 +786,7 @@ groups:
         annotations:
           summary: 'WARN NodeCpuHigh {{ $labels.ins }}@{{ $labels.instance }} {{ $value  | printf "%.2f" }}'
           description: |
-            node:ins:cpu_usage[ins={{ $labels.ins }}] = {{ $value  | printf "%.2f" }} > 70%
+            node:ins:cpu_usage_1m[ins={{ $labels.ins }}] = {{ $value  | printf "%.2f" }} > 70%
 
       # OPTIONAL: one core high
       # OPTIONAL: throttled
@@ -796,7 +796,7 @@ groups:
       #==============================================================#
       #                       Node : Schedule                        #
       #==============================================================#
-      # node load high : 1m avg standard load > 100% for 3m
+      # node load high : 1m avg standard load > 100% for 1m
       - alert: NodeLoadHigh
         expr: node:ins:stdload1 > 1
         for: 1m
@@ -886,15 +886,15 @@ groups:
       #==============================================================#
       #                          Node : Disk                         #
       #==============================================================#
-      # read latency > 32ms (typical on pci-e ssd: 100µs)
+      # mean read or write latency on device dfa > 32ms for 1m
       - alert: NodeDiskSlow
         expr: node:dev:disk_read_rt_1m{device="dfa"} > 0.032 or node:dev:disk_write_rt_1m{device="dfa"} > 0.032
         for: 1m
         labels: { level: 2, severity: INFO, category: node }
         annotations:
-          summary: 'INFO NodeReadSlow {{ $labels.ins }}@{{ $labels.instance }} {{ $value  | printf "%.6f" }}'
+          summary: 'INFO NodeDiskSlow {{ $labels.ins }}@{{ $labels.instance }} {{ $value  | printf "%.6f" }}'
           description: |
-            node:dev:disk_read_rt_1m[ins={{ $labels.ins }}] = {{ $value  | printf "%.6f" }} > 32ms
+            Read or write latency [ins={{ $labels.ins }}, device={{ $labels.device }}] = {{ $value | printf "%.6f" }}s > 0.032s (32ms)
 
       # OPTIONAL: raid card failure
       # OPTIONAL: read/write traffic high
@@ -920,7 +920,7 @@ groups:
           description: |
             rate(node:ins:tcp_error{ins={{ $labels.ins }}}[1m]) = {{ $value  | printf "%.2f" }} > 1
 
-      # node:ins:tcp_retrans_ratio1m > 1e-4
+      # node:ins:tcp_retrans_ratio1m > 1e-2
       - alert: NodeTcpRetransHigh
         expr: node:ins:tcp_retrans_ratio1m > 1e-2
         for: 1m
@@ -945,8 +945,7 @@ groups:
         annotations:
           summary: 'WARN NodeTimeDrift {{ $labels.ins }}@{{ $labels.instance }}'
           description: |
-            node_timex_status[ins={{ $labels.ins }}]) = {{ $value | printf "%.6f" }} != 0 or
-            node_timex_sync_status[ins={{ $labels.ins }}]) = {{ $value | printf "%.6f" }} != 1
+            node_timex_sync_status[ins={{ $labels.ins }}] = {{ $value | printf "%.6f" }} != 1
 
 
       # time drift > 64ms
