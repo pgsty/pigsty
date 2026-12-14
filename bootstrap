@@ -323,10 +323,12 @@ function check_repo(){
         return 1
     fi
     if [[ ! -e ${nginx_home} ]]; then
-        sudo mkdir -p /data /data/nginx
-        sudo ln -sf /data/nginx ${nginx_home}
+        # New web roots must be traversable by nginx even under umask 077.
+        # mkdir -p leaves the permissions of existing directories intact.
+        sudo mkdir -p -m 0755 /data /data/nginx
+        sudo ln -sf /data/nginx "${nginx_home}"
     else
-        sudo mkdir -p ${nginx_home}
+        sudo mkdir -p "${nginx_home}"
     fi
 
     # if there's a repo with repo_complete flag, it means repo is ready, skip
