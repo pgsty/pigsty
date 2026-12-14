@@ -1,7 +1,7 @@
 ---
 #==============================================================#
 # File      :   vault.yml
-# Desc      :   pigsty: 4 node vault demo (openbao 3-member raft + l2 vip)
+# Desc      :   pigsty: 4 node vault demo (openbao 3-member raft + local HAProxy)
 # Ctime     :   2026-11-25
 # Mtime     :   2026-12-14
 # Docs      :   https://pigsty.io/docs/vault
@@ -13,13 +13,12 @@
 # ./deploy.yml -i pigsty.yml -l 'localhost,all'
 # ./vault.yml -i pigsty.yml -l vault
 #==============================================================#
-# 1.  vault-1 @ 10.10.10.11:8200 \
-# 2.  vault-2 @ 10.10.10.12:8200 --- vault.pigsty:8200 -> 10.10.10.8 (l2 vip)
-# 3.  vault-3 @ 10.10.10.13:8200 /
+# Each of the four nodes routes 127.0.0.1:18200 to the active OpenBao member.
+# After changing membership, update servers below and refresh all four proxies.
+# ./node.yml -i pigsty.yml -l all -t haproxy_config
 #==============================================================#
-# every member listens on all addresses: the one holding the vip answers,
-# and a standby forwards requests to the active member.
-# export BAO_ADDR=https://vault.pigsty:8200 BAO_CACERT=/etc/pki/ca.crt
+# Use the local proxy on any node.
+# export BAO_ADDR=https://127.0.0.1:18200 BAO_CACERT=/etc/pki/ca.crt
 # root token, recovery keys & unseal key: files/pki/vault/ on the admin node
 
 
@@ -38,13 +37,13 @@ all:
       vars:
         vault_cluster: vault
 
-        # bind a node l2 vip (10.10.10.8) to vault cluster as the service entry
         node_cluster: vault
-        vip_enabled: true
-        vip_vrid: 129
-        vip_address: 10.10.10.8
+        # Optional L2 VIP for clients without a local HAProxy.
+        #vip_enabled: true
+        #vip_vrid: 129
+        #vip_address: 10.10.10.8
 
-    # single-member lab: use this group instead, and point vault.pigsty to 10.10.10.10
+    # For a single-member lab, use this group and replace the servers list with just 10.10.10.10.
     #vault: { hosts: { 10.10.10.10: { vault_seq: 1 } } }
 
   vars:
@@ -58,7 +57,25 @@ all:
     infra_portal:                     # infra services exposed via portal
       home : { domain: i.pigsty }     # default domain name
 
-    node_etc_hosts: ["10.10.10.8 vault.pigsty"] # domain name to access vault from all nodes (required)
+    # Pass client TLS through and check each member over HTTPS. Standbys return 429.
+    haproxy_services:
+      - name: openbao
+        ip: 127.0.0.1
+        port: 18200
+        options:
+          - option httpchk
+          - http-check send meth GET uri /v1/sys/health ver HTTP/1.1 hdr Host vault.pigsty
+          - http-check expect status 200
+        default: >-
+          inter 1s fastinter 500ms downinter 1s rise 1 fall 2 init-state fully-down
+          on-marked-down shutdown-sessions check check-ssl check-sni vault.pigsty
+          verify required verifyhost vault.pigsty ca-file /etc/pki/ca.crt
+        servers:
+          - { name: vault-1, ip: 10.10.10.11, port: 8200 }
+          - { name: vault-2, ip: 10.10.10.12, port: 8200 }
+          - { name: vault-3, ip: 10.10.10.13, port: 8200 }
+
+    #node_etc_hosts: ["10.10.10.8 vault.pigsty"] # only for clients using the optional VIP
     #vault_audit_retention: 7         # audit log retention in days, raise it for compliance (e.g. 90)
 
     #----------------------------------------------#

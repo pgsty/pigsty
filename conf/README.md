@@ -134,7 +134,7 @@ In addition to the main templates, Pigsty provides a set of demo templates for d
 * [demo/redis.yml](demo/redis.yml) : example config for redis clusters
 * [demo/minio.yml](demo/minio.yml) : example config for a 4-node Silo cluster
 * [demo/kafka.yml](demo/kafka.yml) : example config for Kafka KRaft clusters
-* [demo/vault.yml](demo/vault.yml) : 4-node example config (1 infra + 3-member VAULT / OpenBao Raft cluster with L2 VIP). Run `vault.yml -l vault` after `deploy.yml`.
+* [demo/vault.yml](demo/vault.yml) runs a three-member OpenBao Raft cluster with a local HAProxy on all four nodes. An L2 VIP is optional. Run `vault.yml -l vault` after `deploy.yml`.
 * [demo/saas.yml](demo/saas.yml) : feature-rich 1-node application template with a broad extension cache.
 * [demo/wool.yml](demo/wool.yml) : low-cost Aliyun ECS demo template.
 * [demo/demo.yml](demo/demo.yml) : config file for the pigsty [public demo](https://demo.pigsty.io)
