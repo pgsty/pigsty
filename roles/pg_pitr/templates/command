@@ -36,8 +36,8 @@
 {% if p.lsn is defined or p.name is defined or p.time is defined or p.type|default('xid') != 'xid' %}
 {{ abort("invalid pitr target provided!") }}
 {% endif %}
-{% if p.xid|int is not number or p.xid|int <= 0 or p.xid|int >= 4294967296 %}
-{{ abort("invalid XID: " + p.xid + ". XID must be a positive 32-bit integer (0 < xid < 4294967296)") }}
+{% if p.xid|string is not match('^[1-9][0-9]*\\Z') or p.xid|int >= 4294967296 %}
+{{ abort("invalid XID: " ~ p.xid ~ ". XID must be a decimal integer from 1 to 4294967295 without leading zeros") }}
 {% endif %}
 {% set pitr_type = 'xid' %}
 {% set cmd_args = cmd_args + ['--type=xid'] %}
@@ -47,8 +47,8 @@
 {% if p.xid is defined or p.name is defined or p.time is defined or p.type|default('lsn') != 'lsn' %}
 {{ abort("invalid pitr target provided!") }}
 {% endif %}
-{% if not p.lsn|upper is match("[0-9A-F]{1,8}/[0-9A-F]{1,8}") %}
-{{ abort("invalid LSN format: " + p.lsn + ". Expected format: [0-9A-F]{1,8}/[0-9A-F]{1,8}") }}
+{% if p.lsn|upper is not match('^[0-9A-F]{1,8}/[0-9A-F]{1,8}\\Z') %}
+{{ abort("invalid LSN format: " ~ p.lsn ~ ". Expected format: [0-9A-F]{1,8}/[0-9A-F]{1,8}") }}
 {% endif %}
 {% set pitr_type = 'lsn' %}
 {% set cmd_args = cmd_args + ['--type=lsn'] %}

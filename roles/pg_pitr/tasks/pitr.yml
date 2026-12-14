@@ -93,9 +93,14 @@
         timeout: 86400
 
     - name: read source backup label
-      shell: >-
-        sed -nE 's/^.*INFO:[[:space:]]+repo1: restore backup set ([0-9]{8}-[0-9]{6}F(_[0-9]{8}-[0-9]{6}[DI])?)(,|$).*/\1/p'
-        {{ pitr_source_log.path | quote }}
+      shell: |
+        log={{ pitr_source_log.path | quote }}
+        rc=$(sed -n 's/^PITR_RESTORE_EXIT //p' "$log")
+        if [ "${rc:-0}" -ne 0 ]; then
+          grep -E 'ERROR:|^PITR:' "$log" >&2
+          exit "$rc"
+        fi
+        sed -nE 's/^.*INFO:[[:space:]]+repo1: restore backup set ([0-9]{8}-[0-9]{6}F(_[0-9]{8}-[0-9]{6}[DI])?)(,|$).*/\1/p' "$log"
       register: pitr_source_label
       changed_when: false
       failed_when: pitr_source_label.rc != 0 or pitr_source_label.stdout_lines | length != 1
