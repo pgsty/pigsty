@@ -144,7 +144,7 @@ changes, rotation and recovery. Targets must include every member of each cluste
 # Re-register victoria monitoring targets
 ./kafka.yml -l kf-main -t register
 
-# Gated rolling restart of every node, e.g. after a kafka / jdk package upgrade
+# Gated rolling restart of every node after a Kafka or Java runtime upgrade
 ./kafka.yml -l kf-main -e kafka_restart=true
 
 # Protected credential / certificate rotation (scram clusters): one gated roll

@@ -145,7 +145,7 @@ The `node_cluster` follows similar logic:
 
 Each vars file (`vars/<os_code>.<arch>.yml`) defines 9 OS-specific variables:
 
-- `package_map`: 673 package and PostgreSQL extension aliases (642 on EL8, 420 on EL7)
+- `package_map`: Package groups and extension aliases for this distribution and architecture
 - `repo_packages_default` / `repo_extra_packages_default`: Default repository package sets
 - `node_packages_default`: Default node packages to install
 - `infra_packages_default`: Infrastructure packages
@@ -153,7 +153,13 @@ Each vars file (`vars/<os_code>.<arch>.yml`) defines 9 OS-specific variables:
 - `pg_home_map`: PostgreSQL installation paths by major version/kernel
 - `syslog_path` / `node_tuned_profile_dir`: Platform log and tuned profile paths
 
-The package aliases cover PostgreSQL 15–18 on EL8 and 15–19 on EL9/10, Debian 12/13, and Ubuntu 22.04/24.04/26.04, on both `x86_64` and `aarch64`. The maps include `pg_local_cache` and `pg_policy`. Check the [extension matrix](https://pgext.cloud/matrix) for availability on each target. EL7 retains a legacy `x86_64` map.
+The package aliases cover PostgreSQL 15–18 on EL8 and 15–19 on EL9/10, Debian 12/13, and Ubuntu 22.04/24.04/26.04, on both `x86_64` and `aarch64`. EL7 retains a legacy `x86_64` map.
+
+Individual extension aliases are available on every supported platform. They use the catalog's package template when present and the conventional RPM or DEB name otherwise. An `N/A` comment means the [extension matrix](https://pgext.cloud/matrix) lists no builds for that platform. Versioned category groups include only available, visible packages. For example, `pg_strom` remains a valid alias even when hidden from `pg18-olap`.
+
+Generic extension groups such as `pgsql-olap` use the PostgreSQL 18 package list. Changing `pg_version` substitutes the major in package names but keeps that list. For other majors, use the versioned group, such as `pg19-olap`, to match the target's available extensions.
+
+Kafka uses `java-runtime` for a headless Java runtime. EL10 and Debian 13 use Java 21. Other supported platforms use Java 17. Install development tools separately if needed.
 
 China-region repository routes in these vars files now prefer Tencent Cloud
 for PGDG, operating-system, Docker, Grafana, Percona, and supported MongoDB

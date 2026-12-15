@@ -4,7 +4,7 @@
 # File      :   check-config.py
 # Desc      :   test inventory generation and validation offline
 # Ctime     :   2026-12-13
-# Mtime     :   2026-12-13
+# Mtime     :   2026-12-16
 # Path      :   bin/check-config.py
 # Deps      :   PyYAML, configure, bin/validate
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
@@ -118,6 +118,31 @@ class InventoryTest(unittest.TestCase):
             result = self.validate(yaml.safe_dump(changed))
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('pg-citus1 requires exactly one primary, found %d' % count, result.stdout)
+
+    def test_platform_package_aliases(self):
+        platforms = ROOT / 'roles/node_id/vars'
+        for os_code in ('el8', 'el9', 'el10', 'd12', 'd13', 'u22', 'u24', 'u26'):
+            java = 21 if os_code in ('el10', 'd13') else 17
+            runtime = ('java-%d-openjdk-headless' if os_code.startswith('el') else 'openjdk-%d-jre-headless') % java
+            for arch in ('x86_64', 'aarch64'):
+                path = platforms / f'{os_code}.{arch}.yml'
+                with self.subTest(platform=path.stem):
+                    aliases = yaml.safe_load(path.read_text())['package_map']
+                    self.assertEqual(aliases['java-runtime'], runtime)
+                    self.assertEqual(aliases['kafka-stack'].split(), ['kafka', 'kafka-exporter', 'jmx-exporter'])
+                    # Single aliases are portable even when a build is hidden or unavailable.
+                    for name in ('pg_ducklake', 'pg_strom', 'pg_table_range', 'codesystem', 'pg_lease',
+                                 'encsearch', 'db2_fdw', 'informix_fdw', 'debversion'):
+                        pattern = name + '_$v' if os_code.startswith('el') else 'postgresql-$v-' + name.replace('_', '-')
+                        self.assertEqual(aliases.get(name), pattern, name)
+                    if os_code != 'el8':
+                        ducklake = aliases['pg_ducklake'].replace('$v', '19')
+                        self.assertEqual(aliases['pg19-olap'].split().count(ducklake), 1, ducklake)
+                    for prefix in ('pgsql', 'pg15', 'pg16', 'pg17', 'pg18', 'pg19'):
+                        if prefix == 'pg19' and os_code == 'el8':
+                            continue
+                        version = '$v' if prefix == 'pgsql' else prefix[2:]
+                        self.assertNotIn(aliases['pg_strom'].replace('$v', version), aliases[prefix + '-olap'].split())
 
     def test_pg19_packages(self):
         config = yaml.safe_load((ROOT / 'conf/pg19.yml').read_text())['all']
