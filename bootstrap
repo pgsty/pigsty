@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 #==============================================================#
 # File      :   bootstrap
 # Desc      :   setup local repo & install boot utils
@@ -56,9 +57,9 @@ PKG_PATH=/var/tmp/pkg.tgz   # which pkg to be used ? (/var/tmp/pkg.tgz by defaul
 #--------------------------------------------------------------#
 __CN='\033[0m';__CK='\033[0;30m';__CR='\033[0;31m';__CG='\033[0;32m';
 __CY='\033[0;33m';__CB='\033[0;34m';__CM='\033[0;35m';__CC='\033[0;36m';__CW='\033[0;37m';
-function log_info() {  printf "[${__CG} OK ${__CN}] ${__CG}$*${__CN}\n";   }
-function log_warn() {  printf "[${__CY}WARN${__CN}] ${__CY}$*${__CN}\n";   }
-function log_error() { printf "[${__CR}FAIL${__CN}] ${__CR}$*${__CN}\n";   }
+function log_info() {  printf "[${__CG} OK ${__CN}] ${__CG}%s${__CN}\n" "$*"; }
+function log_warn() {  printf "[${__CY}WARN${__CN}] ${__CY}%s${__CN}\n" "$*"; }
+function log_error() { printf "[${__CR}FAIL${__CN}] ${__CR}%s${__CN}\n" "$*"; }
 function log_debug() { printf "[${__CB}HINT${__CN}] ${__CB}$*${__CN}\n"; }
 function log_input() { printf "[${__CM} IN ${__CN}] ${__CM}$*\n=> ${__CN}"; }
 function log_hint()  { printf "${__CB}$*${__CN}"; }
@@ -67,8 +68,8 @@ function log_hint()  { printf "${__CB}$*${__CN}"; }
 #--------------------------------------------------------------#
 # Param
 #--------------------------------------------------------------#
-PROG_NAME="$(basename $0)"
-PROG_DIR="$(cd $(dirname $0) && pwd)"
+PROG_NAME="$(basename "$0")"
+PROG_DIR="$(cd "$(dirname "$0")" && pwd)"
 PIGSTY_HOME="${PROG_DIR}"
 REPO_NAME=pigsty
 NGINX_HOME=/www
@@ -434,8 +435,7 @@ EOF
     fi
 
     # el7's existing repo may not working any more after EOL
-    sudo mkdir -p /etc/yum.repos.d/backup
-    sudo mv -f /etc/yum.repos.d/*.repo /etc/yum.repos.d/backup/ 2> /dev/null || true
+    backup_repo_files /etc/yum.repos.d/backup /etc/yum.repos.d/*.repo
     sudo mv -f "/tmp/el${releasever}.repo" "/etc/yum.repos.d/el${releasever}.repo"
 }
 
@@ -603,8 +603,8 @@ EOF
         if (( ${OS_VERSION} >= 8 )); then
           echo "module_hotfixes=1" >> /tmp/pigsty-local.repo
         fi
-        log_info "repo file = use /etc/yum.repos.d/pigsty-local.repo"
         sudo mv -f /tmp/pigsty-local.repo /etc/yum.repos.d/pigsty-local.repo
+        log_info "repo file = use /etc/yum.repos.d/pigsty-local.repo"
         return 0
     fi
 
@@ -620,18 +620,29 @@ EOF
 }
 
 
+# Ignore unmatched globs and absent files, but stop if a real backup fails.
+function backup_repo_files(){
+    local backup=$1 file
+    local files=()
+    shift
+    for file in "$@"; do
+        [[ -e "$file" || -L "$file" ]] || continue
+        files+=("$file")
+    done
+    if [[ ${#files[@]} -gt 0 ]]; then
+        sudo mkdir -p "$backup"
+        sudo mv -f "${files[@]}" "$backup/"
+        log_warn "old repos = moved to ${backup}"
+    fi
+}
+
 function remove_existing_repo(){
     if [[ ${REMOVE_REPO} == "yes" ]]; then
         if [[ ${OS_PACKAGE} == "rpm" ]]; then
-            log_warn "old repos = moved to /etc/yum.repos.d/backup"
-            sudo mkdir -p /etc/yum.repos.d/backup
-            sudo mv -f /etc/yum.repos.d/*.repo /etc/yum.repos.d/backup/ 2> /dev/null || true
+            backup_repo_files /etc/yum.repos.d/backup /etc/yum.repos.d/*.repo
         fi
         if [[ ${OS_PACKAGE} == "deb" ]]; then
-            log_warn "old repos = moved to /etc/apt/backup"
-            sudo mkdir -p /etc/apt/backup
-            sudo mv -f /etc/apt/sources.list.d/* /etc/apt/backup/ 2> /dev/null || true
-            sudo mv -f /etc/apt/sources.list     /etc/apt/backup/ 2> /dev/null || true
+            backup_repo_files /etc/apt/backup /etc/apt/sources.list.d/* /etc/apt/sources.list
             sudo rm -rf /tmp/pigsty-local.list;
         fi
     fi
@@ -775,6 +786,13 @@ function main(){
     # arg parsing
     while [ $# -gt 0 ]; do
         case $1 in
+            -r|--region|-p|--path|--pkg)
+                if [[ -z "$2" || "$2" == -* ]]; then
+                    echo "$0: missing value for $1" >&2
+                    exit 1
+                fi ;;
+        esac
+        case $1 in
             -h|--help)
                 echo './bootstrap [-r|--region <region>] [-p|--path|--pkg <path>] [-k|--keep]'
                 exit 0;;
@@ -787,6 +805,14 @@ function main(){
         esac
         shift
     done
+    if [[ $# -gt 0 ]]; then
+        echo "$0: unexpected positional argument" >&2
+        exit 1
+    fi
+    case "${REGION}" in
+        ""|default|china|europe) ;;
+        *) echo "$0: expected region default, china or europe" >&2; exit 1 ;;
+    esac
 
     log_hint "bootstrap pigsty ${PIGSTY_VERSION} begin\n"
     check_region          # region        = default
@@ -796,11 +822,11 @@ function main(){
     check_vendor_version  # release       = rocky / debian / ubuntu version = 8,9,12,22,24
     check_sudo            # current_user  = NOPASSWD sudo
     check_ssh             # current_user  = NOPASSWD ssh
-    check_repo || exit $? # create repo from pkg.tgz if exists
+    check_repo            # create repo from pkg.tgz if exists
     check_repo_file       # create local file repo file if repo exists
     check_utils           # check ansible sshpass and other utils installed
     log_info "bootstrap pigsty complete"
     log_hint "proceed with ./configure\n"
 }
 
-main $@
+main "$@"

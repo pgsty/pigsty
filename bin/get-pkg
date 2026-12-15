@@ -41,9 +41,9 @@ PKG_PATH=/var/tmp/pkg.tgz   # download path
 #--------------------------------------------------------------#
 __CN='\033[0m';__CK='\033[0;30m';__CR='\033[0;31m';__CG='\033[0;32m';
 __CY='\033[0;33m';__CB='\033[0;34m';__CM='\033[0;35m';__CC='\033[0;36m';__CW='\033[0;37m';
-function log_info() {  printf "[${__CG} OK ${__CN}] ${__CG}$*${__CN}\n";   }
-function log_warn() {  printf "[${__CY}WARN${__CN}] ${__CY}$*${__CN}\n";   }
-function log_error() { printf "[${__CR}FAIL${__CN}] ${__CR}$*${__CN}\n";   }
+function log_info() {  printf "[${__CG} OK ${__CN}] ${__CG}%s${__CN}\n" "$*"; }
+function log_warn() {  printf "[${__CY}WARN${__CN}] ${__CY}%s${__CN}\n" "$*"; }
+function log_error() { printf "[${__CR}FAIL${__CN}] ${__CR}%s${__CN}\n" "$*"; }
 function log_debug() { printf "[${__CB}HINT${__CN}] ${__CB}$*${__CN}\n";   }
 function log_hint()  { printf "${__CB}$*${__CN}"; }
 
@@ -141,13 +141,20 @@ function download_package() {
     fi
     log_info "downloading from ${mirror_type}..."
     
-    # use curl with follow redirects and fail on error
-    if curl -fSL "${url}" -o "${file_path}"; then
-        log_info "download completed: ${file_path}"
-    else
+    # Keep a previous package intact if the transfer fails or is interrupted.
+    if [[ -d "${file_path}" ]]; then
+        log_error "expected an archive filename: ${file_path}"
+        exit 1
+    fi
+    download_tmp=$(mktemp "${file_path}.XXXXXX") || exit 1
+    trap 'rm -f -- "${download_tmp}"' EXIT
+    if ! curl -fSL "${url}" -o "${download_tmp}" || [[ ! -s "${download_tmp}" ]]; then
         log_error "download failed from ${url}"
         exit 1
     fi
+    mv -f -- "${download_tmp}" "${file_path}" || exit 1
+    trap - EXIT
+    log_info "download completed: ${file_path}"
 }
 
 
@@ -157,6 +164,13 @@ function download_package() {
 function main() {
     # argument parsing
     while [ $# -gt 0 ]; do
+        case $1 in
+            -v|--version|-o|--os|-p|--path)
+                if [[ -z "$2" || "$2" == -* ]]; then
+                    echo "$0: missing value for $1" >&2
+                    exit 1
+                fi ;;
+        esac
         case $1 in
             -h|--help)
                 echo "bin/get-pkg [-v|--version <version>] [-c|--cdn] [-o|--os <os>] [-p|--path <path>]"
@@ -171,6 +185,10 @@ function main() {
         esac
         shift
     done
+    if [[ $# -gt 0 ]]; then
+        echo "$0: unexpected positional argument" >&2
+        exit 1
+    fi
 
     # ensure version starts with 'v'
     if [[ ! "${PIGSTY_VERSION}" =~ ^v ]]; then

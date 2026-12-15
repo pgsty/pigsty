@@ -1,5 +1,5 @@
 #!/bin/bash
-#set -uo pipefail
+set -e
 #==============================================================#
 # File      :   install
 # Desc      :   download & install pigsty src
@@ -32,13 +32,13 @@ if [[ -t 1 ]]; then
 else
     __CN='';__CB='';__CR='';__CG='';__CY='';__CB='';__CM='';__CC='';__CW='';
 fi
-function log_info()  { printf "[${__CG} OK ${__CN}] ${__CG}$*${__CN}\n"; }
-function log_warn()  { printf "[${__CY}WARN${__CN}] ${__CY}$*${__CN}\n"; }
-function log_error() { printf "[${__CR}FAIL${__CN}] ${__CR}$*${__CN}\n"; }
+function log_info()  { printf "[${__CG} OK ${__CN}] ${__CG}%s${__CN}\n" "$*"; }
+function log_warn()  { printf "[${__CY}WARN${__CN}] ${__CY}%s${__CN}\n" "$*"; }
+function log_error() { printf "[${__CR}FAIL${__CN}] ${__CR}%s${__CN}\n" "$*"; }
 function log_red()   { printf "[${__CR}WARN${__CN}] ${__CR}$*${__CN}\n"; }
 function log_debug() { printf "[${__CB}HINT${__CN}] ${__CB}$*${__CN}\n"; }
 function log_title() { printf "[${__CG}$1${__CN}] ${__CG}$2${__CN}\n";   }
-function log_hint()  { printf "${__CB}$*${__CN}\n"; }
+function log_hint()  { printf "${__CB}%s${__CN}\n" "$*"; }
 function log_line()  { printf "${__CM}[$*] ===========================================${__CN}\n"; }
 
 
@@ -75,49 +75,33 @@ log_info "version = ${VERSION} (from ${VERSION_FROM})"
 # Download
 #--------------------------------------------------------------#
 SRC_FILENAME="pigsty-${VERSION}.tgz"
-DOWNLOAD_TO="/tmp/${SRC_FILENAME}"
+DOWNLOAD_TO="${TMPDIR:-/tmp}/${SRC_FILENAME}"
 DOWNLOAD_URL="https://repo.pigsty.io/src/${SRC_FILENAME}"
 SECONDARY_SRC_URL="https://repo.pigsty.cc/src/${SRC_FILENAME}"
 
-# download file from url, if file already exists with same size, skip download
-function download_file(){
-    local data_url=$1
-    local data_file=$2
-
-    log_hint "curl -fSL ${data_url} -o ${data_file}"
-    # if file exists and have the exact same size, just use it and skip downloading
-    if [[ -f ${data_file} ]]; then
-        if [[ "$(uname)" == "Darwin" ]]; then
-            size=$(stat -f %z "${data_file}")
-        else
-            size=$(stat -c %s "${data_file}")
-        fi
-        curl_size=$(curl -fsLI ${data_url} | grep -i 'Content-Length' | awk '{print $2}' | tr -d '\r')
-        if [[ ${size} -eq ${curl_size} ]]; then
-        log_warn "tarball = ${data_file} exists, size = ${size}, use it"
-        #log_hint "rm -rf ${data_file};  # remove it to redownload source tarball"
-        return 0
-        fi
-    fi
-    curl -# -fSL ${data_url} -o ${data_file}
-    return $?
-}
-
-download_file "${DOWNLOAD_URL}" "${DOWNLOAD_TO}"
-if [[ $? -ne 0 ]]; then
+if [[ -d "${DOWNLOAD_TO}" ]]; then
+    log_error "expected an archive filename: ${DOWNLOAD_TO}"
+    exit 2
+fi
+# The same archive name and size do not guarantee identical contents.
+download_tmp=$(mktemp "${DOWNLOAD_TO}.XXXXXX")
+trap 'rm -f -- "${download_tmp}"' EXIT
+log_hint "curl -fSL ${DOWNLOAD_URL} -o ${DOWNLOAD_TO}"
+if ! curl -# -fSL "${DOWNLOAD_URL}" -o "${download_tmp}" || [[ ! -s "${download_tmp}" ]]; then
     log_error "fail to download pigsty source from ${DOWNLOAD_URL}"
     log_hint "check: https://pigsty.io/docs/setup"
     log_hint "alternative url: ${SECONDARY_SRC_URL}"
     exit 2
 fi
-log_info "md5sums = $(md5sum ${DOWNLOAD_TO})"
+mv -f -- "${download_tmp}" "${DOWNLOAD_TO}"
+trap - EXIT
+log_info "md5sums = $(md5sum "${DOWNLOAD_TO}")"
 
 
 #--------------------------------------------------------------#
 # Install
 #--------------------------------------------------------------#
 INSTALL_TO="${HOME}/pigsty"
-INSTALL_DIR=$(dirname ${INSTALL_TO})
 
 log_line "Install"
 if [[ $(whoami) == "root" ]]; then
@@ -127,12 +111,23 @@ fi
 # extract to home dir if ~/pigsty not exists
 if [[ ! -d ${INSTALL_TO} ]]; then
     log_info "install = ${INSTALL_TO}, from ${DOWNLOAD_TO}"
-    tar -xf "${DOWNLOAD_TO}" -C "${INSTALL_DIR}";
+    tar -xf "${DOWNLOAD_TO}" -C "${HOME}"
 else
-    log_warn "pigsty already installed on '${INSTALL_TO}', if you wish to overwrite:"
-    log_hint "sudo rm -rf /tmp/pigsty_bk; cp -r ${INSTALL_TO} /tmp/pigsty_bk; # backup old"
-    log_hint "sudo rm -rf /tmp/pigsty;    tar -xf ${DOWNLOAD_TO} -C /tmp/; # extract new"
-    log_hint "rsync -av --exclude='/pigsty.yml' --exclude='/files/pki/***' /tmp/pigsty/ ${INSTALL_TO}/; # rsync src"
+    log_warn "keeping the existing installation at ${INSTALL_TO}"
+    log_hint "downloaded archive: ${DOWNLOAD_TO}"
+    log_hint "back up pigsty.yml and files/pki/ before upgrading"
+fi
+
+if [[ ! -f "${INSTALL_TO}/bootstrap" || ! -x "${INSTALL_TO}/bootstrap" ]]; then
+    log_error "missing executable: ${INSTALL_TO}/bootstrap"
+    exit 1
+fi
+# Prerelease archives may carry only the base version in bootstrap.
+installed_version=$(sed -n 's/^PIGSTY_VERSION=//p' "${INSTALL_TO}/bootstrap")
+if [[ -z "${installed_version}" ||
+      ( "${installed_version}" != "${VERSION}" && "${installed_version}" != "${VERSION%%[-+]*}" ) ]]; then
+    log_error "expected ${VERSION} in ${INSTALL_TO}, found ${installed_version:-unknown version}"
+    exit 1
 fi
 
 
