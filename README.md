@@ -600,7 +600,7 @@ There are other pro, beta, or pilot modules, and there will be more coming in th
 ## Compatibility
 
 For new deployments, we recommend Rocky Linux 10.3 / 9.9, Debian 13.8 / 12.15, or Ubuntu 24.04.5 / 26.04.1.
-For an offline installation, match the host to the OS minor version listed for the archive. [**Offline packages**](https://pigsty.io/docs/setup/offline/)
+For an [**offline installation**](https://pigsty.io/docs/setup/offline/), download `pigsty-v4.7.0.tgz` and one of the 14 [**PG18 packages**](https://github.com/pgsty/pigsty/releases/tag/v4.7.0) matching your OS minor version and CPU architecture. Verify both files against [**SHA256SUMS**](https://github.com/pgsty/pigsty/releases/download/v4.7.0/SHA256SUMS) before transferring them. EL8 supports online installation only.
 
 Pigsty runs directly on bare Linux, and focuses on actively maintained mainstream LTS [**Linux Distributions**](https://pigsty.io/docs/ref/linux):
 
