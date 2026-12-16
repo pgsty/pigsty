@@ -5,13 +5,13 @@
 [![Version: v4.7.0](https://img.shields.io/badge/version-v4.7.0-slategray?style=flat&logo=cilium&logoColor=white)](https://github.com/pgsty/pigsty/releases)
 [![License: Apache-2.0](https://img.shields.io/github/license/pgsty/pigsty?logo=opensourceinitiative&logoColor=green&color=slategray)](https://pigsty.io/docs/about/license/)
 [![GitHub Stars](https://img.shields.io/github/stars/pgsty/pigsty?style=flat&logo=github&logoColor=black&color=slategray)](https://star-history.com/#pgsty/pigsty&Date)
-[![Extensions: 636](https://img.shields.io/badge/extensions-636-%233E668F?style=flat&logo=postgresql&logoColor=white&labelColor=3E668F)](https://pgext.cloud/?scope=packaged)
+[![Extensions: 637](https://img.shields.io/badge/extensions-637-%233E668F?style=flat&logo=postgresql&logoColor=white&labelColor=3E668F)](https://pgext.cloud/?scope=packaged)
 
-Enterprise-Grade Open-Source **PostgreSQL** Distribution with HA, PITR, IaC, Monitor, and 636 PG extensions.
+Enterprise-Grade Open-Source **PostgreSQL** Distribution with HA, PITR, IaC, Monitor, and 637 PG extensions.
 
 > "**P**ostgreSQL **I**n **G**reat **STY**le": **P**ostgres, **I**nfras, **G**raphics, **S**ervice, **T**oolbox, it's all **Y**ours.
 
-[Website](https://pigsty.io) | [DOCS](https://doc.pigsty.io) | [ORG](https://github.com/pgsty) | [PGSTY](https://pgsty.com) | [PGEXT](https://pgext.cloud) | [Public Demo](https://demo.pigsty.io) | [Blog](https://vonng.com/blog/) | [Discuss](https://github.com/orgs/pgsty/discussions) | [Support](https://pigsty.io/price) | [Release Notes](https://pigsty.io/docs/about/release) | [中文](https://pigsty.cc/)
+[Website](https://pigsty.io) | [DOCS](https://doc.pigsty.io) | [ORG](https://github.com/pgsty) | [PGSTY](https://pgsty.com) | [PGEXT](https://pgext.cloud) | [Public Demo](https://demo.pigsty.io) | [Blog](https://vonng.com/en/) | [Discuss](https://github.com/orgs/pgsty/discussions) | [Support](https://pigsty.io/price) | [Release Notes](https://pigsty.io/docs/about/release) | [中文](https://pigsty.cc/)
 
 [![banner](https://pigsty.io/img/pigsty/banner.png)](https://pigsty.io)
 
@@ -24,21 +24,21 @@ curl -fsSL https://repo.pigsty.io/get | bash -s v4.7.0
 
 ## Features
 
-- **Extensible**:   **636** [**PG Extensions**](https://pgext.cloud/?scope=packaged) & **13** [**PG Kernels**](https://pigsty.io/docs/pgsql/kernel) available, Packed for [**16 Linux Platforms**](https://pigsty.io/docs/ref/linux), Battery-Included.
+- **Extensible**:   **637** [**PG Extensions**](https://pgext.cloud/?scope=packaged) & **13** [**PG Kernels**](https://pigsty.io/docs/pgsql/kernel) available, Packed for [**16 Linux Platforms**](https://pigsty.io/docs/ref/linux), Battery-Included.
 - **Reliable**:     Self-healing [**HA**](https://pigsty.io/docs/concept/ha) clusters with pre-configured [**PITR**](https://pigsty.io/docs/pgsql/backup) and built-in [**ACL**](https://pigsty.io/docs/pgsql/config/acl), [**CA & SSL**](https://pigsty.io/docs/infra/admin/cert) secure best practice.
-- **Observable**:   SOTA monitoring for [**PG**](https://demo.pigsty.io/ui/d/pgrds-instance/pgrds-instance) / [**Infra**](https://pigsty.io/docs/infra) / [**Node**](https://pigsty.io/docs/node) based on the **Victoria** & **Grafana** stack: [**Demo**](https://demo.pigsty.io) & [**Gallery**](https://github.com/pgsty/pigsty/wiki/Gallery).
+- **Observable**:   SOTA monitoring for [**PG**](https://pigsty.io/docs/pgsql/monitor/) / [**Infra**](https://pigsty.io/docs/infra) / [**Node**](https://pigsty.io/docs/node) based on the **Victoria** & **Grafana** stack: [**Demo**](https://demo.pigsty.io) & [**Gallery**](https://github.com/pgsty/pigsty/wiki/Gallery).
 - **Scalable**:     Auto-routed & pooled customizable database [**Services**](https://pigsty.io/docs/pgsql/service) [**Access**](https://pigsty.io/docs/pgsql/service#access-service) with **haproxy**, **pgbouncer**, and **VIP**.
 - **Maintainable**: [**One-Cmd Deploy**](https://pigsty.io/docs/setup/install), [**Admin SOP**](https://pigsty.io/docs/pgsql/admin), **Auto-Tune**, **Local Repo**, [**IaC**](https://pigsty.io/docs/pgsql/config) and [**Vagrant**](https://pigsty.io/docs/deploy/vagrant) / [**Terraform**](https://pigsty.io/docs/deploy/terraform) support.
 - **Composable**:   Bonus [**Modules**](https://pigsty.io/docs/ref/module) such as [**Redis / Valkey**](https://pigsty.io/docs/redis), [**MinIO**](https://pigsty.io/docs/minio), [**Etcd**](https://pigsty.io/docs/etcd), [**Docker**](https://pigsty.io/docs/docker), [**DuckDB**](https://pigsty.io/docs/pilot/duckdb), [**Supabase**](https://pigsty.io/docs/app/supabase), [**& More**](https://pigsty.io/docs/ref/module).
 - **Controllable**: Self-sufficient [**Infra Closure**](https://pigsty.io/docs/infra), Cloud Neutral FOSS. Run on [**bare Linux**](https://pigsty.io/docs/ref/linux) without [**Docker & K8S**](https://vonng.com/en/db/db-in-k8s/).
 - **Affordable**:   Self-Hosting like a [**Pro**](https://pigsty.io/price/), without the cost of [**RDS**](https://vonng.com/en/cloud/rds/). Empowering Cloud-Exit for Ultra [**Cost Saving!**](https://pigsty.io/docs/about/compare/)
 
-You can even use many exotic [**PG Kernel Forks**](https://pigsty.io/docs/pgsql/kernel) as in-place replacement and wrap it as a full RDS service: 
+You can even use many exotic [**PG Kernel Forks**](https://pigsty.io/docs/pgsql/kernel) as in-place replacements and wrap them as full RDS services:
 
 [![POSTGRESQL](https://img.shields.io/badge/POSTGRESQL-3E668F?style=flat&logo=postgresql&labelColor=3E668F&logoColor=white)](https://pigsty.io/docs/pgsql/kernel/postgres)
 [![SUPABASE](https://img.shields.io/badge/SUPABASE-3FCF8E?style=flat&logo=supabase&labelColor=3FCF8E&logoColor=white)](https://pigsty.io/docs/app/supabase)
 [![CITUS](https://img.shields.io/badge/CITUS-21A368?style=flat&logo=postgresql&labelColor=21A368&logoColor=white)](https://pigsty.io/docs/pgsql/kernel/citus)
-[![MIMUS](https://img.shields.io/badge/MIMUS-2F5F8A?style=flat&logo=postgresql&labelColor=2F5F8A&logoColor=white)](conf/fork/mimus.yml)
+[![MIMUS](https://img.shields.io/badge/MIMUS-2F5F8A?style=flat&logo=postgresql&labelColor=2F5F8A&logoColor=white)](https://pigsty.io/docs/pgsql/kernel/mimus/)
 [![BABELFISH](https://img.shields.io/badge/BABELFISH-88A3CA?style=flat&logo=postgresql&labelColor=88A3CA&logoColor=black)](https://pigsty.io/docs/pgsql/kernel/babelfish)
 [![IVORYSQL](https://img.shields.io/badge/IVORYSQL-E8AC52?style=flat&logo=postgresql&labelColor=E8AC52&logoColor=black)](https://pigsty.io/docs/pgsql/kernel/ivorysql)
 [![OPENHALO](https://img.shields.io/badge/OPENHALO-66D9C6?style=flat&logo=mysql&labelColor=66D9C6&logoColor=black)](https://pigsty.io/docs/pgsql/kernel/openhalo)
@@ -54,10 +54,10 @@ You can even use many exotic [**PG Kernel Forks**](https://pigsty.io/docs/pgsql/
 
 |                            Kernel                            |           Key Feature           | Description                                      |
 |:------------------------------------------------------------:|:-------------------------------:|:-------------------------------------------------|
-|  [PostgreSQL](https://pigsty.io/docs/pgsql/kernel/postgres)  |      **Battery-Included**       | Original PGDG PostgreSQL with 636 extensions     |
-|       [Supabase](https://pigsty.io/docs/app/supabase)        |     **Backend as Service**      | BaaS over PostgreSQL, Firebase alternative       |
-|      [Citus](https://pigsty.io/docs/pgsql/kernel/citus)      |     **Horizontal Scaling**      | Distributive PostgreSQL via native extension     |
-|                 [Mimus](conf/fork/mimus.yml)                 |  **Multi-protocol PostgreSQL**  | PG19 with TDE/MySQL/MSSQL/MONGO Compatibility    |
+|  [PostgreSQL](https://pigsty.io/docs/pgsql/kernel/postgres)  |      **Battery-Included**       | Original PostgreSQL with 637 extensions         |
+|       [Supabase](https://pigsty.io/docs/app/supabase)        |    **Backend as a Service**     | BaaS over PostgreSQL, Firebase alternative       |
+|      [Citus](https://pigsty.io/docs/pgsql/kernel/citus)      |     **Horizontal Scaling**      | Distributive PostgreSQL via a native extension   |
+| [Mimus](https://pigsty.io/docs/pgsql/kernel/mimus/)       |  **Multi-protocol PostgreSQL**  | PG19 with TDE/MySQL/MSSQL/MONGO Compatibility    |
 |  [Babelfish](https://pigsty.io/docs/pgsql/kernel/babelfish)  |    **SQL Server Simulation**    | Microsoft SQL Server wire-compatibility          |
 |   [IvorySQL](https://pigsty.io/docs/pgsql/kernel/ivorysql)   |      **Oracle Simulation**      | Oracle Grammar and PL/SQL compatible             |
 |   [OpenHalo](https://pigsty.io/docs/pgsql/kernel/openhalo)   |      **MySQL Simulation**       | MySQL wire-protocol compatibility                |
@@ -69,7 +69,7 @@ You can even use many exotic [**PG Kernel Forks**](https://pigsty.io/docs/pgsql/
 |     [pgEdge](https://pigsty.io/docs/pgsql/kernel/pgedge)     |  **Multi-Master Distributive**  | Geo-Distributive multi-writer Postgres           |
 | [Cloudberry](https://pigsty.io/docs/pgsql/kernel/cloudberry) |     **MPP Data Warehouse**      | Greenplum 7 Apache OSS Fork                      |
 
-The [**636 packaged PostgreSQL extensions**](https://pgext.cloud/?scope=packaged) span multiple PostgreSQL versions and Linux distributions. Check the [package matrix](https://pgext.cloud/matrix) for availability on your target platform.
+The [**637 packaged PostgreSQL extensions**](https://pgext.cloud/?scope=packaged) span multiple PostgreSQL versions and Linux distributions. Check the [package matrix](https://pgext.cloud/matrix) for availability on your target platform.
 
 [![ecosystem](https://github.com/user-attachments/assets/c952441e-5ff7-4acb-aace-dd3021d28622)](https://pgext.cloud/)
 
@@ -95,10 +95,10 @@ Then [**configure**](https://pigsty.io/docs/concept/iac/configure) and run the [
 ```bash
 cd ~/pigsty
 ./configure -g    # generate config and random passwords
-./deploy.yml      # deploy everything on current node
+./deploy.yml      # deploy everything on the current node
 ```
 
-Finally, you will get a pigsty [**singleton node ready**](https://pigsty.io/docs/setup/install), with [**WebUI**](https://pigsty.io/docs/setup/webui) on port `80/443` and [**Postgres**](https://pigsty.io/docs/setup/pgsql) on port `5432`.
+Finally, you will get a pigsty [**singleton node ready**](https://pigsty.io/docs/setup/install), with [**WebUI**](https://pigsty.io/docs/setup/webui) on ports `80/443` and [**Postgres**](https://pigsty.io/docs/setup/pgsql) on port `5432`.
 
 For dev/testing purposes, you can also run Pigsty inside [**Docker**](https://pigsty.io/docs/setup/docker) containers: `cd docker; make launch`
 
@@ -108,20 +108,18 @@ For dev/testing purposes, you can also run Pigsty inside [**Docker**](https://pi
 
 <details><summary>Install with the pig CLI</summary><br>
 
-Then you can launch pigsty with `pig sty` sub command:
+Then you can launch pigsty with the `pig sty` sub command:
 
 ```bash
 curl -fsSL https://repo.pigsty.io/pig | bash # install pig
-pig sty init     # install latest pigsty src to ~/pigsty 
-pig sty boot     # install ansible and other dependencies
-pig sty conf     # auto-generate pigsty.yml config file
-pig sty deploy   # run the deploy.yml playbook
+pig sty setup        # install, bootstrap, and configure
+pig sty deploy       # deploy everything according to the inventory
 ```
 
 </details>
 
 
-<details><summary>Install with get script</summary><br>
+<details><summary>Install with the get script</summary><br>
 
 Install the v4.7.0 release explicitly:
 
@@ -165,7 +163,7 @@ Pigsty uses a [**modular**](https://pigsty.io/docs/concept/arch) design: you can
 
 [![NODE](https://img.shields.io/badge/NODE-%23FCC624?style=flat&logo=linux&labelColor=FCC624&logoColor=black)](https://pigsty.io/docs/node) Init node name, repo, pkg, NTP, ssh, admin, tune, expose services, collect logs & metrics.
 
-[![ETCD](https://img.shields.io/badge/ETCD-%23419EDA?style=flat&logo=etcd&labelColor=419EDA&logoColor=white)](https://pigsty.io/docs/etcd) Etcd cluster is used as a reliable distributed configuration store by PostgreSQL HA agents.
+[![ETCD](https://img.shields.io/badge/ETCD-%23419EDA?style=flat&logo=etcd&labelColor=419EDA&logoColor=white)](https://pigsty.io/docs/etcd) An Etcd cluster is used as a reliable distributed configuration store by PostgreSQL HA agents.
 
 You can compose them freely in a declarative manner. `INFRA` & `NODE` will suffice for host monitoring.
 `ETCD` and `PGSQL` are used for HA PG clusters; installing them on multiple nodes automatically forms HA clusters.
@@ -175,7 +173,7 @@ This gives you an out-of-the-box PostgreSQL singleton instance (`admin_ip:5432`)
 
 [![pigsty-arch](https://pigsty.io/img/pigsty/arch.png)](https://pigsty.io/docs/concept/arch)
 
-The node can be used as an admin controller to deploy & monitor more nodes & clusters. For example, you can install these **7** **OPTIONAL** [extension modules](https://pigsty.io/docs/ref/module#extension-modules) for advanced use cases:
+The node can be used as an admin controller to deploy & monitor more nodes & clusters. For example, you can install these **8** **OPTIONAL** [extension modules](https://pigsty.io/docs/ref/module#extension-modules) for advanced use cases:
 
 [![MinIO](https://img.shields.io/badge/MINIO-%23C72E49?style=flat&logo=minio&logoColor=white)](https://pigsty.io/docs/minio) S3-compatible object storage service; used as an optional central backup server for `PGSQL`.
 
@@ -183,22 +181,24 @@ The node can be used as an admin controller to deploy & monitor more nodes & clu
 
 [![Docker](https://img.shields.io/badge/DOCKER-%232496ED?style=flat&logo=docker&logoColor=white)](https://pigsty.io/docs/docker) Launch optional docker daemons to run other stateless parts besides Pigsty RDS.
 
-[![Juice](https://img.shields.io/badge/JUICE-%2300C853?style=flat&logo=infinityfree&logoColor=white)](https://pigsty.io/docs/juice) JuiceFS can mount S3/MinIO, and even PostgreSQL as a filesystem shared by multi users.
+[![Juice](https://img.shields.io/badge/JUICE-%2300C853?style=flat&logo=infinityfree&logoColor=white)](https://pigsty.io/docs/juice) JuiceFS can mount S3/Silo, and even PostgreSQL as a filesystem shared by multi users.
 
 [![Kafka](https://img.shields.io/badge/KAFKA-%23231F20?style=flat&logo=apachekafka&labelColor=231F20&logoColor=white)](https://pigsty.io/docs/kafka) Apache Kafka dynamic KRaft clusters with SASL/SCRAM, topics, ACLs, and monitoring.
 
 [![Vault](https://img.shields.io/badge/VAULT-%23000000?style=flat&logo=vault&logoColor=white)](https://pigsty.io/docs/vault) OpenBao provides secret storage and key management with TLS, Raft HA, snapshots, and monitoring.
 
+[![MYSQL](https://img.shields.io/badge/MYSQL-%234479A1?style=flat&logo=mysql&labelColor=4479A1&logoColor=white)](https://pigsty.io/docs/mysql) Deploy MySQL 8.4 LTS as a standalone instance or a three-node InnoDB Cluster.
+
 [![Vibe](https://img.shields.io/badge/VIBE-%23FF6B35?style=flat&logo=claude&logoColor=white)](https://pigsty.io/docs/vibe) Vibe coding environment with VS Code Server, JupyterLab, Node.js, and Claude Code.
 
-Of course, you can deploy different kinds of HA **PostgreSQL** clusters on multiple nodes, as much as you want.
+Of course, you can deploy different kinds of HA **PostgreSQL** clusters on multiple nodes, as many as you want.
 
 
 ----------------
 
 ## PostgreSQL RDS
 
-To deploy an [**additional**](https://pigsty.io/docs/deploy) 3-node HA Postgres cluster `pg-test`. Add the cluster [**definition**](https://github.com/pgsty/pigsty/blob/main/conf/ha/full.yml#L66) to the [**config inventory**](https://pigsty.io/docs/concept/iac/inventory):
+To deploy an [**additional**](https://pigsty.io/docs/deploy) 3-node HA Postgres cluster `pg-test`, Add the cluster [**definition**](https://github.com/pgsty/pigsty/blob/main/conf/ha/full.yml#L66) to the [**config inventory**](https://pigsty.io/docs/concept/iac/inventory):
 
 ```yaml 
 pg-test:
@@ -209,7 +209,7 @@ pg-test:
   vars: { pg_cluster: pg-test }
 ```
 
-The default config file is [`pigsty.yml`](https://github.com/pgsty/pigsty/blob/main/pigsty.yml) under pigsty home, add the snippet above to the `all.children.pg-test`,
+The default config file is [`pigsty.yml`](https://github.com/pgsty/pigsty/blob/main/pigsty.yml) under pigsty home, add the snippet above to the `all.children`,
 Then, create the cluster with built-in playbooks in one command:
 
 ```bash
@@ -219,17 +219,19 @@ bin/pgsql-add pg-test   # init pg-test cluster
 <details><summary>Example: Complex PostgreSQL Customization</summary><br>
 
 This config file provides a detailed example of a complex PostgreSQL cluster `pg-meta` with multiple 
-[databases](https://pigsty.io/docs/pgsql/config/db), [users](https://pigsty.io/docs/pgsql/config/user), and [service](https://pigsty.io/docs/pgsql/service) definition:
+[databases](https://pigsty.io/docs/pgsql/config/db), [users](https://pigsty.io/docs/pgsql/config/user), and a [service](https://pigsty.io/docs/pgsql/service) definition:
 
 ```yaml
 pg-meta:
   hosts: { 10.10.10.10: { pg_seq: 1, pg_role: primary , pg_offline_query: true } }
   vars:
     pg_cluster: pg-meta
-    pg_databases:                       # define business databases on this cluster, array of database definition
+    pg_extensions: [ postgis, timescaledb ]
+    pg_libs: 'timescaledb, pg_stat_statements, auto_explain'
+    pg_databases:                       # define business databases on this cluster, array of database definitions
       - name: meta                      # REQUIRED, `name` is the only mandatory field of a database definition
-        baseline: cmdb.sql              # optional, database sql baseline path, (relative path among ansible search path, e.g files/)
-        pgbouncer: true                 # optional, add this database to pgbouncer database list? true by default
+        baseline: cmdb.sql              # optional, initial setup only (cmdb.sql recreates the pigsty and pglog schemas)
+        pgbouncer: true                 # optional, add this database to the PgBouncer database list? true by default
         schemas: [pigsty]               # optional, additional schemas to be created, array of schema names
         extensions:                     # optional, additional extensions to be installed: array of `{name[,schema]}`
           - { name: postgis , schema: public }
@@ -237,25 +239,25 @@ pg-meta:
         comment: pigsty meta database   # optional, comment string for this database
         owner: postgres                # optional, database owner, postgres by default
         template: template1            # optional, which template to use, template1 by default
-        encoding: UTF8                 # optional, database encoding, UTF8 by default. (MUST same as template database)
-        locale: C                      # optional, database locale, C by default.  (MUST same as template database)
-        lc_collate: C                  # optional, database collate, C by default. (MUST same as template database)
-        lc_ctype: C                    # optional, database ctype, C by default.   (MUST same as template database)
+        encoding: UTF8                 # optional, database encoding, UTF8 by default. (must match template1)
+        locale: C                      # optional, database locale, C by default.  (must match template1)
+        lc_collate: C                  # optional, database collate, C by default. (must match template1)
+        lc_ctype: C                    # optional, database ctype, C by default.   (must match template1)
         tablespace: pg_default         # optional, default tablespace, 'pg_default' by default.
-        allowconn: true                # optional, allow connection, true by default. false will disable connect at all
-        revokeconn: false              # optional, revoke public connection privilege. false by default. (leave connect with grant option to owner)
-        register_datasource: true      # optional, register this database to grafana datasources? true by default
-        connlimit: -1                  # optional, database connection limit, default -1 disable limit
-        pool_auth_user: dbuser_meta    # optional, all connection to this pgbouncer database will be authenticated by this user
+        allowconn: true                # optional, allow connections, true by default
+        revokeconn: false              # optional, revoke CONNECT from PUBLIC, false by default
+        register_datasource: true      # optional, register this database as a Grafana data source? true by default
+        connlimit: -1                  # optional, database connection limit, default -1 (unlimited)
+        pool_auth_user: dbuser_meta    # optional, PgBouncer uses this role for auth_query when enabled
         pool_mode: transaction         # optional, pgbouncer pool mode at database level, default transaction
-        pool_size: 64                  # optional, pgbouncer pool size at database level, default 64
-        pool_reserve: 32               # optional, pgbouncer pool size reserve at database level, default 32
+        pool_size: 64                  # optional, pgbouncer pool size at database level, default 50
+        pool_reserve: 32               # optional, pgbouncer pool size reserve at database level, default 30
         pool_size_min: 0               # optional, pgbouncer pool size min at database level, default 0
         pool_connlimit: 100            # optional, max database connections at database level, default 100
         # shared parameters for CREATE DATABASE (shared with PostgreSQL)
-        is_template: false             # optional, mark this database as template? default false
+        is_template: false             # optional, mark this database as a template? default false
         strategy: wal_log              # optional (shared), PostgreSQL 15+, wal_log or file_copy
-        locale_provider: libc          # optional (shared), PostgreSQL 15+, icu or libc
+        # locale_provider: libc        # optional, inherit from template1 (Pigsty defaults to builtin on PG17+)
         icu_locale: ''                 # optional (shared), PostgreSQL 15+, ICU locale
         icu_rules: ''                  # optional (shared), PostgreSQL 16+, ICU rules
         builtin_locale: ''             # optional (shared), PostgreSQL 17+, builtin locale
@@ -265,25 +267,25 @@ pg-meta:
       - { name: kong     ,owner: dbuser_kong     ,revokeconn: true ,comment: kong the api gateway database }
       - { name: gitea    ,owner: dbuser_gitea    ,revokeconn: true ,comment: gitea meta database }
       - { name: wiki     ,owner: dbuser_wiki     ,revokeconn: true ,comment: wiki meta database }
-    pg_users:                           # define business users/roles on this cluster, array of user definition
+    pg_users:                           # define business users/roles on this cluster, array of user definitions
       - name: dbuser_meta               # REQUIRED, `name` is the only mandatory field of a user definition
         password: DBUser.Meta           # optional, password, can be a scram-sha-256 hash string or plain text
         login: true                     # optional, can log in, true by default  (new biz ROLE should be false)
-        superuser: false                # optional, is superuser? false by default
-        createdb: false                 # optional, can create database? false by default
-        createrole: false               # optional, can create role? false by default
+        superuser: false                # optional, is this a superuser? false by default
+        createdb: false                 # optional, can create databases? false by default
+        createrole: false               # optional, can create roles? false by default
         inherit: true                   # optional, can this role use inherited privileges? true by default
         replication: false              # optional, can this role do replication? false by default
         bypassrls: false                # optional, can this role bypass row level security? false by default
-        pgbouncer: true                 # optional, add this user to pgbouncer user-list? false by default (production user should be true explicitly)
-        connlimit: -1                   # optional, user connection limit, default -1 disable limit
-        expire_in: 3650                 # optional, now + n days when this role is expired (OVERWRITE expire_at)
-        expire_at: '2030-12-31'         # optional, YYYY-MM-DD 'timestamp' when this role is expired  (OVERWRITTEN by expire_in)
+        pgbouncer: true                 # optional, add this user to the PgBouncer user list? false by default
+        connlimit: -1                   # optional, user connection limit, default -1 (unlimited)
+        expire_in: 3650                 # optional, days until password expiration (overrides expire_at)
+        expire_at: '2030-12-31'         # optional, password expiration date, YYYY-MM-DD (overridden by expire_in)
         comment: pigsty admin user      # optional, comment string for this user/role
-        roles: [dbrole_admin]           # optional, belonged roles. default roles are: dbrole_{admin,readonly,readwrite,offline}
+        roles: [dbrole_admin]           # optional, role memberships, built-in roles include dbrole_{admin,readonly,readwrite,offline}
         parameters: {}                  # optional, role level parameters with `ALTER ROLE SET`
         pool_mode: transaction          # optional, pgbouncer pool mode at user level, transaction by default
-        pool_connlimit: -1              # optional, max database connections at user level, default -1 disable limit
+        pool_connlimit: 0               # optional, max server connections per user, default 100 (0 for unlimited)
         # shared parameters for CREATE ROLE (shared with PostgreSQL)
         # roles can also be defined in extended format for fine-grained control (PostgreSQL 16+)
         # roles:
@@ -299,16 +301,16 @@ pg-meta:
       - {name: dbuser_kong     ,password: DBUser.Kong     ,pgbouncer: true ,roles: [dbrole_admin]    ,comment: admin user for kong api gateway   }
       - {name: dbuser_gitea    ,password: DBUser.Gitea    ,pgbouncer: true ,roles: [dbrole_admin]    ,comment: admin user for gitea service      }
       - {name: dbuser_wiki     ,password: DBUser.Wiki     ,pgbouncer: true ,roles: [dbrole_admin]    ,comment: admin user for wiki.js service    }
-    pg_services:                        # extra services in addition to pg_default_services, array of service definition
-      # standby service will route {ip|name}:5435 to sync replica's pgbouncer (5435->6432 standby)
+    pg_services:                        # extra services in addition to pg_default_services, array of service definitions
+      # route port 5435 to a synchronous standby via PgBouncer, with the inventory primary as backup
       - name: standby                   # required, service name, the actual svc name will be prefixed with `pg_cluster`, e.g: pg-meta-standby
-        port: 5435                      # required, service exposed port (work as kubernetes service node port mode)
-        ip: "*"                         # optional, service bind ip address, `*` for all ip by default
+        port: 5435                      # required, service port exposed on each node
+        ip: "*"                         # optional, service bind address, `*` for all IPs by default
         selector: "[]"                  # required, service member selector, use JMESPath to filter inventory
         dest: default                   # optional, destination port, default|postgres|pgbouncer|<port_number>, 'default' by default
-        check: /sync                    # optional, health check url path, / by default
+        check: /read-only-sync          # optional, health check url path, / by default
         backup: "[? pg_role == `primary`]"  # backup server selector
-        maxconn: 3000                   # optional, max allowed front-end connection
+        maxconn: 3000                   # optional, max allowed front-end connections
         balance: roundrobin             # optional, haproxy load balance algorithm (roundrobin by default, other: leastconn)
         #options: 'inter 3s fastinter 1s downinter 5s rise 3 fall 3 on-marked-down shutdown-sessions slowstart 30s maxconn 3000 maxqueue 128 weight 100'
     pg_hba_rules:
@@ -316,7 +318,7 @@ pg-meta:
     pg_vip_enabled: true
     pg_vip_address: 10.10.10.2/24
     # pg_sans: ['writer.example.net', '203.0.113.10', '2001:db8::10']  # extra TLS identities used by clients
-    pg_crontab:  # make a full backup 1 am everyday
+    pg_crontab:  # make a full backup at 1 am every day
       - '00 01 * * * /pg/bin/pg-backup full'
 
 ```
@@ -344,7 +346,7 @@ The cluster keeps serving as long as **ANY** instance survives, with excellent [
 Pigsty is highly customizable. You can describe the entire database and infra deployment with [**406 params**](https://pigsty.io/docs/ref/param/) in a single config file and materialize them with one command.
 There are many built-in config [**templates**](https://pigsty.io/docs/concept/iac/template).
 
-<details><summary>Example: Sandbox (4-node) with two PG cluster</summary><br>
+<details><summary>Example: Sandbox (4-node) with two PG clusters</summary><br>
 
 The [`conf/ha/full.yml`](https://github.com/pgsty/pigsty/blob/main/conf/ha/full.yml) utilizes four nodes to deploy two PostgreSQL clusters, `pg-meta` and `pg-test`:
 
@@ -366,8 +368,8 @@ pg-meta:
 # pgsql 3 node ha cluster: pg-test
 pg-test:
   hosts:
-    10.10.10.11: { pg_seq: 1, pg_role: primary }   # primary instance, leader of cluster
-    10.10.10.12: { pg_seq: 2, pg_role: replica }   # replica instance, follower of leader
+    10.10.10.11: { pg_seq: 1, pg_role: primary }   # primary instance, leader of the cluster
+    10.10.10.12: { pg_seq: 2, pg_role: replica }   # replica instance, follower of the leader
     10.10.10.13: { pg_seq: 3, pg_role: replica, pg_offline_query: true } # replica with offline access
   vars:
     pg_cluster: pg-test           # define pgsql cluster name
@@ -445,7 +447,7 @@ pg-meta:      # 3 instance postgres cluster `pg-meta`
       - {user: 'all'        ,db: all         ,addr: intra     ,auth: ssl   ,title: 'allow all user intra access with pwd'  ,order: 400}
 
 # OPTIONAL delayed cluster for pg-meta (uncomment to add a 4th delayed node)
-#pg-meta-delay:                    # delayed instance for pg-meta (1 hour ago)
+#pg-meta-delay:                    # delayed instance for pg-meta (1-hour delay)
 #  hosts: { 10.10.10.13: { pg_seq: 1, pg_role: primary, pg_upstream: 10.10.10.10, pg_delay: 1h } }
 #  vars: { pg_cluster: pg-meta-delay }
 ```
@@ -496,10 +498,10 @@ pg-citus:
 </details>
 
 
-You can deploy different kinds of PostgreSQL instance such as [`primary`](https://pigsty.io/docs/pgsql/config/cluster#primary), [`replica`](https://pigsty.io/docs/pgsql/config/cluster#replica), [`offline`](https://pigsty.io/docs/pgsql/config/cluster#offline), [`delayed`](https://pigsty.io/docs/pgsql/config/cluster#delayed), [`sync standby`](https://pigsty.io/docs/pgsql/config/cluster#sync-standby), etc.,
+You can deploy different kinds of PostgreSQL instances such as [`primary`](https://pigsty.io/docs/pgsql/config/cluster#primary), [`replica`](https://pigsty.io/docs/pgsql/config/cluster#replica), [`offline`](https://pigsty.io/docs/pgsql/config/cluster#offline), [`delayed`](https://pigsty.io/docs/pgsql/config/cluster#delayed-cluster), [`sync standby`](https://pigsty.io/docs/pgsql/config/cluster#sync-standby), etc.,
 and customize each deployment with [**config templates**](https://pigsty.io/docs/concept/iac/template) and [**extensions**](https://pgext.cloud/?scope=packaged).
 
-You can define [**Users**](https://pigsty.io/docs/pgsql/config/user), [**Databases**](https://pigsty.io/docs/pgsql/config/db), [**Service**](https://pigsty.io/docs/pgsql/service), [**HBAs**](https://pigsty.io/docs/pgsql/config/hba) and other entities with code and provision them in one pass.
+You can define [**Users**](https://pigsty.io/docs/pgsql/config/user), [**Databases**](https://pigsty.io/docs/pgsql/config/db), [**Services**](https://pigsty.io/docs/pgsql/service), [**HBAs**](https://pigsty.io/docs/pgsql/config/hba) and other entities with code and provision them in one pass.
 
 --------
 
@@ -528,7 +530,7 @@ pg-meta:
   vars:
     pg_cluster: pg-meta
     pg_users:
-      # supabase roles: anon, authenticated, dashboard_user
+      # supabase roles: anon, authenticated, dashboard_user, service_role
       - { name: anon           ,login: false }
       - { name: authenticated  ,login: false }
       - { name: dashboard_user ,login: false ,replication: true ,createdb: true ,createrole: true }
@@ -580,8 +582,8 @@ pg-meta:
       - { user: all ,db: _supabase ,addr: intra         ,auth: pwd ,title: 'allow supabase internal access from intranet'    ,order: 50 }
       - { user: all ,db: _supabase ,addr: 172.16.0.0/12 ,auth: pwd ,title: 'allow internal access from local docker networks' ,order: 50 }
     pg_crontab:
-      - '00 01 * * * /pg/bin/pg-backup full'  # make a full backup every 1am
-      - '*  *  * * * /pg/bin/supa-kick'       # kick supabase _analytics lag per minute: https://github.com/pgsty/pigsty/issues/581
+      - '00 01 * * * /pg/bin/pg-backup full'  # make a full backup at 1 am every day
+      - '*  *  * * * /pg/bin/supa-kick'       # update _analytics.users once a minute: https://github.com/pgsty/pigsty/issues/581
 ```
 
 ![Supabase Studio](https://pigsty.io/img/pigsty/supabase.webp)
@@ -590,19 +592,15 @@ pg-meta:
 
 There are other pro, beta, or pilot modules, and there will be more coming in the future:
 
-[![SUPABASE](https://img.shields.io/badge/SUPABASE-%233FCF8E?style=flat&logo=supabase&labelColor=3FCF8E&logoColor=white)](https://pigsty.io/docs/app/supabase) [![MYSQL](https://img.shields.io/badge/MYSQL-%234479A1?style=flat&logo=mysql&labelColor=4479A1&logoColor=white)](https://pigsty.io/docs/mysql) [![DUCKDB](https://img.shields.io/badge/DUCKDB-%23FFF000?style=flat&logo=duckdb&labelColor=FFF000&logoColor=black)](https://pigsty.io/docs/pilot/duckdb) [![KUBE](https://img.shields.io/badge/KUBE-%23326CE5?style=flat&logo=kubernetes&labelColor=326CE5&logoColor=white)](https://pigsty.io/docs/pilot/kube) [![CONSUL](https://img.shields.io/badge/CONSUL-%23F24C53?style=flat&logo=consul&labelColor=F24C53&logoColor=white)](https://pigsty.io/docs/pilot/consul) [![JUPYTER](https://img.shields.io/badge/JUPYTER-%23F37626?style=flat&logo=jupyter&labelColor=F37626&logoColor=white)](https://pigsty.io/docs/vibe/)
+[![SUPABASE](https://img.shields.io/badge/SUPABASE-%233FCF8E?style=flat&logo=supabase&labelColor=3FCF8E&logoColor=white)](https://pigsty.io/docs/app/supabase) [![DUCKDB](https://img.shields.io/badge/DUCKDB-%23FFF000?style=flat&logo=duckdb&labelColor=FFF000&logoColor=black)](https://pigsty.io/docs/pilot/duckdb) [![KUBE](https://img.shields.io/badge/KUBE-%23326CE5?style=flat&logo=kubernetes&labelColor=326CE5&logoColor=white)](https://pigsty.io/docs/pilot/kube) [![CONSUL](https://img.shields.io/badge/CONSUL-%23F24C53?style=flat&logo=consul&labelColor=F24C53&logoColor=white)](https://pigsty.io/docs/pilot/consul) [![JUPYTER](https://img.shields.io/badge/JUPYTER-%23F37626?style=flat&logo=jupyter&labelColor=F37626&logoColor=white)](https://pigsty.io/docs/vibe/)
 
 
 ----------------
 
 ## Compatibility
 
-The v4.7.0 release baseline is PostgreSQL **18.7** and [PIG 1.13.0](https://github.com/pgsty/pig/releases/tag/v1.13.0).
-The [PGEXT catalog](https://pgext.cloud/?scope=packaged) lists **636** packaged PostgreSQL extensions.
-PostgreSQL inventory parameters select the major version (`pg_version: 18`); package repositories supply minor updates.
-
-For new deployments, we recommend Rocky Linux 10.3 / 9.9, Debian 13.8 / 12.15, or Ubuntu 22.04.5 / 24.04.5 / 26.04.1.
-For an offline installation, match the host to the OS minor version listed for the archive. [Offline packages](https://pigsty.io/docs/setup/offline/)
+For new deployments, we recommend Rocky Linux 10.3 / 9.9, Debian 13.8 / 12.15, or Ubuntu 24.04.5 / 26.04.1.
+For an offline installation, match the host to the OS minor version listed for the archive. [**Offline packages**](https://pigsty.io/docs/setup/offline/)
 
 Pigsty runs directly on bare Linux, and focuses on actively maintained mainstream LTS [**Linux Distributions**](https://pigsty.io/docs/ref/linux):
 
@@ -610,6 +608,7 @@ Pigsty runs directly on bare Linux, and focuses on actively maintained mainstrea
 |:--------:|-------------------------|---------|:---------------------------------------------------:|:-----------------------------------------------------:|
 | **EL10** | RHEL / Rocky / Alma 10  | 10.3    | [`el10.x86_64`](roles/node_id/vars/el10.x86_64.yml) | [`el10.aarch64`](roles/node_id/vars/el10.aarch64.yml) |
 | **EL9**  | RHEL / Rocky / Alma 9   | 9.9     |  [`el9.x86_64`](roles/node_id/vars/el9.x86_64.yml)  |  [`el9.aarch64`](roles/node_id/vars/el9.aarch64.yml)  |
+| **EL8**  | RHEL / Rocky / Alma 8   | 8.10    |  [`el8.x86_64`](roles/node_id/vars/el8.x86_64.yml)  |  [`el8.aarch64`](roles/node_id/vars/el8.aarch64.yml)  |
 | **U26**  | Ubuntu 26.04 (resolute) | 26.04.1 |  [`u26.x86_64`](roles/node_id/vars/u26.x86_64.yml)  |  [`u26.aarch64`](roles/node_id/vars/u26.aarch64.yml)  |
 | **U24**  | Ubuntu 24.04 (noble)    | 24.04.5 |  [`u24.x86_64`](roles/node_id/vars/u24.x86_64.yml)  |  [`u24.aarch64`](roles/node_id/vars/u24.aarch64.yml)  |
 | **U22**  | Ubuntu 22.04 (jammy)    | 22.04.5 |  [`u22.x86_64`](roles/node_id/vars/u22.x86_64.yml)  |  [`u22.aarch64`](roles/node_id/vars/u22.aarch64.yml)  |

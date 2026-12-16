@@ -137,18 +137,34 @@ and OS archives are in place, run
 the manifests on the control node. This skips fact gathering on the build hosts.
 `SHA256SUMS` and `checksums` are identical regular files. To verify an archive
 set, run `sha256sum -c SHA256SUMS` or `shasum -a 256 -c SHA256SUMS` there.
-Consumers of the previous MD5 `checksums` format must switch to SHA-256.
+Offline package consumers must use SHA-256. The separate `/src/checksums`
+on the download mirrors still uses MD5 for PIG compatibility.
+
+If the bundles include source, compare each embedded archive with the final
+source **before** generating the manifests. A matching outer checksum alone
+cannot detect an earlier build packaged under the same filename. Run this in
+the v4.7.0 output directory on Linux.
+
+```bash
+(
+  set -eo pipefail
+  for pkg in pigsty-pkg-v4.7.0.*.tgz; do
+    tar -xOzf "$pkg" pigsty/pigsty-v4.7.0.tgz | cmp - pigsty-v4.7.0.tgz
+  done
+)
+```
 
 ### Examples by Platform
 
 | Platform     | Output Filename                                 |
 |--------------|-------------------------------------------------|
 | EL9 x86_64   | `dist/v4.7.0/pigsty-pkg-v4.7.0.el9.x86_64.tgz`  |
-| EL8 aarch64  | `dist/v4.7.0/pigsty-pkg-v4.7.0.el8.aarch64.tgz` |
+| EL10 aarch64 | `dist/v4.7.0/pigsty-pkg-v4.7.0.el10.aarch64.tgz` |
 | Ubuntu 22.04 | `dist/v4.7.0/pigsty-pkg-v4.7.0.u22.x86_64.tgz`  |
 | Ubuntu 24.04 | `dist/v4.7.0/pigsty-pkg-v4.7.0.u24.x86_64.tgz`  |
 | Ubuntu 26.04 | `dist/v4.7.0/pigsty-pkg-v4.7.0.u26.x86_64.tgz`  |
 | Debian 12    | `dist/v4.7.0/pigsty-pkg-v4.7.0.d12.x86_64.tgz`  |
+| Debian 13    | `dist/v4.7.0/pigsty-pkg-v4.7.0.d13.aarch64.tgz` |
 
 ### Tarball Contents
 

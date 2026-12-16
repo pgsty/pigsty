@@ -107,6 +107,9 @@ can name a development image independently:
 make build TAG=dev
 ```
 
+To include [PIG 1.14.1](https://pig.pgsty.com/release/pig-1.14.1/) in a local image, run
+`make build TAG=dev PIG_VERSION=1.14.1`. The build uses the standalone DEB for the selected architecture.
+
 Pull request CI uses the same source packaging step, so it can build a candidate
 before its release tarball is published. For a direct Docker build, run
 `make source` first and pass matching `VERSION` (without `v`) and `PIG_VERSION`

@@ -310,6 +310,11 @@ pg_rto_plan:  # [ttl, loop, retry, start, margin, inter, fastinter, downinter, r
 | 8     | `rise`                  | HAProxy   | Successful checks to mark UP         |
 | 9     | `fall`                  | HAProxy   | Failed checks to mark DOWN           |
 
+After a HAProxy reload, restart, or membership change, a new write connection
+can reach a replica before role checks settle. Verify write transactions on
+fresh connections through the application endpoint. Check for read-only
+errors (`25006`) as well as connection failures.
+
 On new clusters, `pg_default_roles` sets `pg_stat_statements.track` to `none`
 for the dedicated `dbuser_monitor` login. Keep this setting when overriding
 the default roles. See [Query Statistics](../pg_monitor/README.md#query-statistics)
@@ -338,6 +343,11 @@ step outside check mode. Fix the cause and retry only these tasks.
 A successful initial backup writes `/etc/pgbackrest/initial.done` to prevent
 repeat runs. `[DONE]` only summarizes the current run. Verify the repository
 with `pig pb info` on the primary even if no warning appeared.
+After a major upgrade, the old marker can suppress the first backup of the
+new cluster. Take a full backup explicitly, check the database system
+identifier, and test a restore in isolation. Preserve the old backup chain
+for rollback. When moving to a new repository, retain timeline history and
+the WAL needed for the intended recovery target.
 
 On Percona TDE and Mimus, `pgbackrest_tde_wal: true` decrypts WAL before
 archiving and re-encrypts it on restore. Protect the repository separately.

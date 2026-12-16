@@ -10,7 +10,7 @@
 
 ## Overview
 
-The `pg_migration` role generates migration scripts and documentation for performing **zero-downtime database migration** between PostgreSQL clusters using **logical replication**.
+The `pg_migration` role generates scripts and instructions for migrating between PostgreSQL clusters with **logical replication**. Plan a pause in application writes for the final synchronization and cutover.
 
 This role does NOT perform the migration automatically. Instead, it generates:
 
@@ -130,7 +130,7 @@ All artifacts are generated under `<context_dir>/<src_cls>.<src_db>/` (with `dat
 | `copy-schema`   | Dump schema (`pg_dump -Oscx`) from `SRCPG` and apply to `DSTPG`       |
 | `copy-seq`      | Synchronize sequence values (with optional offset argument)           |
 | `copy-progress` | Monitor logical replication sync states on `DSTPG`                    |
-| `copy-diff`     | Compare both sequence values and table row counts between clusters    |
+| `copy-diff`     | Compare row counts and review SQL errors separately                   |
 
 ### Logical Replication
 
@@ -185,8 +185,8 @@ All artifacts are generated under `<context_dir>/<src_cls>.<src_db>/` (with `dat
 4. **Publication**: Create explicit table publication on source (`create-pub`)
 5. **Subscription**: Create subscription on destination to replicate data (`create-sub`)
 6. **Initial Sync**: Wait for logical replication tables to reach `r` (ready) state (`copy-progress`)
-7. **Verify**: Compare sequence values and row counts between source and destination (`copy-diff`)
-8. **Switchover**: Stop source writes, sync sequences (`copy-seq`), re-verify, and redirect traffic
+7. Stop source writes and wait for replication to catch up. Compare row counts and investigate any SQL errors from `copy-diff`.
+8. Review the generated sequence plan, reconcile sequence state, and verify the first application write on the destination before redirecting traffic.
 9. **Cleanup**: Remove subscription and publication (`drop-sub`, `drop-pub`)
 
 
@@ -196,7 +196,8 @@ All artifacts are generated under `<context_dir>/<src_cls>.<src_db>/` (with `dat
 - Tables must have primary keys or replica identity
 - Large objects (LOBs) are not replicated
 - DDL changes during migration require manual handling
-- Sequences require manual synchronization at cutover
+- Verify sequences independently at cutover. `copy-diff` calls `currval()` in fresh sessions, so both queries can fail and yield identical empty output.
+- `copy-seq` skips null `pg_sequences.last_value` entries and uses two-argument `setval()`. Check `last_value`, `is_called`, and the increment for each sequence, including descending and restarted sequences. A positive offset can still cause duplicate keys. Rehearse the first write on an isolated copy.
 
 
 ## See Also
