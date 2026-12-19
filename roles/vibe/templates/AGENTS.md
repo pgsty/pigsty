@@ -48,7 +48,7 @@ Config docs: https://pigsty.io/docs/setup/config/
 
 ## PostgreSQL
 
-Cluster `{{ pg_cluster | default('pg-meta') }}` uses PG {{ pg_version | default(18) }}. Check the [extension catalog](https://pgext.cloud) for packages available for this version and platform.
+Cluster `{{ pg_cluster | default('pg-meta') }}` uses PG {{ pg_version | default(19) }}. Check the [extension catalog](https://pgext.cloud) for packages available for this version and platform.
 
 ```bash
 psql 'postgres://{{ pg_admin_username | default('dbuser_dba') }}:{{ pg_admin_password | default('DBUser.DBA') }}@127.0.0.1/postgres'  # admin

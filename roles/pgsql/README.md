@@ -244,7 +244,7 @@ group exists and is non-empty.
 
 | Variable               | Default                     | Description                                          |
 |------------------------|-----------------------------|------------------------------------------------------|
-| `pg_version`           | `18`                        | PostgreSQL major version (`15..19`, `15..18` on EL8) |
+| `pg_version`           | `19`                        | PostgreSQL major version (`15..19`)                  |
 | `pg_packages`          | `[pgsql-main pgsql-common]` | Packages to install                                  |
 | `pg_extensions`        | `[]`                        | Extensions to install                                |
 | `pg_dbsu`              | `postgres`                  | Database superuser name                              |
@@ -252,7 +252,7 @@ group exists and is non-empty.
 | `pg_dbsu_sudo`         | `limit`                     | Sudo privilege level                                 |
 | `pg_dbsu_ssh_exchange` | `true`                      | Exchange dbsu SSH keys within the cluster            |
 
-> The role defaults to `pg_version: 18`. The `conf/fork/*` templates select PG 19 for IvorySQL 6 and Percona TDE, and PG 17 for PolarDB. OpenHalo and [Mimus](../../conf/fork/mimus.yml) require PG 19 on a platform with the corresponding kernel package.
+> The role defaults to `pg_version: 19`. Pin `pg_version: 18` for existing PG18 clusters. The [template matrix](../../conf/README.md#postgresql-versions) lists kernel and template restrictions.
 
 ### Bootstrap
 

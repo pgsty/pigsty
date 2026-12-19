@@ -98,7 +98,7 @@ COMMENT ON ROLE "{{ user.name }}" IS 'business user {{ user.name | replace("'", 
 -- admin/set/inherit: true → WITH xxx TRUE | false → REVOKE xxx OPTION | null → no-op
 -- set/inherit require PostgreSQL 16+, ignored on earlier versions with warning
 {% if user.roles is defined and user.roles %}
-{% set pg_ver = pg_version | default(18) | int %}
+{% set pg_ver = pg_version | default(19) | int %}
 {% set member = user.name %}
 {% for r in user.roles %}
 {% set role = {'name': r} if r is string else r %}

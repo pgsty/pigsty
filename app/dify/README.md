@@ -10,7 +10,7 @@ The Innovation Engine for GenAI Applications, Dify is an open-source LLM app dev
   per-service `.env` files. This template keeps a single `.env`, which `app.yml`
   updates from `apps.dify.conf`, and carries the required defaults in
   `docker-compose.yml`; it does not use upstream's `envs/` directory.
-- The [Dify inventory](../../conf/app/dify.yml) selects PostgreSQL 18.
+- The [Dify inventory](../../conf/app/dify.yml) selects PostgreSQL 19.
 - Hold [1.21.0](https://github.com/langgenius/dify/releases/tag/1.21.0) for PostgreSQL.
   On 2026-12-12 a fresh PostgreSQL 18.7 database reached Alembic head
   `b7e4c9a21f58`. API setup and the Socket.IO handshake worked, but the

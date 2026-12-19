@@ -76,7 +76,7 @@ The [**637 packaged PostgreSQL extensions**](https://pgext.cloud/?scope=packaged
 
 ## Get Started
 
-[![Postgres: 18.7](https://img.shields.io/badge/PostgreSQL-18.7-%233E668F?style=flat&logo=postgresql&labelColor=3E668F&logoColor=white)](https://pigsty.io/docs/pgsql)
+[![Postgres: 19](https://img.shields.io/badge/PostgreSQL-19.0-%233E668F?style=flat&logo=postgresql&labelColor=3E668F&logoColor=white)](https://pigsty.io/docs/pgsql)
 [![Linux](https://img.shields.io/badge/Linux-AMD64-%23FCC624?style=flat&logo=linux&labelColor=FCC624&logoColor=black)](https://pigsty.io/docs/node)
 [![Linux](https://img.shields.io/badge/Linux-ARM64-%23FCC624?style=flat&logo=linux&labelColor=FCC624&logoColor=black)](https://pigsty.io/docs/node)
 [![EL Support: 9/10](https://img.shields.io/badge/EL-9/10-red?style=flat&logo=redhat&logoColor=red)](https://pigsty.io/docs/ref/linux#el)
@@ -574,7 +574,7 @@ pg-meta:
     # supabase required extensions
     pg_libs: 'timescaledb, supabase_vault, plpgsql, plpgsql_check, pg_cron, pg_net, pg_stat_statements, auto_explain, pg_wait_sampling, pg_tle, plan_filter'
     #pg_secret_key: ''  # 64-hex-char root key for supabase_vault (`openssl rand -hex 32`), sha256(pg_cluster) by default
-    pg_extensions: [ pg18-main ,pg18-time ,pg18-gis ,pg18-rag ,pg18-fts ,pg18-olap ,pg18-feat ,pg18-lang ,pg18-type ,pg18-util ,pg18-func ,pg18-admin ,pg18-stat ,pg18-sec ,pg18-fdw ,pg18-sim ,pg18-etl]
+    pg_extensions: [ pg19-main ,pg19-time ,pg19-gis ,pg19-rag ,pg19-fts ,pg19-olap ,pg19-feat ,pg19-lang ,pg19-type ,pg19-util ,pg19-func ,pg19-admin ,pg19-stat ,pg19-sec ,pg19-fdw ,pg19-sim ,pg19-etl]
     pg_parameters: { cron.database_name: postgres }
     pg_hba_rules: # supabase hba rules, require access from docker networks
       - { user: all ,db: postgres  ,addr: intra         ,auth: pwd ,title: 'allow supabase access from intranet'    ,order: 50 }

@@ -117,19 +117,11 @@ function check_version(){
     local mode
     mode=$(resolve_conf_mode "${MODE:-meta}")
     if [[ -z "${PGVER}" ]]; then
-        if [[ "${SKIP}" != "true" && "${OS_PACKAGE}" == "rpm" && "${OS_VERSION}" == "8" ]]; then
-            case "${mode}" in
-                pg19|fork/halo|fork/mimus|demo/kernel)
-                    log_error "template ${mode} requires PostgreSQL 19, which is not available on EL 8 (use EL 9/10)" >&2
-                    exit 2
-                    ;;
-                fork/pgtde)
-                    log_error "template ${mode} defaults to PostgreSQL 19, which is not available on EL 8 (pass -v 18 on EL 8)" >&2
-                    exit 2
-                    ;;
-            esac
-        fi
         return 0
+    fi
+    if [[ "${mode}" == "infra" ]]; then
+        log_error "template infra does not configure a PostgreSQL cluster; omit -v" >&2
+        exit 2
     fi
     if [[ "${mode}" == "demo/kernel" ]]; then
         log_error "template demo/kernel defines per-cluster PostgreSQL majors (17..19) and does not accept -v" >&2
@@ -138,13 +130,14 @@ function check_version(){
     local supported="${VALID_VERSIONS}"
     case "${mode}" in
         vibe) supported="15 16 17 18" ;; # its meta database requires Apache AGE
+        app/insforge) supported="15 16 17 18" ;; # app/insforge/pgutils/install.sh
         fat|rich|docker|supabase|app/supa|demo/demo|demo/saas|fork/pgsql|fork/pgedge|ha/citus|build/oss) supported="15 16 17 18 19" ;;
         app/keycloak) supported="14 15 16 17 18" ;;
         fork/mongo|app/jumpserver) supported="16 17 18 19" ;;
         fork/oriole) supported="16 17 18" ;;
         fork/mssql) supported="17 18" ;;
         fork/polar) supported="17" ;;
-        fork/agens) supported="18" ;;
+        app/discourse|fork/agens) supported="18" ;;
         fork/ivory|fork/pgtde) supported="18 19" ;;
         fork/halo|fork/mimus|pg19) supported="19" ;;
     esac
@@ -154,17 +147,7 @@ function check_version(){
             if [[ "${SKIP}" != "true" ]]; then
                 if [[ "${OS_PACKAGE}" == "rpm" && "${OS_VERSION}" =~ ^[0-9]+$ ]]; then
                     if (( OS_VERSION >= 8 )) && [[ "${PGVER}" == "14" ]]; then
-                        local max_pg=19
-                        (( OS_VERSION == 8 )) && max_pg=18
-                        log_error "PostgreSQL 14 is not available on EL ${OS_VERSION} (pgdg14 is retired; use 15..${max_pg})" >&2
-                        exit 2
-                    fi
-                    if (( OS_VERSION == 8 )) && [[ "${PGVER}" == "19" && "${mode}" != "fork/ivory" ]]; then
-                        if [[ "${supported}" == "19" ]]; then
-                            log_error "PostgreSQL 19 is not available on EL 8 for template ${mode} (use EL 9/10)" >&2
-                        else
-                            log_error "PostgreSQL 19 is not available on EL 8 (use EL 9/10 or -v 18)" >&2
-                        fi
+                        log_error "PostgreSQL 14 is not available on EL ${OS_VERSION} (pgdg14 is retired; use 15..19)" >&2
                         exit 2
                     fi
                 elif [[ "${OS_PACKAGE}" == "deb" && "${PGVER}" == "14" ]]; then
@@ -646,8 +629,9 @@ function check_conf(){
 function resolve_conf_mode(){
     local mode=$1 pigsty_home=${2:-${PIGSTY_HOME}} group
     # Accept conf/foo.yml as well as foo; probe root, ha, fork, app, demo, build.
-    mode=${mode#./}
+    mode=$(printf '%s\n' "${mode}" | sed -E 's#//+#/#g; s#^(\./)+##; s#/(\./)+#/#g')
     mode=${mode#conf/}
+    mode=${mode#./}
     mode=${mode%.yml}
     if [[ "${mode}" != */* && ! -f "${pigsty_home}/conf/${mode}.yml" ]]; then
         for group in ha fork app demo build; do
@@ -763,8 +747,8 @@ function check_config() (
     # if PGVER is non-empty, upsert pg_version accordingly
     if [[ -n "${PGVER}" && "${mode}" != "fork/polar" && "${mode}" != "pg19" ]]; then
         # upsert pg_version to given PGVER
-        if grep -q 'pg_version:' "${config_dst}"; then
-            sed -i.bak "s/pg_version:.*$/pg_version: ${PGVER}                      # configured pg major version/g" "${config_dst}"
+        if grep -Eq '^[[:space:]]+pg_version:' "${config_dst}"; then
+            sed -E -i.bak "s/^([[:space:]]+pg_version:[[:space:]]*)['\"]?[0-9]+['\"]?/\1${PGVER}/" "${config_dst}"
         else
             sed -i.bak '$i\
     pg_version: '"${PGVER}"'                      # configured pg major version
@@ -772,9 +756,9 @@ function check_config() (
         fi
         # fat caches multiple PG majors; change only its instance extensions.
         if [[ "${mode}" == "fat" ]]; then
-            sed -i.bak "/^[[:space:]]*pg_extensions:/s/pg18-/pg${PGVER}-/g" "${config_dst}"
+            sed -E -i.bak "/^[[:space:]]*pg_extensions:/s/(^|[[:space:],\[])pg1[89]-/\1pg${PGVER}-/g" "${config_dst}"
         else
-            sed -i.bak "s/pg18-/pg${PGVER}-/g" "${config_dst}"
+            sed -E -i.bak "s/(^|[[:space:],\[])pg1[89]-/\1pg${PGVER}-/g" "${config_dst}"
         fi
     fi
 
@@ -929,12 +913,14 @@ function main(){
         case $1 in
             -h|--help)
                 echo './configure [-c|--conf <confname>] [-i|--ip <ipaddr>] [-v|--version <pgver>] [-r|--region <region>] [-o|--output <file>] [-n|--non-interactive] [-s|--skip] [-x|--proxy] [-p|--port <ssh_port>] [-g|--generate]'
-                echo 'Native PostgreSQL 15-19 (15-18 on EL8), subject to template restrictions. PG14 is for legacy inventories only.'
+                echo 'Native PostgreSQL 15-19 (default 19), subject to template restrictions. PG14 is for legacy inventories only.'
                 exit 0;;
             -c|--conf|--config) MODE="$2" ; shift;;
             -i|--ip) PRIMARY_IP="$2" ; shift;;
             -r|--region) REGION="$2" ; shift;;
-            -v|--ver|--version) PGVER="$2" ; shift;;
+            -v|--ver|--version)
+                [[ -n "$2" ]] || { log_error "missing PostgreSQL major for $1" >&2; exit 1; }
+                PGVER="$2" ; shift;;
             -o|--output) OUTPUT="$2" ; shift;;
             -s|--skip) SKIP=true ;;
             -n|--non-interactive) INTERACTIVE=false ;;
@@ -954,7 +940,7 @@ function main(){
     check_machine         # machine       = x86_64/aarch64
     check_package_manager # package       = rpm|deb, manager = dnf|yum|zypper|apt|apt-get
     check_vendor_version  # release       = ...,
-    check_version         # pg_ver        = 18
+    check_version         # pg_ver        = template default or explicit override
     check_region          # region        = default
     check_sudo            # current_user  = NOPASSWD sudo
     check_ssh             # current_user  = NOPASSWD ssh[:port]

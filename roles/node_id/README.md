@@ -157,7 +157,7 @@ The package aliases cover PostgreSQL 15–18 on EL8 and 15–19 on EL9/10, Debia
 
 Individual extension aliases are available on every supported platform. They use the catalog's package template when present and the conventional RPM or DEB name otherwise. An `N/A` comment means the [extension matrix](https://pgext.cloud/matrix) lists no builds for that platform. Versioned category groups include only available, visible packages. For example, `pg_strom` remains a valid alias even when hidden from `pg18-olap`.
 
-Generic extension groups such as `pgsql-olap` use the PostgreSQL 18 package list. Changing `pg_version` substitutes the major in package names but keeps that list. For other majors, use the versioned group, such as `pg19-olap`, to match the target's available extensions.
+Generic extension groups such as `pgsql-olap` use the PostgreSQL 19 package list. Changing `pg_version` substitutes the major in package names but keeps that list. For other majors, use the versioned group, such as `pg18-olap`, to match the target's available extensions.
 
 Kafka uses `java-runtime` for a headless Java runtime. EL10 and Debian 13 use Java 21. Other supported platforms use Java 17. Install development tools separately if needed.
 

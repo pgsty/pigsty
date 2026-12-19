@@ -36,7 +36,7 @@ The Debian 13.8 base is pinned to the multi-platform index of the
 [`trixie-20261123` build](https://hub.docker.com/layers/library/debian/trixie-20261123/images/sha256-1c2fd3096624441883bc13fd646c376664b3ee8a990fde0f6246e567349512e9),
 checked on 2026-12-07. `make test` uses the same base image as the Dockerfile.
 
-The image contains the deployment tools and Pigsty source. When `deploy.yml` runs, it installs PostgreSQL 18 from the configured repositories. See the [release baseline](../README.md#compatibility) for the minor version.
+The image contains the deployment tools and Pigsty source. New builds default to PostgreSQL 19. For an existing volume, [pin the installed major](../conf/README.md#existing-clusters) before deploying.
 
 > Web Portal & PostgreSQL are available after **Deployment** (`./deploy.yml`)
 

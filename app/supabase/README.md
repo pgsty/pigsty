@@ -3,7 +3,7 @@
 Pigsty manages PostgreSQL and Silo/S3 outside Docker. Compose runs the Supabase
 services from [self-hosted/v0.8.6](https://github.com/supabase/supabase/tree/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker),
 with Studio `2026.11.30-sha-2135b29` and Envoy `1.39.6`. The
-[inventory](../../conf/supabase.yml) uses PostgreSQL 18 and includes the
+[inventory](../../conf/supabase.yml) uses PostgreSQL 19 and includes the
 extensions, monitoring and backups. See the [Pigsty guide](https://pigsty.io/docs/app/supabase).
 
 ## Quick start

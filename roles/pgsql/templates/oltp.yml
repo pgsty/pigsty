@@ -36,7 +36,7 @@
 {% endif %}
 {% set pg_ssl_groups_val = (pg_ssl_groups|trim) if (pg_ssl_groups is defined and pg_ssl_groups is string) else '' %}
 {% set pg_ssl_auto_pqtls = pg_ssl_groups_val == 'auto' and pg_mode|default('pgsql') in ['pgsql', 'citus'] and 'ssl_groups' not in pg_params and 'ssl_ecdh_curve' not in pg_params and ((os_vendor|default('') in ['rhel', 'rocky', 'almalinux', 'centos', 'ol'] and (os_version|default(0)|int >= 11 or os_version_full|default('', true)|string is match('^(9[.]([7-9]|[1-9][0-9]+)|10[.][1-9][0-9]*)([.].*)?$'))) or (os_vendor|default('') == 'debian' and os_version|default(0)|int >= 13) or (os_vendor|default('') == 'ubuntu' and os_version|default(0)|int >= 26)) %}
-{% set pg_ssl_groups_out = {'auto': ('?X25519MLKEM768/?X25519:prime256v1:secp384r1' if pg_ssl_auto_pqtls else ''), 'default': '', 'pqtls': 'X25519MLKEM768/?X25519:prime256v1:secp384r1', 'nist': 'prime256v1:secp384r1'}.get(pg_ssl_groups_val, pg_ssl_groups_val) if (pg_version|default(18)|int >= 18 and pg_mode|default('pgsql') != 'gpsql') else '' %}
+{% set pg_ssl_groups_out = {'auto': ('?X25519MLKEM768/?X25519:prime256v1:secp384r1' if pg_ssl_auto_pqtls else ''), 'default': '', 'pqtls': 'X25519MLKEM768/?X25519:prime256v1:secp384r1', 'nist': 'prime256v1:secp384r1'}.get(pg_ssl_groups_val, pg_ssl_groups_val) if (pg_version|default(19)|int >= 18 and pg_mode|default('pgsql') != 'gpsql') else '' %}
 {% set pg_io_workers = ([[(node_cpu|int * 0.25)|round(0,'ceil')|int, 4]|max, 16])|min|int %}
 {% set pg_rto_mode = pg_rto if pg_rto in pg_rto_plan else 'norm' %}
 {% set rto = pg_rto_plan[pg_rto_mode] %}
@@ -177,7 +177,7 @@ bootstrap:
 {% elif pg_version|int >= 18 and not pg_checksum|bool %}
     - no-data-checksums
 {% endif %}
-{% if pg_version|default(18)|int >= 17 and pg_encoding|default('UTF8') in ['UTF8','UTF-8'] and pg_locale|default('C')|upper in ['C', 'C.UTF-8'] %}
+{% if pg_version|default(19)|int >= 17 and pg_encoding|default('UTF8') in ['UTF8','UTF-8'] and pg_locale|default('C')|upper in ['C', 'C.UTF-8'] %}
     # use postgres built-in C or C.UTF-8 locale since PG 17 by default
     - encoding: {{ pg_encoding }}
     - locale-provider: builtin

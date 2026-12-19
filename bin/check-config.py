@@ -13,6 +13,7 @@
 """Offline regression tests for configure and bin/validate."""
 
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -28,7 +29,8 @@ class InventoryTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.work = Path(temp.name)
+        self.work = Path(temp.name).resolve()
+        self.configure_path = ROOT / 'configure'
         self.out = self.work / 'inventory.yml'
         self.env = {k: v for k, v in os.environ.items() if not k.lower().endswith('_proxy')}
         self.env['PATH'] = str(self.work) + os.pathsep + os.environ['PATH']
@@ -41,7 +43,8 @@ class InventoryTest(unittest.TestCase):
         path.chmod(0o700)
 
     def configure(self, mode, *args, output=None):
-        return subprocess.run([str(ROOT / 'configure'), '-n', '-r', 'default', '-c', mode,
+        template = ['-c', mode] if mode else []
+        return subprocess.run([str(self.configure_path), '-n', '-r', 'default', *template,
                                '-o', str(output or self.out), *args], env=self.env,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
 
@@ -91,11 +94,81 @@ class InventoryTest(unittest.TestCase):
     def test_default_locale(self):
         for mode in ('demo/bare', 'ha/simu', 'app/maybe'):
             with self.subTest(mode=mode):
-                self.assertEqual(self.configure(mode, '-s').returncode, 0)
-                default = yaml.safe_load(self.out.read_text())
-                self.assertEqual(self.configure(mode, '-s', '-v', '18').returncode, 0)
-                self.assertEqual(default, yaml.safe_load(self.out.read_text()))
-                self.assertEqual(default['all']['vars']['pg_locale'], 'C.UTF-8')
+                default = self.generated(mode)
+                self.assertTrue(default == self.generated(mode, '-v', '19'))
+                self.assertEqual(default['vars']['pg_locale'], 'C.UTF-8')
+
+    def generated(self, mode, *args):
+        self.assertEqual(self.configure(mode, '-s', *args).returncode, 0)
+        return yaml.safe_load(self.out.read_text())['all']
+
+    def test_template_defaults(self):
+        pins = {'vibe': 18, 'app/discourse': 18, 'app/keycloak': 18, 'app/insforge': 18, 'fork/oriole': 18,
+                'fork/mssql': 18, 'fork/agens': 18, 'fork/polar': 17}
+        for path in sorted((ROOT / 'conf').rglob('*.yml')):
+            mode = path.relative_to(ROOT / 'conf').with_suffix('').as_posix()
+            if mode in ('infra', 'demo/kafka', 'demo/kernel', 'demo/minio', 'demo/mysql',
+                        'demo/redis', 'demo/remote', 'demo/vault'):
+                continue
+            with self.subTest(mode=mode):
+                config = yaml.safe_load(path.read_text())['all']
+                scopes = [config['vars']] + [g.get('vars', {}) for g in config['children'].values()]
+                self.assertEqual({s['pg_version'] for s in scopes if 'pg_version' in s}, {pins.get(mode, 19)})
+                # Extension categories must use the target release's package list.
+                for scope in scopes:
+                    for key in ('pg_packages', 'pg_extensions', 'repo_packages', 'repo_extra_packages'):
+                        groups = set(re.findall(r'\bpgsql-[a-z0-9_-]+', str(scope.get(key, ''))))
+                        self.assertFalse(groups - {'pgsql-main', 'pgsql-core', 'pgsql-full', 'pgsql-common', 'pgsql-utility'})
+        meta = self.generated(None)
+        self.assertEqual(meta['vars']['pg_version'], 19)
+        self.assertEqual(meta['vars']['pg_packages'], ['pgsql-main', 'pgsql-common'])
+        self.assertTrue(meta == self.generated('meta', '-v', '19'))
+
+    def test_package_overrides(self):
+        for mode in ('docker', 'vibe', 'ha/trio', 'ha/simu', 'build/oss', 'rich', 'app/supa'):
+            for major in (15, 18, 19):
+                if mode == 'vibe' and major == 19:
+                    continue
+                with self.subTest(mode=mode, major=major):
+                    config = self.generated(mode, '-v', str(major))
+                    self.assertEqual(config['vars']['pg_version'], major)
+                    scopes = [config['vars']] + [g.get('vars', {}) for g in config['children'].values()]
+                    groups = [name for s in scopes for key in ('pg_extensions', 'repo_packages', 'repo_extra_packages')
+                              for name in s.get(key, []) if re.match(r'pg\d+-', name)]
+                    self.assertTrue(groups)
+                    self.assertTrue(all(name.startswith('pg%d-' % major) for name in groups), groups)
+        self.assertEqual(self.generated('fork/mssql', '-v', '17')['children']['pg-meta']['vars']['pg_version'], 17)
+
+    def test_pins_and_invalid_versions(self):
+        kernel = yaml.safe_load((ROOT / 'conf/demo/kernel.yml').read_text())['all']['children']
+
+        def majors(groups):
+            return {k: v.get('vars', {}).get('pg_version') for k, v in groups.items()}
+        self.assertEqual(majors(self.generated('demo/kernel')['children']), majors(kernel))
+        for mode, version in [('meta', ''), ('rich', '20'), ('meta', '19x'), ('demo/kernel', '19'),
+                              ('pg19', '18'), ('fork/polar', '19'), ('fork/agens', '19'),
+                              ('fork/mssql', '19'), ('fork/oriole', '19'), ('vibe', '19'),
+                              ('conf/app/keycloak.yml', '19'), ('insforge', '19'),
+                              ('discourse', '19'), ('discourse', '17'),
+                              ('conf/./app/discourse.yml', '19'), ('app//discourse', '19'),
+                              ('infra', '19')]:
+            with self.subTest(mode=mode, version=version):
+                self.out.write_text('original')
+                self.assertNotEqual(self.configure(mode, '-s', '-v', version).returncode, 0)
+                self.assertEqual(self.out.read_text(), 'original')
+
+    def test_legacy_inventory(self):
+        config = yaml.safe_load((ROOT / 'conf/demo/bare.yml').read_text())
+        del config['all']['vars']['pg_version']
+        self.assertEqual(self.validate(yaml.safe_dump(config)).returncode, 0)
+        config['all']['children']['pg-meta']['vars']['pg_version'] = 18
+        self.assertEqual(self.validate(yaml.safe_dump(config)).returncode, 0)
+
+    def test_role_and_cmdb_defaults(self):
+        for role in ('pgsql', 'pg_monitor', 'pg_exporters', 'pg_remove', 'infra', 'repo'):
+            defaults = yaml.safe_load((ROOT / 'roles' / role / 'defaults/main.yml').read_text())
+            self.assertEqual(defaults['pg_version'], 19, role)
+        self.assertIn("'pg_version', '19', 'PGSQL'", (ROOT / 'files/cmdb.sql').read_text())
 
     def test_duplicate_keys_and_merges(self):
         source = (ROOT / 'conf/demo/bare.yml').read_text()
@@ -127,7 +200,20 @@ class InventoryTest(unittest.TestCase):
             for arch in ('x86_64', 'aarch64'):
                 path = platforms / f'{os_code}.{arch}.yml'
                 with self.subTest(platform=path.stem):
-                    aliases = yaml.safe_load(path.read_text())['package_map']
+                    platform = yaml.safe_load(path.read_text())
+                    aliases = platform['package_map']
+                    release = int(re.search(r'\d+', os_code).group())
+                    sources = {s['name'] for s in platform['repo_upstream_default']
+                               if s['module'] == 'pgsql' and release in s['releases'] and arch in s['arch']}
+                    self.assertIn('pigsty-pgsql', sources)
+                    majors = [v for v in range(15, 20) if f'pg{v}-core' in aliases]
+                    self.assertTrue(majors)
+                    major = str(max(majors))
+                    if os_code.startswith('el'):
+                        for v in majors:
+                            self.assertIn(f'pgdg{v}', sources)
+                    else:
+                        self.assertIn('pgdg', sources)
                     self.assertEqual(aliases['java-runtime'], runtime)
                     self.assertEqual(aliases['kafka-stack'].split(), ['kafka', 'kafka-exporter', 'jmx-exporter'])
                     # Single aliases are portable even when a build is hidden or unavailable.
@@ -135,32 +221,78 @@ class InventoryTest(unittest.TestCase):
                                  'encsearch', 'db2_fdw', 'informix_fdw', 'debversion'):
                         pattern = name + '_$v' if os_code.startswith('el') else 'postgresql-$v-' + name.replace('_', '-')
                         self.assertEqual(aliases.get(name), pattern, name)
-                    if os_code != 'el8':
+                    if 19 in majors:
                         ducklake = aliases['pg_ducklake'].replace('$v', '19')
                         self.assertEqual(aliases['pg19-olap'].split().count(ducklake), 1, ducklake)
-                    for prefix in ('pgsql', 'pg15', 'pg16', 'pg17', 'pg18', 'pg19'):
-                        if prefix == 'pg19' and os_code == 'el8':
-                            continue
+                    group = 'pg' + major + '-'
+                    # Only the kernel groups are portable. Extension lists vary by major.
+                    for version in majors:
+                        for name in ('core', 'main', 'full'):
+                            generic = aliases['pgsql-' + name].replace('$v', str(version))
+                            self.assertEqual(generic.split(), aliases[f'pg{version}-{name}'].split())
+                    for ext, category in [('pg_repack', 'main'), ('pgvector', 'main'), ('postgis', 'gis'),
+                                          ('timescaledb', 'time'), ('pg_wait_sampling', 'stat')]:
+                        self.assertIn(aliases[ext].replace('$v', major), aliases[group + category].split())
+                    self.assertIn(aliases['age'].replace('$v', '18'), aliases['pg18-feat'].split())
+                    self.assertEqual(aliases['ivorysql'], 'ivorysql-$v ivorysql-$v-contrib')
+                    for retired in ('openhalo-19', 'openhalo19', 'ivorysql18', 'ivorysql19'):
+                        self.assertNotIn(retired, aliases)
+                    for cat in ('time', 'gis', 'rag', 'fts', 'olap', 'feat', 'lang', 'type',
+                                'util', 'func', 'admin', 'stat', 'sec', 'fdw', 'sim', 'etl'):
+                        self.assertEqual(aliases['pgsql-' + cat].replace('$v', major).split(),
+                                         aliases[group + cat].split(), cat)
+                    for prefix in ['pgsql'] + [f'pg{v}' for v in majors]:
                         version = '$v' if prefix == 'pgsql' else prefix[2:]
                         self.assertNotIn(aliases['pg_strom'].replace('$v', version), aliases[prefix + '-olap'].split())
 
     def test_pg19_packages(self):
-        config = yaml.safe_load((ROOT / 'conf/pg19.yml').read_text())['all']
+        config = self.generated('pg19')
+        self.assertTrue(config == self.generated('pg19', '-v', '19'))
+        self.assertEqual(config['vars']['pg_version'], 19)
+        self.assertEqual(config['vars']['pg_packages'], ['pgsql-core', 'pgsql-common'])
         self.assertIn('pg_repack', config['children']['pg-meta']['vars']['pg_extensions'])
         self.assertIn('pg_repack', config['vars']['repo_extra_packages'])
+
+    def test_render_package_cache(self):
+        try:
+            from jinja2 import Template
+        except ImportError:
+            self.skipTest('rendering package batches requires Jinja2')
+        batches = Template((ROOT / 'roles/repo/templates/packages.j2').read_text())
+        for platform in ('el9.x86_64', 'd13.aarch64', 'u24.x86_64'):
+            defaults = yaml.safe_load((ROOT / 'roles/node_id/vars' / (platform + '.yml')).read_text())
+            aliases = defaults['package_map']
+            self.assertIn(aliases['pg_repack'].replace('$v', '19'), batches.render(**defaults).split())
+            for mode in ('pg19', 'rich', 'fat'):
+                with self.subTest(platform=platform, mode=mode):
+                    inv = yaml.safe_load((ROOT / 'conf' / (mode + '.yml')).read_text())['all']
+                    # Keep infra and pg-meta scopes independent so split-node caches stay self-contained.
+                    infra_scope = {**defaults, **inv['vars'], **inv['children']['infra']['vars']}
+                    pg_scope = {**defaults, **inv['vars'], **inv['children']['pg-meta']['vars']}
+                    cache = set(batches.render(**infra_scope).split())
+                    install = dict(pg_scope, repo_packages=pg_scope['pg_packages'],
+                                   repo_extra_packages=pg_scope['pg_extensions'])
+                    required = set(batches.render(**install).split())
+                    self.assertFalse(required - cache, sorted(required - cache))
+                    extensions = ['postgis', 'pgvector', 'pg_repack']
+                    if mode in ('rich', 'fat'):
+                        extensions += ['timescaledb', 'pg_wait_sampling']
+                    for ext in extensions:
+                        self.assertIn(aliases[ext].replace('$v', '19'), required)
+                    if mode == 'fat':
+                        for major in range(15, 20):
+                            self.assertIn(aliases['pg_repack'].replace('$v', str(major)), cache)
 
     def test_pg19_kernels(self):
         for mode in ('fork/pgsql', 'fork/pgedge'):
             with self.subTest(mode=mode):
-                self.assertEqual(self.configure(mode, '-s').returncode, 0)
-                self.assertEqual(yaml.safe_load(self.out.read_text())['all']['vars']['pg_version'], 18)
-                self.assertEqual(self.configure(mode, '-s', '-v', '19').returncode, 0)
-                self.assertEqual(yaml.safe_load(self.out.read_text())['all']['vars']['pg_version'], 19)
+                default = self.generated(mode)
+                self.assertEqual(default['vars']['pg_version'], 19)
+                self.assertTrue(default == self.generated(mode, '-v', '19'))
                 self.assertNotEqual(self.configure(mode, '-s', '-v', '14').returncode, 0)
 
     def test_citus_pg19(self):
-        self.assertEqual(self.configure('ha/citus', '-s', '-v', '19').returncode, 0)
-        config = yaml.safe_load(self.out.read_text())['all']
+        config = self.generated('ha/citus', '-v', '19')
         self.assertEqual(config['vars']['pg_version'], 19)
         shard = config['children']['pg-citus']['vars']
         self.assertIn('citus', shard['pg_extensions'])
@@ -170,11 +302,9 @@ class InventoryTest(unittest.TestCase):
     def test_pg19_timescaledb(self):
         for mode in ('rich', 'fat', 'docker', 'supabase', 'app/supa', 'fork/pgsql', 'demo/demo', 'demo/saas'):
             with self.subTest(mode=mode):
-                self.assertEqual(self.configure(mode, '-s').returncode, 0)
-                self.assertEqual(yaml.safe_load(self.out.read_text())['all']['vars']['pg_version'], 18)
-                self.assertEqual(self.configure(mode, '-s', '-v', '19').returncode, 0)
-                config = yaml.safe_load(self.out.read_text())['all']
+                config = self.generated(mode)
                 self.assertEqual(config['vars']['pg_version'], 19)
+                self.assertTrue(config == self.generated(mode, '-v', '19'))
                 scopes = [config['vars']] + [g.get('vars', {}) for g in config['children'].values()]
                 pg = next(s for s in scopes if 'timescaledb' in s.get('pg_libs', ''))
                 packages = pg.get('pg_extensions', config['vars'].get('pg_extensions', []))
@@ -184,27 +314,18 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(self.configure('vibe', '-s', '-v', '19').returncode, 2)
 
     def test_pg19_override_keeps_offline_cache(self):
-        try:
-            from jinja2.nativetypes import NativeEnvironment
-        except ImportError:
-            self.skipTest('rendering the fat template cache requires Jinja2')
         source = yaml.safe_load((ROOT / 'conf/fat.yml').read_text())['all']
         cache = source['children']['infra']['vars']['repo_packages']
-        defaults = ['pgsql-main']
-        for major in (17, 18, 19):
+        self.assertEqual({p for p in cache if p.endswith('-full')},
+                         {'pg15-full', 'pg16-full', 'pg17-full', 'pg18-full', 'pg19-full'})
+        for major in (15, 16, 17, 18, 19):
             with self.subTest(major=major):
-                self.assertEqual(self.configure('fat', '-s', '-v', str(major)).returncode, 0)
-                config = yaml.safe_load(self.out.read_text())['all']
+                config = self.generated('fat', '-v', str(major))
                 self.assertEqual(config['vars']['pg_version'], major)
                 extensions = config['children']['pg-meta']['vars']['pg_extensions']
                 self.assertIn('pg%d-time' % major, extensions)
                 self.assertIn('pg%d-olap' % major, extensions)
-                infra = config['children']['infra']['vars']
-                self.assertEqual(infra['repo_packages'], cache)
-                extras = NativeEnvironment().from_string(infra['repo_extra_packages'])
-                selected = extras.render(pg_version=major, pg_extensions=extensions, repo_packages=cache,
-                                         repo_extra_packages_default=defaults)
-                self.assertEqual(selected, ['pgsql-full'] + extensions if major == 19 else defaults)
+                self.assertEqual(config['children']['infra']['vars']['repo_packages'], cache)
 
 
 if __name__ == '__main__':

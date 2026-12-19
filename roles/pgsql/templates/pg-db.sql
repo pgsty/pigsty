@@ -40,11 +40,11 @@
 {% if 'lc_ctype'        in database and database.lc_ctype is not none        and database.lc_ctype != ''    %}LC_CTYPE "{{ database.lc_ctype }}" {% endif %}
 {% if 'tablespace'      in database and database.tablespace is not none      and database.tablespace != ''  %}TABLESPACE "{{ database.tablespace }}" {% endif %}
 {% if 'is_template'     in database and database.is_template is not none     and database.is_template != '' %}IS_TEMPLATE {{ database.is_template|lower }} {% endif %}
-{% if 'strategy'        in database and database.strategy is not none        and database.strategy != ''        and pg_version|default(18)|int >= 15 %}STRATEGY {{ database.strategy|upper }} {% endif %}
-{% if 'locale_provider' in database and database.locale_provider is not none and database.locale_provider != '' and pg_version|default(18)|int >= 15 %}LOCALE_PROVIDER '{{ database.locale_provider }}' {% endif %}
-{% if 'icu_locale'      in database and database.icu_locale is not none      and database.icu_locale != ''      and pg_version|default(18)|int >= 15 %}ICU_LOCALE '{{ database.icu_locale }}' {% endif %}
-{% if 'icu_rules'       in database and database.icu_rules is not none       and database.icu_rules != ''       and pg_version|default(18)|int >= 16 %}ICU_RULES '{{ database.icu_rules }}' {% endif %}
-{% if 'builtin_locale'  in database and database.builtin_locale is not none  and database.builtin_locale != ''  and pg_version|default(18)|int >= 17 %}BUILTIN_LOCALE '{{ database.builtin_locale }}' {% endif %}
+{% if 'strategy'        in database and database.strategy is not none        and database.strategy != ''        and pg_version|default(19)|int >= 15 %}STRATEGY {{ database.strategy|upper }} {% endif %}
+{% if 'locale_provider' in database and database.locale_provider is not none and database.locale_provider != '' and pg_version|default(19)|int >= 15 %}LOCALE_PROVIDER '{{ database.locale_provider }}' {% endif %}
+{% if 'icu_locale'      in database and database.icu_locale is not none      and database.icu_locale != ''      and pg_version|default(19)|int >= 15 %}ICU_LOCALE '{{ database.icu_locale }}' {% endif %}
+{% if 'icu_rules'       in database and database.icu_rules is not none       and database.icu_rules != ''       and pg_version|default(19)|int >= 16 %}ICU_RULES '{{ database.icu_rules }}' {% endif %}
+{% if 'builtin_locale'  in database and database.builtin_locale is not none  and database.builtin_locale != ''  and pg_version|default(19)|int >= 17 %}BUILTIN_LOCALE '{{ database.builtin_locale }}' {% endif %}
 ;
 -- following commands are executed within database "{{ database.name }}"
 

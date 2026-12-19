@@ -1,6 +1,6 @@
 # Odoo
 
-Run Odoo Community `19.0` with Pigsty-managed PostgreSQL 18. This template stays on Odoo 19 for addon compatibility.
+Run Odoo Community `19.0` with Pigsty-managed PostgreSQL 19. This template stays on Odoo 19 for addon compatibility.
 
 Documentation: [English](https://pigsty.io/docs/app/odoo/) | [Chinese](https://pigsty.cc/docs/app/odoo/)
 
