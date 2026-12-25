@@ -15,7 +15,7 @@
 name: jumpserver
 
 x-client-env: &client-env
-  CURRENT_VERSION: ${CURRENT_VERSION:-${JUMPSERVER_VERSION:-v5.3.0-ce}}
+  CURRENT_VERSION: ${JUMPSERVER_VERSION}
   # Match the Redis service when Compose variables are overridden in the shell.
   REDIS_PORT: ${REDIS_PORT:-6379}
   REDIS_PASSWORD: ${REDIS_PASSWORD}
@@ -27,7 +27,7 @@ services:
   init:
     container_name: jms_init
     hostname: jms_init
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/core:${JUMPSERVER_VERSION:-v5.3.0-ce}
+    image: &core-image ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/core:${JUMPSERVER_VERSION}
     restart: "no"
     entrypoint: ["/bin/bash", "/opt/pigsty-init.sh"]
     command: []
@@ -54,7 +54,7 @@ services:
   core:
     container_name: jms_core
     hostname: jms_core
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/core:${JUMPSERVER_VERSION:-v5.3.0-ce}
+    image: *core-image
     restart: unless-stopped
     command: start all
     stop_grace_period: 130s
@@ -64,6 +64,7 @@ services:
       - .env
     environment:
       <<: *client-env
+      LC_ALL: C.UTF-8
       TIME_ZONE: ${TZ:-Asia/Shanghai}
     extra_hosts:
       - "redis:${REDIS_IP:-192.168.250.2}"
@@ -91,7 +92,7 @@ services:
   koko:
     container_name: jms_koko
     hostname: jms_koko
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/koko:${JUMPSERVER_VERSION:-v5.3.0-ce}
+    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/koko:${JUMPSERVER_VERSION}
     restart: unless-stopped
     stop_grace_period: 55s
     privileged: ${KOKO_PRIVILEGED:-true}
@@ -134,7 +135,7 @@ services:
   web:
     container_name: jms_web
     hostname: jms_web
-    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/web:${JUMPSERVER_VERSION:-v5.3.0-ce}
+    image: ${IMAGE_PULL_PREFIX:-registry.cn-beijing.aliyuncs.com/jumpservice}/web:${JUMPSERVER_VERSION}
     restart: unless-stopped
     ulimits:
       core: 0
@@ -148,7 +149,7 @@ services:
       CLIENT_MAX_BODY_SIZE: ${CLIENT_MAX_BODY_SIZE:-4096m}
       CORE_ENABLED: ${CORE_ENABLED:-1}
       KOKO_ENABLED: ${KOKO_ENABLED:-1}
-      # The legacy standalone Chen upstream is gone. KoKo serves /koko/chen.
+      # KoKo serves /koko/chen.
       CHEN_ENABLED: "0"
       KAEL_ENABLED: ${KAEL_ENABLED:-1}
       RAZOR_ENABLED: ${RAZOR_ENABLED:-0}

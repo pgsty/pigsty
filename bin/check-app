@@ -63,7 +63,7 @@ def check_app(app):
         if core.get("command") != ["start", "all"]:
             raise ValueError("jumpserver: Core must run the Celery scheduler")
         version = core["environment"].get("CURRENT_VERSION")
-        if any(resolved[s]["image"].rsplit(":", 1)[-1] != version for s in ("init", "core", "koko", "web")):
+        if not version or any(not resolved[s]["image"].endswith(":" + version) for s in ("init", "core", "koko", "web")):
             raise ValueError("jumpserver: all application images must match CURRENT_VERSION")
         if resolved["web"]["environment"]["CHEN_ENABLED"] != "0":
             raise ValueError("jumpserver: Web must use the Chen service in KoKo")
@@ -125,7 +125,7 @@ def check_overrides():
         raise ValueError("jumpserver: KAEL_ENABLED must apply to both KoKo and Web")
     if not any(v["target"] == "/opt/kael/data" and v["source"] == "/srv/jumpserver/kael/data"
                for v in jump["koko"]["volumes"]):
-        raise ValueError("jumpserver: KoKo must retain existing Kael data")
+        raise ValueError("jumpserver: KoKo must mount the Kael data directory")
     for app, setting, value, target in [
         ("jumpserver", "KOKO_WEB_PROXY_PORT", "5001", 5001),
         ("hindsight", "HINDSIGHT_API_PUBLISH_PORT", "8888", 8888),

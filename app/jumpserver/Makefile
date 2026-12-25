@@ -13,14 +13,11 @@ WAIT_TIMEOUT ?= 600
 default: up view
 start: up
 
-# Core now runs Celery. Never leave a second scheduler on the same database.
+# Core runs Beat. A second scheduler can dispatch the same jobs twice.
 preflight:
-	@$(DOCKER_COMPOSE) config --format json | jq -e '.services.core | (.image | split(":")[-1]) as $$tag | \
-		(.environment.CURRENT_VERSION == $$tag and ($$tag | test("^v?([1-4][.]|5[.][0-2][.])") | not))' >/dev/null || \
-		{ echo 'Set JUMPSERVER_VERSION and CURRENT_VERSION to the same JumpServer 5.3+ release.' >&2; exit 1; }
-	@services="$$($(DOCKER_COMPOSE) ps --all --orphans --services)"; \
-	if grep -Eq '^(celery|chen|kael)$$' <<<"$$services"; then \
-		echo 'Legacy JumpServer services found. Back up the deployment and run make down with the old Compose file first. See README.md.' >&2; \
+	@services="$$($(DOCKER_COMPOSE) ps --services)"; \
+	if grep -qx celery <<<"$$services"; then \
+		echo 'Stop the standalone celery service before starting Core. See README.md.' >&2; \
 		exit 1; \
 	fi
 
@@ -61,6 +58,7 @@ status ps:
 
 health:
 	@url="$(WEB_URL)"; curl --noproxy '*' -fsS --max-time 10 "$$url/api/health/"
+	@$(DOCKER_COMPOSE) exec -T core bash /opt/jumpserver/utils/check_celery.sh
 
 exec:
 	$(DOCKER_COMPOSE) exec core bash
