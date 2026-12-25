@@ -4,9 +4,9 @@
 # File      :   check-app
 # Desc      :   check bundled Compose apps, host ports and Make targets
 # Ctime     :   2026-12-12
-# Mtime     :   2026-12-13
+# Mtime     :   2026-12-25
 # Path      :   bin/check-app
-# Deps      :   Docker Compose, GNU Make
+# Deps      :   Docker Compose, GNU Make, jq
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
@@ -56,11 +56,46 @@ def check_app(app):
         debug = resolved["plugin_daemon"]["ports"][0]
         if debug.get("host_ip") != "127.0.0.1" or debug["target"] != 5003:
             raise ValueError("dify: plugin debugging must default to loopback on port 5003")
+    if app == "jumpserver":
+        if set(resolved) != {"init", "core", "koko", "web", "redis"}:
+            raise ValueError("jumpserver: unexpected services in the consolidated stack")
+        core = resolved["core"]
+        if core.get("command") != ["start", "all"]:
+            raise ValueError("jumpserver: Core must run the Celery scheduler")
+        version = core["environment"].get("CURRENT_VERSION")
+        if any(resolved[s]["image"].rsplit(":", 1)[-1] != version for s in ("init", "core", "koko", "web")):
+            raise ValueError("jumpserver: all application images must match CURRENT_VERSION")
+        if resolved["web"]["environment"]["CHEN_ENABLED"] != "0":
+            raise ValueError("jumpserver: Web must use the Chen service in KoKo")
     if app == "postgrest":
         rest = resolved["postgrest"]
         if rest["environment"].get("PGRST_ADMIN_SERVER_HOST") != "127.0.0.1":
             raise ValueError("postgrest: --ready requires a concrete internal admin listener")
     return app, resolved
+
+
+def check_supabase(envoy, kong):
+    root = APP / "supabase"
+    images = {service["image"] for group in (envoy, kong) for service in group.values()}
+    dump = (root / "bin/dump").read_text()
+    archives = re.findall(r'^\s*"([^"\s]+) ([^"\s]+\.tgz)"\s*$', dump, re.MULTILINE)
+    load = (root / "bin/load").read_text()
+    expected = re.findall(r'^\s*([^"\s]+\.tgz)\s*$', load, re.MULTILINE)
+    if (len(archives) != len(images) or {image for image, _ in archives} != images
+            or len({name for _, name in archives}) != len(images)):
+        raise ValueError("supabase: bin/dump must cover both gateway configurations with distinct archives")
+    if sorted(name for _, name in archives) != sorted(expected):
+        raise ValueError("supabase: bin/dump and bin/load archive lists differ")
+    auth = envoy["auth"]["environment"]
+    if (auth.get("GOTRUE_DB_CONN_MAX_IDLE_TIME") != "1s" or auth.get("GOTRUE_EXTERNAL_PHONE_ENABLED") != "false"
+            or auth.get("GOTRUE_SMS_AUTOCONFIRM") != "false"):
+        raise ValueError("supabase: check Auth idle timeout and phone signup defaults")
+    if not (root / "volumes/functions/main/metrics.ts").is_file():
+        raise ValueError("supabase: Edge Functions metrics module is missing")
+    for path in ("envoy/lds.template.yaml", "kong.yml"):
+        routes = (root / "volumes/api" / path).read_text()
+        if "functions-v1-metrics-blocked" not in routes or "/functions/v1/_internal/metrics" not in routes:
+            raise ValueError(f"supabase: missing internal metrics block in {path}")
 
 
 def check_ports(apps):
@@ -79,6 +114,18 @@ def check_ports(apps):
 
 
 def check_overrides():
+    immich = services("immich", IMMICH_CACHE_LOCATION="/srv/immich-cache")
+    for name, kind, source in [("immich-server", "bind", "/srv/immich-cache"),
+                               ("immich-machine-learning", "volume", "model-cache")]:
+        mounts = [v for v in immich[name]["volumes"] if v["target"] == "/cache"]
+        if len(mounts) != 1 or mounts[0]["type"] != kind or mounts[0]["source"] != source:
+            raise ValueError(f"immich: check the dedicated cache mount for {name}")
+    jump = services("jumpserver", KAEL_ENABLED="0", JUMPSERVER_DATA="/srv/jumpserver")
+    if any(jump[s]["environment"].get("KAEL_ENABLED") != "0" for s in ("koko", "web")):
+        raise ValueError("jumpserver: KAEL_ENABLED must apply to both KoKo and Web")
+    if not any(v["target"] == "/opt/kael/data" and v["source"] == "/srv/jumpserver/kael/data"
+               for v in jump["koko"]["volumes"]):
+        raise ValueError("jumpserver: KoKo must retain existing Kael data")
     for app, setting, value, target in [
         ("jumpserver", "KOKO_WEB_PROXY_PORT", "5001", 5001),
         ("hindsight", "HINDSIGHT_API_PUBLISH_PORT", "8888", 8888),
@@ -107,11 +154,13 @@ def main():
     with ThreadPoolExecutor(max_workers=4) as pool:
         apps = dict(pool.map(check_app, names))
     ports = check_ports(apps)
-    apps["supabase"] = services("supabase", kong=True)
+    kong = services("supabase", kong=True)
+    check_supabase(apps["supabase"], kong)
+    apps["supabase"] = kong
     kong_ports = check_ports(apps)
     check_overrides()
     print(f"OK: {len(apps)} Compose templates and Makefiles, {ports} host ports "
-          f"({kong_ports} with Supabase Kong), legacy port overrides")
+          f"({kong_ports} with Supabase Kong), app overrides and Supabase offline images")
 
 
 if __name__ == "__main__":

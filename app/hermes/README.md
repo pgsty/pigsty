@@ -1,6 +1,6 @@
 # Hermes Agent on Pigsty VM
 
-本文提供固定稳定版 `0.21.5`（tag `v2026.9.24`）的安装步骤，并保留早期 `0.8.0` 的真实 bring-up 记录：
+本文按上游发行标签 `v1.1.1` 安装 Hermes Agent，保留早期 `0.8.0` 的虚机验收记录。
 
 - 在一台已经部署 Pigsty 的 `Ubuntu 24.04` 虚拟机上把 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 跑起来
 - 不在这台小虚机上部署本地 Ollama / vLLM
@@ -36,7 +36,7 @@ ssh meta 'hostnamectl; echo; uname -a; echo; nproc; free -h; df -h /'
 
 - 这台虚机资源很小，不适合再拉本地大模型
 - Ubuntu 24.04 自带 `python3.12`
-- 直接用系统 Python + 独立虚拟环境 安装 Hermes，比在这台机子上再折腾本地推理框架更合适
+- 新版用 uv 单独管理 Python 3.14 和虚拟环境，保留系统自带的 Python
 
 
 ## 2. 固定上游版本
@@ -46,16 +46,16 @@ ssh meta 'hostnamectl; echo; uname -a; echo; nproc; free -h; df -h /'
 当前安装步骤固定上游稳定版：
 
 - Repo: `https://github.com/NousResearch/hermes-agent`
-- Tag: [`v2026.9.24`](https://github.com/NousResearch/hermes-agent/releases/tag/v2026.9.24)
-- Package: `0.21.5`
-- Commit: `f97608f178d1ffeca59860195ab7da295f7c8e5f`
-- Commit Time: `2026-09-24T10:08:47Z`
-- Tarball SHA-256: `babbdb9706ad1c96708d75914afb45d809cd4b73dec1ceae233a6814f5ed97e3`
+- Tag: [`v1.1.1`](https://github.com/NousResearch/hermes-agent/releases/tag/v1.1.1)
+- `pyproject.toml` 中的包版本仍为 `1.0.6`
+- Commit: `4f19896848cf7d09d934ec99c12f1c2e6c7de6ec`
+- Commit Time: `2026-12-24T19:30:34Z`
+- Tarball SHA-256: `a9048560355b4ab52b4929cda78390a6798ad1b75307d037516359d313ddd40e`
 
 历史 `0.8.0` 使用 commit `af9caec44fdab7a1b883dede16fe1ce8c2d60fb9`；新安装使用以下源码 tarball：
 
 ```text
-https://codeload.github.com/NousResearch/hermes-agent/tar.gz/f97608f178d1ffeca59860195ab7da295f7c8e5f
+https://codeload.github.com/NousResearch/hermes-agent/tar.gz/4f19896848cf7d09d934ec99c12f1c2e6c7de6ec
 ```
 
 
@@ -89,10 +89,10 @@ export ALL_PROXY=$PROXY
 ### 4.1 检查基础命令
 
 ```bash
-ssh meta 'python3.12 --version; git --version; curl --version | head -n 1'
+ssh meta 'uv --version && uv python install 3.14 && command -v wget sha256sum tar'
 ```
 
-需要 Python 3.12 和 `python3.12-venv`。Ubuntu 24.04 的系统 Python 满足当前 `>=3.11,<3.14` 的要求；使用独立虚拟环境安装。
+先为目标用户[安装 uv](https://docs.astral.sh/uv/getting-started/installation/)，确认非交互式 SSH 也能找到它。新安装遵循上游 [`.python-version`](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/.python-version) 和 `uv.lock`，使用 Python 3.14。
 
 
 ### 4.2 下载固定版本源码
@@ -103,7 +103,7 @@ ssh meta 'python3.12 --version; git --version; curl --version | head -n 1'
 ssh meta '
 set -euo pipefail
 wget -O /tmp/hermes-agent.tar.gz \
-  https://codeload.github.com/NousResearch/hermes-agent/tar.gz/f97608f178d1ffeca59860195ab7da295f7c8e5f
+  https://codeload.github.com/NousResearch/hermes-agent/tar.gz/4f19896848cf7d09d934ec99c12f1c2e6c7de6ec
 ls -lh /tmp/hermes-agent.tar.gz
 '
 ```
@@ -117,7 +117,7 @@ export PROXY=http://10.0.2.2:8888
 export HTTP_PROXY=$PROXY HTTPS_PROXY=$PROXY ALL_PROXY=$PROXY
 export http_proxy=$PROXY https_proxy=$PROXY all_proxy=$PROXY
 wget -O /tmp/hermes-agent.tar.gz \
-  https://codeload.github.com/NousResearch/hermes-agent/tar.gz/f97608f178d1ffeca59860195ab7da295f7c8e5f
+  https://codeload.github.com/NousResearch/hermes-agent/tar.gz/4f19896848cf7d09d934ec99c12f1c2e6c7de6ec
 ls -lh /tmp/hermes-agent.tar.gz
 '
 ```
@@ -131,39 +131,41 @@ ls -lh /tmp/hermes-agent.tar.gz
 ssh meta '
 set -euo pipefail
 printf "%s  %s\n" \
-  babbdb9706ad1c96708d75914afb45d809cd4b73dec1ceae233a6814f5ed97e3 \
+  a9048560355b4ab52b4929cda78390a6798ad1b75307d037516359d313ddd40e \
   /tmp/hermes-agent.tar.gz | sha256sum -c -
-INSTALL_DIR="$HOME/.hermes/hermes-agent-v2026.9.24"
-test ! -e "$INSTALL_DIR"
+INSTALL_DIR="$HOME/.hermes/hermes-agent-v1.1.1"
+umask 077
+test ! -e "$INSTALL_DIR" && test ! -L "$INSTALL_DIR" || exit 1
 mkdir -p "$INSTALL_DIR"
 tar -xzf /tmp/hermes-agent.tar.gz -C "$INSTALL_DIR" --strip-components=1
 cd "$INSTALL_DIR"
-python3.12 -m venv venv
-. venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -e ".[pty,mcp,cron]"
-python -m pip check
+export UV_PROJECT_ENVIRONMENT=venv
+export HERMES_HOME="$INSTALL_DIR/verify-home"
+uv sync --frozen --python 3.14 --no-dev --extra mcp
+uv pip check --python venv/bin/python
+./venv/bin/python scripts/write_install_stamp.py --output install-stamp.json \
+  --commit 4f19896848cf7d09d934ec99c12f1c2e6c7de6ec \
+  --commit-date "$(date -u -d 2026-12-24T19:30:34Z +%s)" \
+  --base-version 1.1.1 --distance 0 --source local --update-mechanism external
 ./venv/bin/hermes --help
 ./venv/bin/hermes --version
 '
 ```
 
-以该 tag 的 [`pyproject.toml`](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/pyproject.toml) 为准：
+上游 [`pyproject.toml`](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/pyproject.toml) 已将 CLI 和定时任务依赖纳入核心包。这里仅额外启用 MCP，`pty` 与 `cron` 两个兼容选项均为空。
 
-- CLI 依赖已经属于核心包，删除旧的 `cli` extra。
-- `pty` 和 `cron` extra 为空，保留名称表示选用这些功能；MCP extra 安装 MCP 2、httpx2 和 Starlette。
-- 无需安装 `.[all]`；当前路线继续使用 Python 3.12 与外部 Z.AI / GLM。
+源码包没有 Git 元数据，直接运行会显示 `vunknown`。校验 SHA-256 后，使用上游的 [安装记录脚本](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/scripts/write_install_stamp.py) 写入已核对的版本与提交。这里选择 `external`，后续更新也按版本目录安装和切换。
 
-上游禁止普通 wheel/sdist 构建，使用上述 editable 源码安装。
+2026-12-25 在隔离的 Linux arm64 容器中使用 uv 0.14.0 和 Python 3.14.11 验证了源码包安装、依赖检查、CLI 帮助和 Z.AI 模块导入，未调用付费 API。实测 `--version` 显示 `v1.1.1 (2026.9.24) · upstream 4f198968`，括号里的日期仍沿用上游旧值。
 
-先用新二进制和独立 `HERMES_HOME` 运行 `--version` / `doctor`。需要切换正式入口时，保留旧目录再更新符号链接：
+先使用独立的 `HERMES_HOME` 运行 `./venv/bin/hermes doctor`。确认无误后保留旧目录，更新两个符号链接。
 
 ```bash
 ssh meta '
 set -euo pipefail
 mkdir -p "$HOME/.local/bin"
-ln -sfn "$HOME/.hermes/hermes-agent-v2026.9.24/venv/bin/hermes" "$HOME/.local/bin/hermes"
-ln -sfn "$HOME/.hermes/hermes-agent-v2026.9.24/venv/bin/hermes-agent" "$HOME/.local/bin/hermes-agent"
+ln -sfn "$HOME/.hermes/hermes-agent-v1.1.1/venv/bin/hermes" "$HOME/.local/bin/hermes"
+ln -sfn "$HOME/.hermes/hermes-agent-v1.1.1/venv/bin/hermes-agent" "$HOME/.local/bin/hermes-agent"
 '
 ```
 
@@ -194,7 +196,7 @@ Hermes 对 `z.ai / GLM` 的环境变量名是：
 ```bash
 ssh meta '
 set -euo pipefail
-cd ~/.hermes/hermes-agent-v2026.9.24
+cd ~/.hermes/hermes-agent-v1.1.1
 GLM_API_KEY="<YOUR_GLM_API_KEY>" ./venv/bin/python - <<'"'"'PY'"'"'
 import json, os
 from hermes_cli.auth import detect_zai_endpoint

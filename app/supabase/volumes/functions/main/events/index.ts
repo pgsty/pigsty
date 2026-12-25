@@ -1,4 +1,4 @@
-// Source: https://github.com/supabase/supabase/blob/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker/volumes/functions/main/events/index.ts
+// Source: https://github.com/supabase/supabase/blob/9a003b4ac08434d9b2cdce9d024ebf3785f653ca/docker/volumes/functions/main/events/index.ts
 import { emitLog, logInternal } from '../logging.ts'
 
 // Event-worker protocol from supabase/edge-runtime (ext/event_worker/events.rs).

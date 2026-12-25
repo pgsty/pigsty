@@ -11,7 +11,11 @@ The Innovation Engine for GenAI Applications, Dify is an open-source LLM app dev
   updates from `apps.dify.conf`, and carries the required defaults in
   `docker-compose.yml`; it does not use upstream's `envs/` directory.
 - The [Dify inventory](../../conf/app/dify.yml) selects PostgreSQL 19.
-- Hold [1.21.0](https://github.com/langgenius/dify/releases/tag/1.21.0) for PostgreSQL.
+- Keep the PostgreSQL template on 1.20.0. In an isolated arm64 test on
+  2026-12-25, [1.21.1](https://github.com/langgenius/dify/releases/tag/1.21.1)
+  migrated a fresh PostgreSQL 19 database to `f4073687493a`, but running
+  `check_and_handle_human_input_timeouts` still raised SQLSTATE `42883`
+  (`character varying = uuid`). The same join failed on 1.21.0.
   On 2026-12-12 a fresh PostgreSQL 18.7 database reached Alembic head
   `b7e4c9a21f58`. API setup and the Socket.IO handshake worked, but the
   [human input timeout task](https://github.com/langgenius/dify/blob/1.21.0/api/tasks/human_input_timeout_tasks.py#L144-L189)

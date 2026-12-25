@@ -1,7 +1,10 @@
 # Hindsight
 
-The `latest` image resolved to Hindsight `1.3.0` in the 2026-11-30 amd64
-startup test with external PostgreSQL 18.7 and the LLM provider set to `none`. Its named
+On 2026-12-25 the `latest` image resolved to Hindsight `1.4.1`. The arm64
+image passed API readiness, the control plane bank list check and a text
+retain/recall test with external PostgreSQL 19, offline model loading and
+the LLM provider set to `none`.
+Use `HINDSIGHT_VERSION=1.4.1` for this exact release. The named
 `hindsight-cache` volume uses Docker copy-up so the model cache preloaded in the
 image is preserved on first start and remains persistent across replacements.
 `HF_HUB_OFFLINE=1` uses those bundled models without runtime Hub metadata

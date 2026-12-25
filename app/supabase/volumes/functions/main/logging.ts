@@ -1,4 +1,4 @@
-// Source: https://github.com/supabase/supabase/blob/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker/volumes/functions/main/logging.ts
+// Source: https://github.com/supabase/supabase/blob/9a003b4ac08434d9b2cdce9d024ebf3785f653ca/docker/volumes/functions/main/logging.ts
 type LogRecord = {
   stream: 'request' | 'runtime' | 'internal'
   msg: string

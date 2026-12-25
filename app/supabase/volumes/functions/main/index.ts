@@ -1,7 +1,8 @@
-// Source: https://github.com/supabase/supabase/blob/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker/volumes/functions/main/index.ts
+// Source: https://github.com/supabase/supabase/blob/9a003b4ac08434d9b2cdce9d024ebf3785f653ca/docker/volumes/functions/main/index.ts
 import * as jose from 'jsr:@panva/jose@6'
 import { emitLog, logInternal } from './logging.ts'
 import { startMemoryPressureLoop } from './memory-pressure.ts'
+import { handleMetricsRequest } from './metrics.ts'
 
 logInternal('main', 'info', 'main function started')
 startMemoryPressureLoop()
@@ -42,6 +43,9 @@ export enum RequestErrors {
   EdgeFunctionError = 'EDGE_FUNCTION_ERROR',
   IdleTimeout = 'IDLE_TIMEOUT',
   WorkerResourceLimit = 'WORKER_RESOURCE_LIMIT',
+  WorkerUnavailable = 'WORKER_UNAVAILABLE',
+  WorkerReclaimed = 'WORKER_RECLAIMED',
+  WorkerRequestCancelled = 'WORKER_REQUEST_CANCELLED',
   WorkerError = 'WORKER_ERROR',
   InvalidResponseStatusCode = 'INVALID_RESPONSE_STATUS_CODE',
 }
@@ -108,11 +112,35 @@ function resolveRuntimeError(e: unknown): FunctionFailure {
       status: 503,
     }
   }
-  if (e instanceof Deno.errors.WorkerRequestCancelled) {
+  // Before v1.80.0, resource exhaustion also surfaced as WorkerRequestCancelled.
+  const ResourceLimitError =
+    Deno.errors.WorkerResourceExhausted ?? Deno.errors.WorkerRequestCancelled
+  if (e instanceof ResourceLimitError) {
     return {
       code: RequestErrors.WorkerResourceLimit,
       message: 'Function failed due to not having enough compute resources (please check logs)',
       status: 546,
+    }
+  }
+  if (Deno.errors.WorkerUnavailable && e instanceof Deno.errors.WorkerUnavailable) {
+    return {
+      code: RequestErrors.WorkerUnavailable,
+      message: 'No worker was available to start the function. Try again later.',
+      status: 503,
+    }
+  }
+  if (Deno.errors.WorkerReclaimed && e instanceof Deno.errors.WorkerReclaimed) {
+    return {
+      code: RequestErrors.WorkerReclaimed,
+      message: 'The runtime stopped the worker while it was handling the request.',
+      status: 503,
+    }
+  }
+  if (e instanceof Deno.errors.WorkerRequestCancelled) {
+    return {
+      code: RequestErrors.WorkerRequestCancelled,
+      message: 'The runtime cancelled the request without reporting a cause.',
+      status: 503,
     }
   }
   if (e instanceof Deno.errors.WorkerRequestIdleTimeout) {
@@ -315,6 +343,10 @@ Deno.serve({ onError }, async (req: Request) => {
   const requestId = crypto.randomUUID()
   const url = new URL(req.url)
   const { pathname } = url
+  if (pathname === '/_internal/metrics') {
+    return handleMetricsRequest(req)
+  }
+
   const path_parts = pathname.split('/')
   const service_name = path_parts[1]
 

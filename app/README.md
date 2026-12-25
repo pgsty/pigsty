@@ -93,6 +93,8 @@ list with `docker compose config --images` before pulling or building a cache.
 |----------|----------------------|
 | Bytebase, Electric, Gitea | `BB_IMAGE`, `ELECTRIC_IMAGE`, `GITEA_IMAGE` |
 | Kong gateway and bootstrap | `KONG_IMAGE` |
+| Keycloak | `KEYCLOAK_IMAGE` |
+| Registry and UI | `REGISTRY_IMAGE`, `REGISTRY_UI_IMAGE` |
 | NocoDB, Teable, Wiki.js | `NC_IMAGE`, `TEABLE_IMAGE`, `WIKI_IMAGE` |
 | pgAdmin, pgweb | `PGADMIN_IMAGE`, `PGWEB_IMAGE` |
 | PG Exporter, PostgREST | `PG_EXPORTER_IMAGE`, `POSTGREST_IMAGE` |
@@ -102,6 +104,23 @@ Both Dify proxies use the same Squid image. Keep the application components
 on their coordinated versions. A replacement image must provide the runtime
 and health commands used by its template, including any image health check.
 Record the tested digest with the inventory and back up data before upgrades.
+
+## Upgrading existing installations
+
+Check the installed inventory and save the old Compose files before running
+`app.yml`. The following updates need additional steps.
+
+- [JumpServer 5.3](jumpserver/README.md#upgrade-from-521-to-530) combines
+  services. Run `make down` with the **5.2 Compose file** before replacing it
+  so the old Celery scheduler cannot run alongside Core.
+- [Immich v4](immich/README.md#upgrading-from-v3) adds a server cache. Check
+  vector extension versions and back up PostgreSQL and the media directory together.
+- [Supabase 0.8.7](supabase/README.md#from-086-to-087) changes default API
+  grants for new databases. Preserve existing grants, local functions and keys.
+- [Discourse](discourse/README.md#image-build-and-operation) pins the Launcher
+  and application together. Update both refs and schedule a rebuild.
+- [Dify](dify/README.md) stays on 1.20.0 pending a PostgreSQL fix for the
+  human input timeout task.
 
 ## Starting and checking applications
 
@@ -147,11 +166,12 @@ old values in the inventory or update the portal, firewall and clients together.
 | Supabase optional Kong HTTPS | 8443 (Mattermost Calls) | 127.0.0.1:8844 | `KONG_HTTPS_PORT` |
 
 From the Pigsty root, run `bin/check-app` with Python 3, GNU Make, jq and the
-Docker Compose plugin. It renders each template with all profiles, checks
-the alternative Supabase gateway, exercises port overrides and checks the
-Make targets without launching containers. It ignores shell overrides to
-test the bundled defaults. Use `docker compose config -q` in an installed
-app directory to validate local settings without printing secrets.
+Docker Compose plugin. It renders each template with all profiles and checks
+Make targets, port overrides, Immich caches, JumpServer services, both
+Supabase gateways and the offline image list. It tests bundled defaults
+without launching containers or applying shell overrides. Run
+`docker compose config -q` in an installed app directory to validate local
+settings without printing secrets.
 Check `docker compose ps` and exercise a real application request through the
 portal. A running container alone does not confirm successful migrations,
 working background jobs or access to object storage.
@@ -190,7 +210,7 @@ teable    : { domain: tea.pigsty   ,endpoint: "127.0.0.1:8890" ,websocket: true 
 
 ```bash
 docker pull dpage/pgadmin4
-docker pull quay.io/keycloak/keycloak:26.8.2
+docker pull quay.io/keycloak/keycloak:26.8.4
 docker pull sosedoff/pgweb
 docker pull pgsty/pg_exporter
 docker pull postgrest/postgrest
@@ -199,7 +219,7 @@ docker pull quay.io/jupyter/minimal-notebook:latest
 #docker pull quay.io/jupyter/scipy-notebook:latest
 docker pull alpine
 docker pull metabase/metabase:v0.64.x
-docker pull registry:3.1.4
+docker pull registry:3.1.5
 docker pull joxit/docker-registry-ui:2.6.0
 docker pull andrewjones/schemaspy-postgres
 docker pull requarks/wiki:2
@@ -207,17 +227,15 @@ docker pull gitea/gitea
 docker pull kong:latest
 docker pull odoo:19.0
 docker pull nocodb/nocodb:latest
-docker pull ghcr.io/immich-app/immich-server:v3
-docker pull ghcr.io/immich-app/immich-machine-learning:v3
-docker pull docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
+docker pull ghcr.io/immich-app/immich-server:v4
+docker pull ghcr.io/immich-app/immich-machine-learning:v4
+docker pull docker.io/valkey/valkey:9.1.5@sha256:9ab374a75bc29ec827307db7fb922365ce1e0af211366a886cbf4cc1aa74d93b
 docker pull ghcr.io/maybe-finance/maybe:stable
 docker pull redis:7-alpine
 docker pull docker.io/pgsty/silo:latest
-docker pull registry.cn-beijing.aliyuncs.com/jumpservice/core:v5.2.1-ce
-docker pull registry.cn-beijing.aliyuncs.com/jumpservice/koko:v5.2.1-ce
-docker pull registry.cn-beijing.aliyuncs.com/jumpservice/kael:v5.2.1-ce
-docker pull registry.cn-beijing.aliyuncs.com/jumpservice/chen:v5.2.1-ce
-docker pull registry.cn-beijing.aliyuncs.com/jumpservice/web:v5.2.1-ce
+docker pull registry.cn-beijing.aliyuncs.com/jumpservice/core:v5.3.0-ce
+docker pull registry.cn-beijing.aliyuncs.com/jumpservice/koko:v5.3.0-ce
+docker pull registry.cn-beijing.aliyuncs.com/jumpservice/web:v5.3.0-ce
 docker pull redis:7.4.12-bookworm
 ```
 
@@ -226,7 +244,7 @@ docker pull redis:7.4.12-bookworm
 
 ```bash
 mkdir -p /tmp/docker
-docker save quay.io/keycloak/keycloak:26.8.2 | gzip -9 -c > /tmp/docker/keycloak.tgz
+docker save quay.io/keycloak/keycloak:26.8.4 | gzip -9 -c > /tmp/docker/keycloak.tgz
 docker save dpage/pgadmin4                    | gzip -9 -c > /tmp/docker/pgadmin4.tgz
 docker save sosedoff/pgweb                    | gzip -9 -c > /tmp/docker/pgweb.tgz
 docker save pgsty/pg_exporter                 | gzip -9 -c > /tmp/docker/pg_exporter.tgz
@@ -235,7 +253,7 @@ docker save bytebase/bytebase:latest          | gzip -9 -c > /tmp/docker/bytebas
 docker save quay.io/jupyter/minimal-notebook:latest | gzip -9 -c > /tmp/docker/jupyter.tgz
 docker save alpine                           | gzip -9 -c > /tmp/docker/alpine.tgz
 docker save metabase/metabase:v0.64.x         | gzip -9 -c > /tmp/docker/metabase.tgz
-docker save registry:3.1.4                   | gzip -9 -c > /tmp/docker/registry.tgz
+docker save registry:3.1.5                   | gzip -9 -c > /tmp/docker/registry.tgz
 docker save joxit/docker-registry-ui:2.6.0   | gzip -9 -c > /tmp/docker/registry-ui.tgz
 docker save andrewjones/schemaspy-postgres   | gzip -9 -c > /tmp/docker/schemaspy.tgz
 docker save requarks/wiki:2                   | gzip -9 -c > /tmp/docker/wiki.tgz
@@ -243,17 +261,15 @@ docker save gitea/gitea                       | gzip -9 -c > /tmp/docker/gitea.t
 docker save kong:latest                       | gzip -9 -c > /tmp/docker/kong.tgz
 docker save odoo:19.0                         | gzip -9 -c > /tmp/docker/odoo.tgz
 docker save nocodb/nocodb:latest              | gzip -9 -c > /tmp/docker/nocodb.tgz
-docker save ghcr.io/immich-app/immich-server:v3           | gzip -9 -c > /tmp/docker/immich-server.tgz
-docker save ghcr.io/immich-app/immich-machine-learning:v3 | gzip -9 -c > /tmp/docker/immich-machine-learning.tgz
-docker save docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd                     | gzip -9 -c > /tmp/docker/valkey.tgz
+docker save ghcr.io/immich-app/immich-server:v4           | gzip -9 -c > /tmp/docker/immich-server.tgz
+docker save ghcr.io/immich-app/immich-machine-learning:v4 | gzip -9 -c > /tmp/docker/immich-machine-learning.tgz
+docker save docker.io/valkey/valkey:9.1.5@sha256:9ab374a75bc29ec827307db7fb922365ce1e0af211366a886cbf4cc1aa74d93b | gzip -9 -c > /tmp/docker/valkey.tgz
 docker save ghcr.io/maybe-finance/maybe:stable           | gzip -9 -c > /tmp/docker/maybe.tgz
 docker save redis:7-alpine                                | gzip -9 -c > /tmp/docker/redis.tgz
 docker save docker.io/pgsty/silo:latest                   | gzip -9 -c > /tmp/docker/silo.tgz
-docker save registry.cn-beijing.aliyuncs.com/jumpservice/core:v5.2.1-ce | gzip -9 -c > /tmp/docker/jumpserver-core.tgz
-docker save registry.cn-beijing.aliyuncs.com/jumpservice/koko:v5.2.1-ce | gzip -9 -c > /tmp/docker/jumpserver-koko.tgz
-docker save registry.cn-beijing.aliyuncs.com/jumpservice/kael:v5.2.1-ce | gzip -9 -c > /tmp/docker/jumpserver-kael.tgz
-docker save registry.cn-beijing.aliyuncs.com/jumpservice/chen:v5.2.1-ce | gzip -9 -c > /tmp/docker/jumpserver-chen.tgz
-docker save registry.cn-beijing.aliyuncs.com/jumpservice/web:v5.2.1-ce | gzip -9 -c > /tmp/docker/jumpserver-web.tgz
+docker save registry.cn-beijing.aliyuncs.com/jumpservice/core:v5.3.0-ce | gzip -9 -c > /tmp/docker/jumpserver-core.tgz
+docker save registry.cn-beijing.aliyuncs.com/jumpservice/koko:v5.3.0-ce | gzip -9 -c > /tmp/docker/jumpserver-koko.tgz
+docker save registry.cn-beijing.aliyuncs.com/jumpservice/web:v5.3.0-ce | gzip -9 -c > /tmp/docker/jumpserver-web.tgz
 docker save redis:7.4.12-bookworm                         | gzip -9 -c > /tmp/docker/jumpserver-redis.tgz
 ```
 
@@ -286,8 +302,6 @@ cat /tmp/docker/redis.tgz                   | gzip -d -c - | docker load;
 cat /tmp/docker/silo.tgz                    | gzip -d -c - | docker load;
 cat /tmp/docker/jumpserver-core.tgz         | gzip -d -c - | docker load;
 cat /tmp/docker/jumpserver-koko.tgz         | gzip -d -c - | docker load;
-cat /tmp/docker/jumpserver-kael.tgz         | gzip -d -c - | docker load;
-cat /tmp/docker/jumpserver-chen.tgz         | gzip -d -c - | docker load;
 cat /tmp/docker/jumpserver-web.tgz          | gzip -d -c - | docker load;
 cat /tmp/docker/jumpserver-redis.tgz        | gzip -d -c - | docker load;
 ```

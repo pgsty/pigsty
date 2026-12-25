@@ -77,11 +77,15 @@ make rebuild                       # stop, rebuild/migrate, then start
 make clean                         # remove the container, preserve files and PostgreSQL
 ```
 
-The defaults pin both `DISCOURSE_DOCKER_REF` (`0ba1841d589e77df3bc923774abca2720a320ec2`) and
-`DISCOURSE_VERSION` (`f00f07d62728d646642cd2185cc077ad84a60fa8`) to exact
-commits verified together. The Launcher selects the base image and its Ruby
-version; a floating application branch can outgrow that runtime. Update and
-verify both refs together, including the required PostgreSQL major version.
+The defaults pin both `DISCOURSE_DOCKER_REF` (`5c4749e27c6ad64e848a115085ffa3810e9ca62e`) and
+`DISCOURSE_VERSION` (`8057f8828ca993c0b29a39bdffa778f3ee1a71fe`) to exact
+commits. The [2026.12 release branch](https://github.com/discourse/discourse/commit/8057f8828ca993c0b29a39bdffa778f3ee1a71fe)
+includes the December security fixes. The [Launcher](https://github.com/discourse/discourse_docker/commit/5c4749e27c6ad64e848a115085ffa3810e9ca62e)
+selects `discourse/base:2.0.20261218-2347` with Ruby 4.0.
+Upgrade the two refs in the inventory together, retain the old image and
+back up the database and shared files before rebuilding. Check migrations,
+Sidekiq, Redis persistence, the socket health probe and the required PostgreSQL
+major version before switching traffic.
 `make up` reuses the image when its local build receipt and resolved configuration
 match; `make rebuild` rebuilds the configured version.
 
@@ -186,8 +190,18 @@ operation. Never copy live PGDATA as part of the application directory.
 
 The [Discourse inventory](../../conf/app/discourse.yml) selects PostgreSQL 18. The tests below record the versions used at the time.
 
+On 2026-12-25 an isolated Linux arm64 build ran Pups with the four Launcher
+templates at `5c4749e2` and Pigsty's generated configuration. The checkout
+matched `8057f882`. Dependency installation, migrations on PostgreSQL 18.7
+with `files/discourse.sql`, and asset preparation completed. The home page,
+`/finish-installation` and `/srv/status` returned HTTP 200 over the Nginx
+Unix socket. Redis used loopback, AOF, a 512 MiB limit and `noeviction`.
+A probe key survived a Redis restart and Sidekiq resumed processing jobs.
+This test ran the bootstrap directly in a disposable container and did not
+replace an existing forum.
+
 On 2026-10-14, an isolated Linux ARM64 Docker test built application commit
-`3279b67fba94db51b9a545b90f8eaf4352cae0bb` with the pinned Launcher and external
+`3279b67fba94db51b9a545b90f8eaf4352cae0bb` with the October Launcher and external
 PostgreSQL 18.6. Schema migrations, the initial installation page and the health
 endpoint passed through the rendered Pigsty Nginx socket portal. Redis ran as
 one process with loopback binding, AOF, `noeviction` and a 512 MB limit; a probe

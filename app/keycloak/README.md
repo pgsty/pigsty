@@ -1,6 +1,6 @@
 # Keycloak
 
-[Keycloak 26.8.2](https://www.keycloak.org/downloads) runs in production mode
+[Keycloak 26.8.4](https://github.com/keycloak/keycloak/releases/tag/26.8.4) runs in production mode
 (`start`) behind Pigsty Nginx. The [inventory](../../conf/app/keycloak.yml)
 puts Nginx, one Keycloak process and PostgreSQL 18 on one host. This suits a
 private deployment that can tolerate downtime during host failure and upgrades.
@@ -69,7 +69,11 @@ unconfigured template.
 
 ## Single-host validation
 
-On 2026-12-12, a fresh Debian 13 arm64 VM with PostgreSQL 18.7 passed initial
+On 2026-12-25 an isolated arm64 test of 26.8.4 applied 238 Liquibase
+changesets to a fresh PostgreSQL 18 database. Database sessions used TLS.
+Readiness and OIDC discovery passed with the expected HTTPS issuer.
+
+On 2026-12-12, Keycloak 26.8.2 on a fresh Debian 13 arm64 VM with PostgreSQL 18.7 passed initial
 migration, repeat deployment and two VM restarts. Tests checked database TLS,
 HTTPS discovery through Nginx and administrator login. A client in a temporary
 realm completed the authorization code flow with S256 PKCE, ID token signature

@@ -4,7 +4,7 @@
 self-hosted photo and video management application. This Pigsty template runs
 Immich with Docker Compose while using a Pigsty-managed PostgreSQL database.
 
-The template follows Immich v3 and uses VectorChord for smart search and face
+The template follows Immich v4 and uses VectorChord for smart search and face
 search vectors.
 
 ## Architecture
@@ -88,6 +88,30 @@ REINDEX INDEX clip_index;
 Reindexing can take a long time on large libraries. Do not interrupt it unless
 you have verified that it is stuck.
 
+## Upgrading from v3
+
+On 2026-12-25 an isolated arm64 test upgraded v3.4.3 to v4.0.1 on the
+same external PostgreSQL 19 database with pgvector 0.8.7 and VectorChord
+1.5.0. The server and ML health checks passed with Valkey 9.1.5.
+Login, a test upload, byte-for-byte retrieval of the original file and
+thumbnail generation also passed after migration.
+
+Read the [v4 migration guide](https://immich.app/blog/v4-migration) first.
+Back up PostgreSQL and the media library together. Check that both the
+available and installed versions of `vchord` are at least 0.4 and below 2,
+and `vector` at least 0.7 and below 2. Keep the Pigsty-managed database.
+The upstream database image replacement procedure only applies to its own
+PostgreSQL container.
+
+Set `IMMICH_VERSION=v4` for both images, update the Compose file, then run
+`make pull` and `make up`. Verify the server, ML, uploads, search and mobile
+clients. The server cache at `IMMICH_CACHE_LOCATION` (default
+`/data/immich/cache`) can be rebuilt. Keep it separate from media and the
+ML model cache. Restore the matching database and media backup for rollback.
+
+For deployments staying on v3, use [v3.4.3](https://github.com/immich-app/immich/releases/tag/v3.4.3)
+or a later v3 security patch. Refresh cached images and recreate both services.
+
 ## Media Storage
 
 Immich stores uploaded media and generated assets in the host path configured by
@@ -114,12 +138,13 @@ the filesystem second.
 Images are pulled from GHCR and Docker Hub:
 
 ```bash
-docker pull ghcr.io/immich-app/immich-server:v3
-docker pull ghcr.io/immich-app/immich-machine-learning:v3
-docker pull docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
+docker pull ghcr.io/immich-app/immich-server:v4
+docker pull ghcr.io/immich-app/immich-machine-learning:v4
+docker pull docker.io/valkey/valkey:9.1.5@sha256:9ab374a75bc29ec827307db7fb922365ce1e0af211366a886cbf4cc1aa74d93b
 ```
 
-The Valkey digest follows the [Immich v3.4.2 release Compose](https://github.com/immich-app/immich/releases/download/v3.4.2/docker-compose.yml).
+This template uses [Valkey 9.1.5](https://github.com/valkey-io/valkey/releases/tag/9.1.5)
+for the December security fixes, ahead of the 9.1.3 digest in the v4.0.1 Compose file.
 `make pull` and `make save` resolve the same pinned reference from Compose.
 
 If image pulls are slow or blocked, configure the Docker daemon proxy; a shell
@@ -146,7 +171,7 @@ To pin a specific Immich release, set `IMMICH_VERSION` in `pigsty.yml`, for
 example:
 
 ```yaml
-IMMICH_VERSION: v3.4.2  # optional exact pin; the template defaults to v3
+IMMICH_VERSION: v4.0.1  # optional exact pin, default v4
 ```
 
 Before major upgrades, check the official Immich release notes for PostgreSQL,

@@ -6,13 +6,15 @@ Pigsty-managed PostgreSQL as the durable backend database.
 
 Full documentation: https://pigsty.io/docs/app/jumpserver
 
-This template follows the [v5.2.1 CE installer](https://github.com/jumpserver/installer/tree/9bb59562f3b7e7476781d7a980c7ba1790f162a6).
-Core, Celery, KoKo, Chen, Kael, and Web use `v5.2.1-ce`. There is no separate Lion
-container in 5.x. The Aliyun mirror and Docker Hub (`IMAGE_PULL_PREFIX=docker.io/jumpserver`)
-served all five image tags on 2026-12-12. Keep one registry throughout a rollout.
+This template follows the [v5.3.0 CE installer](https://github.com/jumpserver/installer/tree/f3e36700349e99d0a9a353d24b0f2caa423b5811).
+Core runs Django, Celery and Beat. KoKo includes Chen and Kael. The browser workbench
+is at `/luna/chen/` and the Chen API uses `/koko/chen/`. All three images use
+`v5.3.0-ce`.
+Keep one registry throughout a rollout. Review the [5.2 upgrade steps](#upgrade-from-521-to-530)
+before replacing an existing Compose file.
 
 This template retains Redis 7.4.12 for existing data directories. The
-[upstream installer](https://github.com/jumpserver/installer/blob/v5.2.1/compose/redis.yml)
+[upstream installer](https://github.com/jumpserver/installer/blob/v5.3.0/compose/redis.yml)
 uses Redis 8.10.3. Test a Redis major upgrade and restore separately.
 
 The selected application images are `linux/amd64`; ARM64 is not validated. Allow at least 4 CPUs, 8 GB RAM, and 100 GB disk. JumpServer is GPLv3; this Pigsty template is Apache-2.0.
@@ -30,7 +32,7 @@ vi pigsty.yml                 # change passwords, secrets, IPs, and domains
 The one-shot `init` service runs database migrations, then uses a separate
 Django process to initialize a missing terminal host key and validate it. It
 never replaces an existing key. Core starts only after initialization succeeds;
-Celery and the terminal components then wait for Core's health. This avoids
+KoKo then waits for Core to become healthy. This avoids
 Core caching empty settings on a fresh database and KoKo failing with
 `Parse Terminal private key failed`. Check readiness with:
 
@@ -39,7 +41,7 @@ cd /opt/jumpserver
 make health
 ```
 
-`jms_init` exiting with code 0 is expected; the other seven containers should
+`jms_init` exiting with code 0 is expected; the other four containers should
 be healthy. An initialization failure blocks Core instead of silently starting
 a partially configured stack.
 
@@ -92,7 +94,8 @@ Key settings:
 
 ```ini
 IMAGE_PULL_PREFIX=registry.cn-beijing.aliyuncs.com/jumpservice
-JUMPSERVER_VERSION=v5.2.1-ce
+JUMPSERVER_VERSION=v5.3.0-ce
+CURRENT_VERSION=v5.3.0-ce
 REDIS_VERSION=7.4.12-bookworm
 JUMPSERVER_DATA=/data/jumpserver
 DOMAINS=10.10.10.10:8080,10.10.10.10,jump.pigsty
@@ -158,7 +161,7 @@ make exec      # enter the core container
 Leave Job Center disabled. Upstream 5.2 moved isolated Ansible jobs to a
 separate SSH executor with its own network and trust material. This template
 does not install that optional service, mount the Docker socket, or enable
-privileged Celery. KoKo retains its existing privilege setting.
+privileged Core. KoKo retains its existing privilege setting.
 
 ## PostgreSQL
 
@@ -180,6 +183,29 @@ Back up both layers:
 `SECRET_KEY` and `BOOTSTRAP_TOKEN` must be generated once and preserved. Losing
 the original `SECRET_KEY` can make encrypted account secrets unrecoverable.
 
+## Upgrade from 5.2.1 to 5.3.0
+
+Read the [5.3.0 release notes](https://github.com/jumpserver/jumpserver/releases/tag/v5.3.0).
+Schedule downtime and stop new sessions and jobs.
+
+1. Back up PostgreSQL, the installed directory and the entire data directory.
+   With the **old** Compose file run `make down`. Confirm the old Celery,
+   Chen and Kael containers are gone before starting the new stack. Leaving
+   Celery active can run scheduled jobs twice. Keep the data directories.
+2. Install the updated files. Preserve credentials, existing host keys,
+   `DOMAINS`, `WS_ALLOWED_ORIGINS`, and data paths. Set `JUMPSERVER_VERSION`
+   and `CURRENT_VERSION` to `v5.3.0-ce` together. Drop the old Celery, Chen and
+   Kael IP settings. Keep `kael/data` mounted in KoKo and leave Redis on 7.4.
+3. Run `make preflight`, `make pull` and `make up`. The startup check rejects
+   mismatched versions and leftover Celery, Chen or Kael containers in this
+   Compose project. It never removes containers. Verify `jms_init` exited successfully,
+   four healthy services, background jobs, SSH, the database workbench at
+   `/luna/chen/` and `/koko/chen/ready`, recordings and the assistant.
+   Update external proxies and monitoring. Check Website assets against
+   the new Web proxy restrictions.
+4. For rollback stop the new stack and restore the matching files, data,
+   images and database backup. Never run the two generations concurrently.
+
 ## Upgrade from 5.1.1 to 5.2.1
 
 Check [5.2.0](https://github.com/jumpserver/jumpserver/releases/tag/v5.2.0) and
@@ -187,7 +213,7 @@ Check [5.2.0](https://github.com/jumpserver/jumpserver/releases/tag/v5.2.0) and
 Sites using isolated jobs need a separate executor migration first. Back up
 the database, data directory, and configuration together. Preserve existing
 keys, stop the old services, update both `JUMPSERVER_VERSION` and
-`CURRENT_VERSION` to `v5.2.1-ce`, and run the new Makefile's `make up`.
+`CURRENT_VERSION` to `v5.2.1-ce`, and run `make up` with the 5.2.1 template.
 The Go version of Chen uses its own health command and requires a longer
 shutdown window. Verify login, database sessions, and terminal access before
 reopening traffic. Rollback requires the matching database and files.
@@ -216,6 +242,15 @@ The [pinned official upgrade script](https://github.com/jumpserver/installer/blo
 If a migration fails, preserve logs, fix the cause, and retry. After 5.x migrations, rollback requires restoring the pre-upgrade database, files, and original keys; changing image tags back is insufficient. To restore, use the full Compose version corresponding to the backup and start through init.
 
 ## Validation scope
+
+On 2026-12-25 an isolated amd64 test under emulation with PostgreSQL 19
+applied 259 migrations on a fresh 5.3.0 CE database. Core, KoKo, Redis and
+Web became healthy with `KOKO_PRIVILEGED=false`. The Celery check passed.
+Web served the Core API, KoKo health, Kael, the Chen workbench and Chen
+readiness and capabilities endpoints. A second database went from 239
+migrations on 5.2.1 to 259 on 5.3.0. Repeating initialization preserved
+the migration count and original terminal host key. This check did not
+exercise live terminal sessions, recordings or a complete 5.2 deployment upgrade.
 
 On 2026-12-12, a fresh `v5.2.1-ce` installation completed migrations against
 PostgreSQL 18.7. All seven services became healthy using the amd64 images

@@ -33,5 +33,10 @@ when upgrading so layered env files cannot freeze its previous port/password.
 The application waits for Redis and its health check verifies the backend's
 database-aware `/health` endpoint, not only the frontend page.
 
+On 2026-12-25 the `latest` tag matched
+[build 4470](https://github.com/teableio/teable/releases/tag/release.2026-12-23T13-42-39Z.4470).
+An isolated arm64 test completed migrations on a fresh PostgreSQL 19 database
+and passed the Redis and application health checks.
+
 `make view` prints only the endpoint and persistent path; it intentionally does
 not print `.env`, because that file contains database credentials.

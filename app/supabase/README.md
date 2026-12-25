@@ -1,8 +1,8 @@
 # Supabase
 
 Pigsty manages PostgreSQL and Silo/S3 outside Docker. Compose runs the Supabase
-services from [self-hosted/v0.8.6](https://github.com/supabase/supabase/tree/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker),
-with Studio `2026.11.30-sha-2135b29` and Envoy `1.39.6`. The
+services from [self-hosted/v0.8.7](https://github.com/supabase/supabase/tree/9a003b4ac08434d9b2cdce9d024ebf3785f653ca/docker),
+with Studio `2026.12.21-sha-0ceff90` and Envoy `1.39.6`. The
 [inventory](../../conf/supabase.yml) uses PostgreSQL 19 and includes the
 extensions, monitoring and backups. See the [Pigsty guide](https://pigsty.io/docs/app/supabase).
 
@@ -60,7 +60,7 @@ Without `-g`, the example uses **public demo credentials**.
 ## Configuration
 
 Envoy is the default. Kong `3.9.5` is an optional transition path that
-[upstream plans to remove](https://github.com/supabase/supabase/blob/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker/CHANGELOG.md#upcoming-deprecations).
+[upstream plans to remove](https://github.com/supabase/supabase/blob/9a003b4ac08434d9b2cdce9d024ebf3785f653ca/docker/CHANGELOG.md#upcoming-deprecations).
 Run Compose commands from the deployed directory and preserve the same
 overrides on subsequent starts.
 
@@ -121,7 +121,22 @@ archives with the current helper instead of mixing archive formats.
 
 ## Single-host validation
 
-On 2026-12-12, a fresh Debian 13 arm64 VM with PostgreSQL 18.7, Envoy and
+On 2026-12-25 isolated 0.8.7 containers on arm64 used PostgreSQL 19
+with test roles and the new privilege defaults. Both gateways served the
+sample function, accepted lower-case `bearer`, blocked internal metrics
+and allowed anonymous reads only on the explicitly granted sample table.
+Sign-in, refresh and private object upload/download passed before and after
+a database restart. Storage returned a resized PNG through imgproxy using
+a shared file volume.
+
+A separate fresh PostgreSQL 19 cluster used the inventory roles, rendered
+`pg-db.sql` and all 13 extensions in the database definition. The full
+`files/supabase.sql` ran with `ON_ERROR_STOP`. Neither object creator gave
+the three API roles automatic access to new tables or sequences. The RLS
+example passed, and a database webhook received HTTP 200 through pg_net.
+These checks did not cover S3, backups or an in-place upgrade.
+
+On 2026-12-12, version 0.8.6 on a fresh Debian 13 arm64 VM with PostgreSQL 18.7, Envoy and
 HS256 passed initial deployment, repeat deployment and two VM restarts.
 All 11 services became healthy. Tests covered HTTPS, Studio access and logs,
 Auth login and refresh, PostgREST CRUD with RLS, Realtime Postgres Changes
@@ -132,6 +147,39 @@ This run did not exercise Kong, asymmetric signing, HA or in-place upgrades.
 
 ## Existing deployments
 
+### From 0.8.6 to 0.8.7
+
+Review the [upstream changes](https://github.com/supabase/supabase/blob/9a003b4ac08434d9b2cdce9d024ebf3785f653ca/docker/CHANGELOG.md#087---2026-12-21).
+Rehearse on a restored copy. Back up both databases, objects, functions,
+snippets, local settings and keys together before recreating containers.
+Keep the matching old images and backups for rollback.
+
+- Update Studio, Auth, Realtime, Storage, Meta and Edge Runtime together.
+  Pigsty also uses [imgproxy 4.0.28](https://github.com/imgproxy/imgproxy/releases/tag/v4.0.28)
+  for the SVG filtering and memory fixes. Rebuild offline archives.
+- Preserve local functions when merging `volumes/functions/main`, including
+  `metrics.ts`. Update **both** Envoy and Kong routes. Test lower-case
+  `bearer` authentication and confirm `/functions/v1/_internal/metrics`
+  returns 404 through the gateway. Scrape `/_internal/metrics` only inside
+  the Functions network. Audit functions using transformers.js or `caches`
+  before switching runtimes. Check handling of the new worker 503 errors.
+- Auth closes idle PostgreSQL connections after one second by default.
+  Phone signup and automatic phone confirmation default to off in both
+  install paths. Retain any intentional overrides. Verify sign-in, refresh
+  and recovery after a PostgreSQL restart.
+- Storage re-enables RLS on its own tables. Check policies for uploads and
+  downloads with the intended roles before allowing traffic.
+- **New databases** no longer give `anon`, `authenticated` or `service_role`
+  automatic grants on new `public` tables or sequences created by `postgres`
+  or `supabase_admin`. Grant only the required privileges, including `SELECT`
+  for Realtime subscribers. RLS policies still apply. Functions keep the
+  PostgreSQL default `PUBLIC` execution privilege unless separately revoked.
+  See [client.html](client.html) for a read-only example.
+- **Existing databases** retain their grants. Review default privileges and
+  actual table grants separately. Do not rerun `files/supabase.sql` on a
+  populated instance. The fresh baseline also retains the version-aware
+  pg_net event trigger from the database migrations.
+
 ### From 0.8.4 to 0.8.6
 
 **Realtime and Logflare apply one-way migrations at startup.** Schedule a
@@ -139,7 +187,7 @@ maintenance window, stop writes and verify a restorable backup of both
 `postgres` and `_supabase`, Silo/S3 objects, functions, snippets, the inventory,
 `.env`, certificates and local overrides. Rehearse on a copy first. For rollback,
 restore the matching data and configuration together with the old images.
-See the [0.8.5 and 0.8.6 release notes](https://github.com/supabase/supabase/blob/d65dacdb74d173f73839c98c09d74ddcc88a6502/docker/CHANGELOG.md).
+See the [0.8.5 and 0.8.6 release notes](https://github.com/supabase/supabase/blob/9a003b4ac08434d9b2cdce9d024ebf3785f653ca/docker/CHANGELOG.md).
 
 1. Merge the new settings into the existing inventory. Keep all existing
    credentials and encryption keys. **Do not rerun `configure -g`, `deploy.yml`

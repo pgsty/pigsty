@@ -2,7 +2,7 @@
 -- # File      :   supabase.sql
 -- # Desc      :   Pigsty self-hosting supabase baseline schema
 -- # Ctime     :   2021-04-21
--- # Mtime     :   2026-12-07
+-- # Mtime     :   2026-12-25
 -- # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license/
 -- # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 -- ######################################################################
@@ -113,14 +113,10 @@ ALTER SCHEMA supabase_functions OWNER TO supabase_admin;
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT USAGE ON SCHEMA extensions TO anon, authenticated, service_role;
 
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
-
+-- New installations follow self-hosted/v0.8.7 (docker/volumes/db/privileges.sql).
+-- Omit the old default API grants for both object creators. Grant access per
+-- table or sequence. PostgreSQL's built-in PUBLIC execute on functions remains.
 ALTER USER supabase_admin SET search_path TO public, extensions;
-ALTER DEFAULT PRIVILEGES FOR USER supabase_admin IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES FOR USER supabase_admin IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES FOR USER supabase_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
 
 ALTER ROLE anon SET statement_timeout = '3s';
 ALTER ROLE authenticated SET statement_timeout = '8s';
@@ -2225,7 +2221,7 @@ $$;
 
 ----------------------------------------------------
 -- post migration: webhooks:
--- https://github.com/supabase/supabase/blob/564eab8ad7840b13324f68b1bfac074ef8d51c21/docker/volumes/db/webhooks.sql
+-- https://github.com/supabase/supabase/blob/9a003b4ac08434d9b2cdce9d024ebf3785f653ca/docker/volumes/db/webhooks.sql
 ----------------------------------------------------
 BEGIN;
 -- Create pg_net extension
@@ -2352,7 +2348,7 @@ ALTER table "supabase_functions".hooks OWNER TO supabase_functions_admin;
 ALTER function "supabase_functions".http_request() OWNER TO supabase_functions_admin;
 GRANT supabase_functions_admin TO postgres;
 -- http_request() runs as supabase_functions_admin and can serialize extension types.
--- https://github.com/supabase/supabase/blob/564eab8ad7840b13324f68b1bfac074ef8d51c21/docker/volumes/db/webhooks.sql
+-- https://github.com/supabase/supabase/blob/9a003b4ac08434d9b2cdce9d024ebf3785f653ca/docker/volumes/db/webhooks.sql
 GRANT USAGE ON SCHEMA extensions TO supabase_functions_admin;
 -- Remove unused supabase_pg_net_admin role
 DO
@@ -2370,68 +2366,8 @@ $$
         END IF;
     END
 $$;
--- pg_net grants when extension is already enabled
-DO
-$$
-    BEGIN
-        IF EXISTS (
-            SELECT 1
-            FROM pg_extension
-            WHERE extname = 'pg_net'
-        )
-        THEN
-            GRANT USAGE ON SCHEMA net TO supabase_functions_admin, postgres, anon, authenticated, service_role;
-            ALTER function net.http_get(url text, params jsonb, headers jsonb, timeout_milliseconds integer) SECURITY DEFINER;
-            ALTER function net.http_post(url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer) SECURITY DEFINER;
-            ALTER function net.http_get(url text, params jsonb, headers jsonb, timeout_milliseconds integer) SET search_path = net;
-            ALTER function net.http_post(url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer) SET search_path = net;
-            REVOKE ALL ON FUNCTION net.http_get(url text, params jsonb, headers jsonb, timeout_milliseconds integer) FROM PUBLIC;
-            REVOKE ALL ON FUNCTION net.http_post(url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer) FROM PUBLIC;
-            GRANT EXECUTE ON FUNCTION net.http_get(url text, params jsonb, headers jsonb, timeout_milliseconds integer) TO supabase_functions_admin, postgres, anon, authenticated, service_role;
-            GRANT EXECUTE ON FUNCTION net.http_post(url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer) TO supabase_functions_admin, postgres, anon, authenticated, service_role;
-        END IF;
-    END
-$$;
--- Event trigger for pg_net
-CREATE OR REPLACE FUNCTION extensions.grant_pg_net_access()
-    RETURNS event_trigger
-    LANGUAGE plpgsql
-AS $$
-BEGIN
-    IF EXISTS (
-        SELECT 1
-        FROM pg_event_trigger_ddl_commands() AS ev
-                 JOIN pg_extension AS ext
-                      ON ev.objid = ext.oid
-        WHERE ext.extname = 'pg_net'
-    )
-    THEN
-        GRANT USAGE ON SCHEMA net TO supabase_functions_admin, postgres, anon, authenticated, service_role;
-        ALTER function net.http_get(url text, params jsonb, headers jsonb, timeout_milliseconds integer) SECURITY DEFINER;
-        ALTER function net.http_post(url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer) SECURITY DEFINER;
-        ALTER function net.http_get(url text, params jsonb, headers jsonb, timeout_milliseconds integer) SET search_path = net;
-        ALTER function net.http_post(url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer) SET search_path = net;
-        REVOKE ALL ON FUNCTION net.http_get(url text, params jsonb, headers jsonb, timeout_milliseconds integer) FROM PUBLIC;
-        REVOKE ALL ON FUNCTION net.http_post(url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer) FROM PUBLIC;
-        GRANT EXECUTE ON FUNCTION net.http_get(url text, params jsonb, headers jsonb, timeout_milliseconds integer) TO supabase_functions_admin, postgres, anon, authenticated, service_role;
-        GRANT EXECUTE ON FUNCTION net.http_post(url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer) TO supabase_functions_admin, postgres, anon, authenticated, service_role;
-    END IF;
-END;
-$$;
-COMMENT ON FUNCTION extensions.grant_pg_net_access IS 'Grants access to pg_net';
-DO
-$$
-    BEGIN
-        IF NOT EXISTS (
-            SELECT 1
-            FROM pg_event_trigger
-            WHERE evtname = 'issue_pg_net_access'
-        ) THEN
-            CREATE EVENT TRIGGER issue_pg_net_access ON ddl_command_end WHEN TAG IN ('CREATE EXTENSION')
-            EXECUTE PROCEDURE extensions.grant_pg_net_access();
-        END IF;
-    END
-$$;
+-- Keep the version-aware pg_net grants and event trigger installed above
+-- by 20250220051611 and 20250402065937, as in self-hosted/v0.8.7.
 INSERT INTO supabase_functions.migrations (version) VALUES ('20210809183423_update_grants');
 ALTER function supabase_functions.http_request() SECURITY DEFINER;
 ALTER function supabase_functions.http_request() SET search_path = supabase_functions;
