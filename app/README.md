@@ -103,24 +103,10 @@ list with `docker compose config --images` before pulling or building a cache.
 Both Dify proxies use the same Squid image. Keep the application components
 on their coordinated versions. A replacement image must provide the runtime
 and health commands used by its template, including any image health check.
-Record the tested digest with the inventory and back up data before upgrades.
+Record the tested digest with the inventory.
 
-## Upgrading existing installations
-
-Check the installed inventory and save the old Compose files before running
-`app.yml`. The following updates need additional steps.
-
-- [JumpServer 5.3](jumpserver/README.md#upgrade-from-521-to-530) combines
-  services. Run `make down` with the **5.2 Compose file** before replacing it
-  so the old Celery scheduler cannot run alongside Core.
-- [Immich v4](immich/README.md#upgrading-from-v3) adds a server cache. Check
-  vector extension versions and back up PostgreSQL and the media directory together.
-- [Supabase 0.8.7](supabase/README.md#from-086-to-087) changes default API
-  grants for new databases. Preserve existing grants, local functions and keys.
-- [Discourse](discourse/README.md#image-build-and-operation) pins the Launcher
-  and application together. Update both refs and schedule a rebuild.
-- [Dify](dify/README.md) stays on 1.20.0 pending a PostgreSQL fix for the
-  human input timeout task.
+Templates target fresh installations. Before replacing a running stack,
+back up its configuration and data and review the application's release notes.
 
 ## Starting and checking applications
 
@@ -153,25 +139,24 @@ Check the resolved host ports before launch. A portal pointing at loopback
 does not change Docker's published interfaces. For a local Nginx upstream,
 use a loopback bind when the template accepts an address and port, and update
 the corresponding portal if the port changes. Keep service-internal ports
-numeric. These defaults separate services that previously shared a host port.
-Existing explicit settings still take precedence. When upgrading, keep your
-old values in the inventory or update the portal, firewall and clients together.
+numeric.
 
-| Service | Former host port | New host port | Setting |
-|---------|-----------------:|--------------:|---------|
-| JumpServer KoKo | 5001 (Dify) | 5005 | `KOKO_WEB_PROXY_PORT` |
-| Hindsight API | 8888 (Jupyter) | 8892 | `HINDSIGHT_API_PUBLISH_PORT` |
-| Standalone Kong HTTP | 8000 (Supabase) | 8800 | `KONG_PORT` |
-| Standalone Kong HTTPS | 8443 (Mattermost Calls) | 8843 | `KONG_PORT_SSL` |
-| Supabase optional Kong HTTPS | 8443 (Mattermost Calls) | 127.0.0.1:8844 | `KONG_HTTPS_PORT` |
+| Service | Default host port | Setting |
+|---------|------------------:|---------|
+| JumpServer KoKo | 5005 | `KOKO_WEB_PROXY_PORT` |
+| Hindsight API | 8892 | `HINDSIGHT_API_PUBLISH_PORT` |
+| Standalone Kong HTTP | 8800 | `KONG_PORT` |
+| Standalone Kong HTTPS | 8843 | `KONG_PORT_SSL` |
+| Supabase optional Kong HTTPS | 127.0.0.1:8844 | `KONG_HTTPS_PORT` |
 
 From the Pigsty root, run `bin/check-app` with Python 3, GNU Make, jq and the
 Docker Compose plugin. It renders each template with all profiles and checks
 Make targets, port overrides, Immich caches, JumpServer services, both
 Supabase gateways and the offline image list. It tests bundled defaults
-without launching containers or applying shell overrides. Run
-`docker compose config -q` in an installed app directory to validate local
-settings without printing secrets.
+without launching containers or applying shell overrides.
+
+Run `docker compose config -q` in an installed app directory to validate
+local settings without printing secrets.
 Check `docker compose ps` and exercise a real application request through the
 portal. A running container alone does not confirm successful migrations,
 working background jobs or access to object storage.

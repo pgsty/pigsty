@@ -7,11 +7,10 @@ the image tag. The default follows Mattermost's `latest` Team Edition image; the
 when an installation needs a controlled database-upgrade and rollback window.
 See the [official release notes](https://docs.mattermost.com/product-overview/mattermost-v12-changelog.html).
 
-An isolated amd64 test under emulation on 2026-12-25 upgraded 11.10.1 to
-12.2.1 using the same external PostgreSQL 19 database and persistent volumes.
-The local `mmctl` health check and `/api/v4/system/ping` passed on both
-versions. User creation, login and profile lookup passed on 12.2.1.
-Test custom plugins and Calls separately before upgrading.
+On 2026-12-25 an isolated amd64 test under emulation with PostgreSQL 19
+verified health checks, user creation, login and profile lookup on 12.2.1.
+Check custom plugin signatures and, where applicable, SAML settings against
+the [v12 upgrade notes](https://docs.mattermost.com/administration-guide/upgrade/important-upgrade-notes).
 
 The official Team Edition image is currently `linux/amd64` only. Use an x86-64
 host for production. ARM64 development hosts require separately configured

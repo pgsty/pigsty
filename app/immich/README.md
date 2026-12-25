@@ -88,29 +88,16 @@ REINDEX INDEX clip_index;
 Reindexing can take a long time on large libraries. Do not interrupt it unless
 you have verified that it is stuck.
 
-## Upgrading from v3
+## Immich v4
 
-On 2026-12-25 an isolated arm64 test upgraded v3.4.3 to v4.0.1 on the
-same external PostgreSQL 19 database with pgvector 0.8.7 and VectorChord
-1.5.0. The server and ML health checks passed with Valkey 9.1.5.
-Login, a test upload, byte-for-byte retrieval of the original file and
-thumbnail generation also passed after migration.
+Use `vchord` 0.4 or later and `vector` 0.7 or later, both below 2.0.
+The v4 server supports v3 and v4 mobile clients. For offline deployments,
+cache the `v2` ML models before disconnecting. Helmet is enabled by default.
+Check custom map and iframe policies in the [v4 guide](https://immich.app/blog/v4-migration).
 
-Read the [v4 migration guide](https://immich.app/blog/v4-migration) first.
-Back up PostgreSQL and the media library together. Check that both the
-available and installed versions of `vchord` are at least 0.4 and below 2,
-and `vector` at least 0.7 and below 2. Keep the Pigsty-managed database.
-The upstream database image replacement procedure only applies to its own
-PostgreSQL container.
-
-Set `IMMICH_VERSION=v4` for both images, update the Compose file, then run
-`make pull` and `make up`. Verify the server, ML, uploads, search and mobile
-clients. The server cache at `IMMICH_CACHE_LOCATION` (default
-`/data/immich/cache`) can be rebuilt. Keep it separate from media and the
-ML model cache. Restore the matching database and media backup for rollback.
-
-For deployments staying on v3, use [v3.4.3](https://github.com/immich-app/immich/releases/tag/v3.4.3)
-or a later v3 security patch. Refresh cached images and recreate both services.
+An arm64 test on 2026-12-25 used v4.0.1, PostgreSQL 19, pgvector 0.8.7,
+VectorChord 1.5.0 and Valkey 9.1.5. Login, upload, original file retrieval
+and thumbnail generation passed.
 
 ## Media Storage
 
@@ -122,7 +109,9 @@ Immich stores uploaded media and generated assets in the host path configured by
 ```
 
 PostgreSQL stores metadata and file paths. The media files are not stored in
-PostgreSQL and are not protected by pgBackRest.
+PostgreSQL and are not protected by pgBackRest. Keep the rebuildable server
+cache (`IMMICH_CACHE_LOCATION`, default `/data/immich/cache`) separate from
+the media library and ML model cache.
 
 Back up both layers:
 

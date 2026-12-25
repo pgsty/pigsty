@@ -77,29 +77,23 @@ make rebuild                       # stop, rebuild/migrate, then start
 make clean                         # remove the container, preserve files and PostgreSQL
 ```
 
-The defaults pin both `DISCOURSE_DOCKER_REF` (`5c4749e27c6ad64e848a115085ffa3810e9ca62e`) and
-`DISCOURSE_VERSION` (`8057f8828ca993c0b29a39bdffa778f3ee1a71fe`) to exact
-commits. The [2026.12 release branch](https://github.com/discourse/discourse/commit/8057f8828ca993c0b29a39bdffa778f3ee1a71fe)
-includes the December security fixes. The [Launcher](https://github.com/discourse/discourse_docker/commit/5c4749e27c6ad64e848a115085ffa3810e9ca62e)
-selects `discourse/base:2.0.20261218-2347` with Ruby 4.0.
-Upgrade the two refs in the inventory together, retain the old image and
-back up the database and shared files before rebuilding. Check migrations,
-Sidekiq, Redis persistence, the socket health probe and the required PostgreSQL
-major version before switching traffic.
-`make up` reuses the image when its local build receipt and resolved configuration
-match; `make rebuild` rebuilds the configured version.
+Keep `DISCOURSE_DOCKER_REF` and `DISCOURSE_VERSION` pinned together.
+The [Launcher](https://github.com/discourse/discourse_docker/commit/5c4749e27c6ad64e848a115085ffa3810e9ca62e)
+selects `discourse/base:2.0.20261218-2347` with Ruby 4.0 for the
+[2026.12 release](https://github.com/discourse/discourse/commit/8057f8828ca993c0b29a39bdffa778f3ee1a71fe).
+Back up PostgreSQL and shared files before rebuilding. Launcher replaces
+the local `local_discourse/discourse:latest` tag.
 
 The generated `launcher/containers/discourse.yml` is JSON, which is valid YAML,
 and has mode 0600. It uses Redis, Web, rate-limit and socket templates, with no
 PostgreSQL/SSL/Let's Encrypt templates. The application image is built locally;
 the experimental prebuilt `discourse/discourse` image is not used.
 
-Builds stop the old app **before** bootstrap, because bootstrap also starts
-Redis on the shared data directory. Never bootstrap another instance against
-an active `shared/redis_data`, start two copies of this app or use Launcher V2's
-automatic external-database rebuild with this embedded-Redis layout. A failed
-build leaves the old app stopped; inspect the error and resolve it before
-starting an image against a potentially migrated schema.
+`make up` reuses a successful build if its configuration and image ID match.
+Before bootstrap, the helper stops the app to protect shared Redis data
+and invalidates the build receipt. A failed build may have already migrated
+PostgreSQL. Check the logs and schema before retrying `make up`.
+`make start` and `make restart` require a matching successful build.
 
 Run the build on Linux with Docker, Compose v2.20+, Git and Python 3. The
 Launcher supports x86-64; upstream describes ARM64 support as experimental.
@@ -173,11 +167,6 @@ operation. Never copy live PGDATA as part of the application directory.
 
 ## Known baseline limitations
 
-- After a failed rebuild, the old `.build.json` can still allow `make up` or
-  `make start` to launch the previous image against a potentially migrated
-  database. Do not use those commands to recover from a failed bootstrap until
-  the schema/image state has been checked. Build receipt invalidation needs to
-  be fixed before relying on this workflow for production upgrades.
 - `files/discourse.sql` assumes both database and owner are named `discourse`.
   Keep these names, or adapt the SQL alongside the inventory and `.env`.
   Verify that the baseline succeeded: the database playbook currently ignores

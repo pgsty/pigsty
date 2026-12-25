@@ -151,9 +151,9 @@ credentials are configured, protect the mirror with authentication too, because
 those credentials can otherwise make private upstream images accessible to all mirror users.
 
 The UI health check covers both its page and the `/v2/` backend proxy. A working
-static page alone does not establish registry availability. The upstream
-The registry proxy also contacts its configured upstream during startup; even a populated
-cache is not an offline registry if its upstream is unavailable when restarted.
+static page alone does not establish registry availability. The registry proxy
+contacts its upstream during startup. Even a populated cache needs a reachable
+upstream when the registry restarts.
 
 ### Advanced Configuration
 
