@@ -32,7 +32,9 @@ BEGIN {
     if (gateway == "kong") {
         # Keep user-session JWTs intact, translate configured opaque API keys,
         # and otherwise retain legacy apikey passthrough.
-        auth = "$((headers.authorization ~= nil and headers.authorization:sub(1, 10) ~= 'Bearer sb_' and headers.authorization)"
+        # Only the scheme is case-insensitive. Capture the opaque key verbatim.
+        bearer = "(headers.authorization and headers.authorization:match('^[Bb][Ee][Aa][Rr][Ee][Rr]%s+(sb_.+)$'))"
+        auth = "$((headers.authorization and not " bearer " and headers.authorization)"
         if (ENVIRON["SUPABASE_SECRET_KEY"] != "" && ENVIRON["SUPABASE_PUBLISHABLE_KEY"] != "") {
             secret = quote_string(ENVIRON["SUPABASE_SECRET_KEY"], "lua")
             publishable = quote_string(ENVIRON["SUPABASE_PUBLISHABLE_KEY"], "lua")
@@ -44,8 +46,8 @@ BEGIN {
             # Functions: emit the internal JWT as a raw sb-api-key header from
             # an apikey header or Bearer sb_ key; nil is stripped by the route.
             functions = "$((headers.apikey == " secret " and " service_jwt ") or (headers.apikey == " publishable " and " anon_jwt ")"
-            functions = functions " or (headers.authorization == " quote_string("Bearer " ENVIRON["SUPABASE_SECRET_KEY"], "lua") " and " service_jwt ")"
-            functions = functions " or (headers.authorization == " quote_string("Bearer " ENVIRON["SUPABASE_PUBLISHABLE_KEY"], "lua") " and " anon_jwt ") or nil)"
+            functions = functions " or (" bearer " == " secret " and " service_jwt ")"
+            functions = functions " or (" bearer " == " publishable " and " anon_jwt ") or nil)"
         } else {
             websocket = "$(query_params.apikey)"
             functions = "$(nil)"
