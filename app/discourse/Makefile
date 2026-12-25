@@ -24,7 +24,7 @@ down clean:
 	$(COMPOSE) down
 	@echo "container removed; /data/app/discourse and PostgreSQL data preserved"
 restart:
-	$(COMPOSE) restart
+	$(MANAGE) restart
 log logs:
 	$(COMPOSE) logs -f
 info ps:

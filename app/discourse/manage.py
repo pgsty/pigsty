@@ -97,8 +97,8 @@ def built(app, data):
     if not receipt.exists():
         return False
     state = json.loads(receipt.read_text())
-    return (state.get('config') == fingerprint(app)
-            and state.get('image') == current_image_id(app['image']))
+    return (state.get('config') == fingerprint(app) and bool(state.get('image'))
+            and state['image'] == current_image_id(app['image']))
 
 
 def checkout(data, ref):
@@ -140,6 +140,10 @@ def build(app, data, ref, version, memory):
     status = capture(['docker', 'ps', '--filter', 'name=^/discourse$', '--format', '{{.Names}}'])
     if status:
         raise ValueError('discourse is still running; stop it before bootstrap to protect Redis data')
+    # Bootstrap may migrate PostgreSQL before it produces a usable image.
+    receipt = data / '.build.json'
+    if receipt.exists():
+        receipt.unlink()
     print('Building Discourse with the classic Launcher; existing data is retained.', flush=True)
     process = subprocess.Popen([str(repo / 'launcher'), 'bootstrap', 'discourse'], cwd=repo,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -182,8 +186,8 @@ def save(app):
 
 def main():
     action = sys.argv[1] if len(sys.argv) == 2 else ''
-    if action not in ['config', 'view', 'build', 'up', 'rebuild', 'start', 'save']:
-        raise ValueError('usage: manage.py config|view|build|up|rebuild|start|save')
+    if action not in ['config', 'view', 'build', 'up', 'rebuild', 'start', 'restart', 'save']:
+        raise ValueError('usage: manage.py config|view|build|up|rebuild|start|restart|save')
     app, data, ref, version, memory = resolve()
     if action == 'view':
         scheme = 'https' if app['environment']['DISCOURSE_FORCE_HTTPS'] == 'true' else 'http'
@@ -201,12 +205,14 @@ def main():
     with (data / '.build.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if action == 'save':
-            save(app)
-        elif action in ['build', 'rebuild'] or (action == 'up' and not built(app, data)):
+            return save(app)
+        if action in ['build', 'rebuild'] or (action == 'up' and not built(app, data)):
             build(app, data, ref, version, memory)
-        elif action == 'start' and not built(app, data):
-            raise ValueError('configuration/image differs from the build; run make up or make rebuild')
-        if action in ['up', 'rebuild', 'start']:
+        elif action in ['start', 'restart'] and not built(app, data):
+            raise ValueError('no matching build receipt; check the database and build logs before rebuilding')
+        if action == 'restart':
+            subprocess.run(COMPOSE + ['stop', 'discourse'], check=True)
+        if action != 'build':
             subprocess.run(COMPOSE + ['up', '-d', '--wait', '--wait-timeout', '300', 'discourse'], check=True)
 
 
