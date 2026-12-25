@@ -104,7 +104,7 @@ cache (via cache.yml)          # 3-play workflow: dir -> package -> info
 
 | Variable    | Default        | Description                              |
 |-------------|----------------|------------------------------------------|
-| `version`   | `v4.7.0`       | Pigsty version string                    |
+| `version`   | `v4.7.1`       | Pigsty version string                    |
 | `repo_home` | `/www`         | Repository base directory (symlink)      |
 | `repo_name` | `pigsty`       | Repository name                          |
 
@@ -114,7 +114,7 @@ The `cache_pkg_name` supports these placeholders:
 
 | Placeholder  | Example     | Description                |
 |--------------|-------------|----------------------------|
-| `${version}` | `v4.7.0`    | Pigsty version             |
+| `${version}` | `v4.7.1`    | Pigsty version             |
 | `${os}`      | `el9`, `u26`, `d12` | OS code from node_id |
 | `${arch}`    | `x86_64`, `aarch64` | CPU architecture     |
 
@@ -143,13 +143,13 @@ on the download mirrors still uses MD5 for PIG compatibility.
 If the bundles include source, compare each embedded archive with the final
 source **before** generating the manifests. A matching outer checksum alone
 cannot detect an earlier build packaged under the same filename. Run this in
-the v4.7.0 output directory on Linux.
+the v4.7.1 output directory on Linux.
 
 ```bash
 (
   set -eo pipefail
-  for pkg in pigsty-pkg-v4.7.0.*.tgz; do
-    tar -xOzf "$pkg" pigsty/pigsty-v4.7.0.tgz | cmp - pigsty-v4.7.0.tgz
+  for pkg in pigsty-pkg-v4.7.1.*.tgz; do
+    tar -xOzf "$pkg" pigsty/pigsty-v4.7.1.tgz | cmp - pigsty-v4.7.1.tgz
   done
 )
 ```
@@ -158,20 +158,20 @@ the v4.7.0 output directory on Linux.
 
 | Platform     | Output Filename                                 |
 |--------------|-------------------------------------------------|
-| EL9 x86_64   | `dist/v4.7.0/pigsty-pkg-v4.7.0.el9.x86_64.tgz`  |
-| EL10 aarch64 | `dist/v4.7.0/pigsty-pkg-v4.7.0.el10.aarch64.tgz` |
-| Ubuntu 22.04 | `dist/v4.7.0/pigsty-pkg-v4.7.0.u22.x86_64.tgz`  |
-| Ubuntu 24.04 | `dist/v4.7.0/pigsty-pkg-v4.7.0.u24.x86_64.tgz`  |
-| Ubuntu 26.04 | `dist/v4.7.0/pigsty-pkg-v4.7.0.u26.x86_64.tgz`  |
-| Debian 12    | `dist/v4.7.0/pigsty-pkg-v4.7.0.d12.x86_64.tgz`  |
-| Debian 13    | `dist/v4.7.0/pigsty-pkg-v4.7.0.d13.aarch64.tgz` |
+| EL9 x86_64   | `dist/v4.7.1/pigsty-pkg-v4.7.1.el9.x86_64.tgz`  |
+| EL10 aarch64 | `dist/v4.7.1/pigsty-pkg-v4.7.1.el10.aarch64.tgz` |
+| Ubuntu 22.04 | `dist/v4.7.1/pigsty-pkg-v4.7.1.u22.x86_64.tgz`  |
+| Ubuntu 24.04 | `dist/v4.7.1/pigsty-pkg-v4.7.1.u24.x86_64.tgz`  |
+| Ubuntu 26.04 | `dist/v4.7.1/pigsty-pkg-v4.7.1.u26.x86_64.tgz`  |
+| Debian 12    | `dist/v4.7.1/pigsty-pkg-v4.7.1.d12.x86_64.tgz`  |
+| Debian 13    | `dist/v4.7.1/pigsty-pkg-v4.7.1.d13.aarch64.tgz` |
 
 ### Tarball Contents
 
 ```text
 pigsty/                        # repo_name directory
 ├── *.rpm or *.deb             # Package files
-├── pigsty-v4.7.0.tgz          # Pigsty source release artifact, when available
+├── pigsty-v4.7.1.tgz          # Pigsty source release artifact, when available
 ├── repodata/                  # YUM metadata (RPM only)
 │   ├── repomd.xml
 │   └── *-primary.xml.gz       # Plus filelists/other metadata
@@ -194,7 +194,7 @@ To include the source artifact, stage it before creating the cache:
 
 ```bash
 # Create this only when the current checkout is intentionally the release input
-bin/release v4.7.0
+bin/release v4.7.1
 
 ./cache.yml -l infra
 ```
@@ -245,7 +245,7 @@ module streams opt in with `module_hotfixes` in their repository definition.
 ```bash
 # Extract to /www (repo_home) on target node
 # /www is typically symlinked to /data/nginx
-tar -xzf pigsty-pkg-v4.7.0.el9.x86_64.tgz -C /www
+tar -xzf pigsty-pkg-v4.7.1.el9.x86_64.tgz -C /www
 
 # Verify extraction
 ls -la /www/pigsty/
@@ -255,7 +255,7 @@ ls -la /www/pigsty/
 
 ```bash
 # Use offline package during bootstrap
-./bootstrap -p /path/to/pigsty-pkg-v4.7.0.el9.x86_64.tgz
+./bootstrap -p /path/to/pigsty-pkg-v4.7.1.el9.x86_64.tgz
 
 # or if you already put it at /var/tmp/pkg.tgz
 ./bootstrap   # /var/tmp/pkg.tgz is used by default
@@ -301,7 +301,7 @@ ls -la /www/pigsty/
 ./cache.yml -l infra -t cache_info --skip-tags always
 
 # Specify the archive version explicitly
-./cache.yml -l infra -e version=v4.7.0
+./cache.yml -l infra -e version=v4.7.1
 
 # Cache multiple repos
 ./cache.yml -l infra -e cache_repo=pigsty,minio

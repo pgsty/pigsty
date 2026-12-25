@@ -8,7 +8,7 @@
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
 # pigsty version string
-VERSION?=v4.7.0
+VERSION?=v4.7.1
 
 # detect architecture
 ARCH?=x86_64

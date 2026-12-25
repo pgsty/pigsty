@@ -153,7 +153,7 @@ export GRAFANA_USERNAME='admin'                # Username
 export GRAFANA_PASSWORD='pigsty'               # Password
 
 # Optional Pigsty release override for init, load, or render
-# export PIGSTY_VERSION=v4.7.0
+# export PIGSTY_VERSION=v4.7.1
 ```
 
 ### Commands
