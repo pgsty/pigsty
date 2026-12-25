@@ -36,9 +36,8 @@ edit:
 	vi .env
 
 pull:
-	docker compose pull
-	docker pull envoyproxy/envoy:v1.39.6
-	docker pull kong/kong:3.9.5
+	docker compose -f docker-compose.yml pull
+	docker compose -f docker-compose.yml -f docker-compose.kong.yml pull api-gw
 
 dump: save
 save:
