@@ -10,7 +10,9 @@
 
 ## Quick Start
 
-Create pre-configured environment with `make` shortcuts:
+Run these shortcuts from `vagrant/` for Ubuntu 24.04. In the [repository root](../Makefile), `make meta`, `make full`, and `make simu` default to Rocky Linux 9.
+
+> **Warning** These targets destroy the current Vagrant machines before creating new ones.
 
 ```bash
 make meta       # 1-node Ubuntu 24.04 devbox for quick start, dev, test & playground
@@ -156,7 +158,7 @@ u24  -> cloud-image/ubuntu-24.04
 u26  -> cloud-image/ubuntu-26.04
 ```
 
-The generator pins each `cloud-image/*` box to a published version for reproducible environments. On 2026-11-12, all 20 pins in `config` matched the latest active versions returned by the [Vagrant Cloud metadata API](https://vagrantcloud.com/api/v2/vagrant/cloud-image/ubuntu-24.04). All 13 `cloud-image/*` pins include both amd64 and arm64 builds for VirtualBox and libvirt. This check verifies published metadata; it does not test VM boot or provisioning. Current pins are:
+The generator pins each box version for reproducible environments. On 2026-12-26, all 20 pins in [`config`](config) matched the latest active versions in the [Vagrant Cloud metadata API](https://vagrantcloud.com/api/v2/vagrant/cloud-image/ubuntu-24.04). All 13 `cloud-image/*` boxes list amd64 and arm64 builds for both VirtualBox and libvirt. This check covers published metadata only.
 
 | Alias  | Vagrant box                | Version           |
 |--------|----------------------------|-------------------|
@@ -169,7 +171,9 @@ The generator pins each `cloud-image/*` box to a published version for reproduci
 | `u24`  | `cloud-image/ubuntu-24.04` | `20260926.0.0`    |
 | `u26`  | `cloud-image/ubuntu-26.04` | `20260927.0.0`    |
 
-Before deploying Pigsty on an EL9 or EL10 box, run `sudo dnf upgrade --refresh` inside the guest, reboot, and check `/etc/os-release` for 9.9 or 10.3 respectively.
+The pinned Rocky Linux and AlmaLinux boxes use 9.8 for EL9 and 10.2 for EL10. Before deploying Pigsty, run `sudo dnf upgrade --refresh` inside the guest, reboot, and check `/etc/os-release` for 9.9 or 10.3 respectively.
+
+The `d13` box predates [Debian 13.8](https://www.debian.org/News/2026/20261121). Run `sudo apt-get update && sudo apt-get upgrade` inside the guest and check `/etc/debian_version` before deployment.
 
 AlmaLinux and legacy shortcuts are pinned by the same generator:
 

@@ -148,7 +148,7 @@ Most templates support these variables:
 | `region`       | Cloud region/location                                     | Varies  |
 | `zone`         | Availability zone / subnet zone (provider-specific)       | Varies  |
 
-On 2026-12-09, the Aliyun selectors matched the following public ECS images in `cn-shanghai`. Each build number is the date suffix of the image ID. [ECS DescribeImages](https://help.aliyun.com/zh/ecs/developer-reference/api-ecs-2014-05-26-describeimages)
+On 2026-12-26, the Aliyun selectors matched the following public ECS images in `cn-shanghai`. Each build number is the date suffix of the image ID. [ECS DescribeImages](https://help.aliyun.com/zh/ecs/developer-reference/api-ecs-2014-05-26-describeimages)
 
 | Code   | OS in Shanghai                 | amd64 build | arm64 build |
 |--------|--------------------------------|-------------|-------------|
@@ -161,11 +161,11 @@ On 2026-12-09, the Aliyun selectors matched the following public ECS images in `
 | `u24`  | Ubuntu 24.04 LTS               | `20261123`  | `20261123`  |
 | `u26`  | Ubuntu 26.04 LTS               | `20261126`  | `20261123`  |
 | `an8`  | Anolis OS 8.10 RHCK            | `20260522`  | `20260522`  |
-| `al3`  | Alibaba Cloud Linux 3.2104 LTS | `20261119`  | `20261119`  |
+| `al3`  | Alibaba Cloud Linux 3.2104 LTS | `20261206`  | `20261206`  |
 
 ECS filters public images by the selected instance type. For Debian, the templates select the highest point release for the requested major and architecture, then the newest standard 20 GB `alibase` build for that point release. Rocky selectors pin the minor release, and Ubuntu selectors follow each LTS series. [Rocky Linux images](https://help.aliyun.com/zh/ecs/rocky-linux) · [Debian images](https://help.aliyun.com/zh/ecs/debian) · [Ubuntu images](https://help.aliyun.com/zh/ecs/ubuntu-image) · [Anolis OS images](https://help.aliyun.com/zh/ecs/anolis-os)
 
-Alibaba Cloud Linux 3.14 shipped on 2026-11-19 with build `20261105`. In Shanghai, `al3` selects the newer standard 20 GB `alibase` build `20261119` on both architectures. ECS reports its image version as `v2026.11.23`. [Alibaba Cloud Linux 3 release notes](https://help.aliyun.com/zh/alinux/product-overview/release-notes-for-alibaba-cloud-linux)
+In Shanghai, `al3` selects the standard 20 GB `alibase` build `20261206` on both architectures. Alibaba Cloud released this build as Alibaba Cloud Linux 3.14.2 on 2026-12-14. [Alibaba Cloud Linux 3 release notes](https://help.aliyun.com/zh/alinux/product-overview/release-notes-for-alibaba-cloud-linux)
 
 Other cloud templates select Debian images as follows.
 
@@ -181,7 +181,7 @@ Other cloud templates select Debian images as follows.
 
 The Tencent Cloud public catalog lists Debian 12.11 and 13.5 for 64-bit x86. Its Debian ARM64 entry is 11.5. The catalog does not confirm Debian 12 or 13 for the SR1 instance in Guangzhou. When the region offers no compatible point release, the Tencent template reports the requested release, architecture, instance type and region during planning. This check requires OpenTofu or Terraform 1.2+. [CVM public image catalog](https://cloud.tencent.com/document/product/213/93093) · [CVM image fields](https://cloud.tencent.com/document/api/213/15753)
 
-As of 2026-12-09, Debian lists AWS AMI builds `20261130-2678` for Debian 12 and `20261208-2686` for Debian 13 in `us-west-2`, each on amd64 and arm64. [Debian 12 AMIs](https://wiki.debian.org/Cloud/AmazonEC2Image/Bookworm) · [Debian 13 AMIs](https://wiki.debian.org/Cloud/AmazonEC2Image/Trixie)
+On 2026-12-26, Debian listed AWS AMI build `20261217-2695` for both Debian 12 and Debian 13 in `us-west-2` on amd64 and arm64. [Debian 12 AMIs](https://wiki.debian.org/Cloud/AmazonEC2Image/Bookworm) · [Debian 13 AMIs](https://wiki.debian.org/Cloud/AmazonEC2Image/Trixie)
 
 Linode reports an update on 2026-11-23 for both `linode/debian12` and `linode/debian13`. Vultr lists OS ID `2136` for Debian 12 and `2625` for Debian 13 under the labels used by the template. [Linode Debian 12](https://api.linode.com/v4/images/linode/debian12) · [Linode Debian 13](https://api.linode.com/v4/images/linode/debian13) · [Vultr OS catalog](https://api.vultr.com/v2/os)
 
