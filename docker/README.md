@@ -25,16 +25,15 @@ If the matching tag is available on [Docker Hub](https://hub.docker.com/r/pgsty/
 
 ## Image
 
-The local `linux/arm64` build is about **1.5 GB** (`docker image inspect pgsty/pigsty:v4.7.1` reports `Size` in bytes). It includes Debian 13.8, systemd, SSH, PIG 1.13.0, and Ansible. Docker Hub lists compressed pull sizes by tag and architecture.
+The local `linux/arm64` build is about **1.5 GB** (`docker image inspect pgsty/pigsty:v4.7.1` reports `Size` in bytes). It includes Debian 13.8, systemd, SSH, PIG 1.15.0, and Ansible. Docker Hub lists compressed pull sizes by tag and architecture.
 
 - Supports **amd64** (x86_64) and **arm64** (Apple Silicon, AWS Graviton)
 - The build uses the Pigsty version as its image tag (`v4.7.1`). The release workflow can also publish `latest`.
 - Configuration pre-generated with docker template
 - Ready to deploy with `./deploy.yml`
 
-The Debian 13.8 base is pinned to the multi-platform index of the
-[`trixie-20261123` build](https://hub.docker.com/layers/library/debian/trixie-20261123/images/sha256-1c2fd3096624441883bc13fd646c376664b3ee8a990fde0f6246e567349512e9),
-checked on 2026-12-07. `make test` uses the same base image as the Dockerfile.
+The Dockerfile pins Debian 13.8 to the [multi-platform index for `trixie-20261218`](https://github.com/docker-library/repo-info/blob/353994f3bf69c63654c1542efa470d912fa2ade0/repos/debian/remote/trixie-20261218.md).
+It includes both `linux/amd64` and `linux/arm64`. `make test` reads the same image reference from the Dockerfile.
 
 The image contains the deployment tools and Pigsty source. New builds default to PostgreSQL 19. For an existing volume, [pin the installed major](../conf/README.md#existing-clusters) before deploying.
 
@@ -97,7 +96,7 @@ tree, including local edits, into the ignored `pigsty.tgz` build input. Add new
 source files to Git before building. The Docker context includes only this
 archive and the Dockerfile; local runtime data and PKI files are excluded.
 
-The default versions are `VERSION=v4.7.1` and `PIG_VERSION=1.13.0`. The build
+The default versions are `VERSION=v4.7.1` and `PIG_VERSION=1.15.0`. The build
 downloads the selected PIG release's Debian package for the target architecture
 and verifies it against the release's SHA-256 manifest. `VERSION`
 must match the source checkout (a prerelease suffix is allowed), while `TAG`
@@ -107,8 +106,8 @@ can name a development image independently:
 make build TAG=dev
 ```
 
-To include [PIG 1.14.1](https://pig.pgsty.com/release/pig-1.14.1/) in a local image, run
-`make build TAG=dev PIG_VERSION=1.14.1`. The build uses the standalone DEB for the selected architecture.
+To include [PIG 1.15.0](https://github.com/pgsty/pig/releases/tag/v1.15.0) in a local image, run
+`make build TAG=dev PIG_VERSION=1.15.0`. The build uses the standalone DEB for the selected architecture.
 
 Pull request CI uses the same source packaging step, so it can build a candidate
 before its release tarball is published. For a direct Docker build, run

@@ -2,7 +2,7 @@
 # File      :   Makefile
 # Desc      :   Pigsty Docker Image Build & Run
 # Ctime     :   2025-01-27
-# Mtime     :   2026-11-12
+# Mtime     :   2026-12-26
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license
 # Copyright :   2018-2026  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
@@ -44,7 +44,7 @@ endif
 # Configuration Variables
 #--------------------------------------------------------------#
 VERSION      ?= v4.7.1
-PIG_VERSION  ?= 1.13.0
+PIG_VERSION  ?= $(shell sed -n 's/^ARG PIG_VERSION=//p' Dockerfile)
 REGISTRY     ?= pgsty
 NAME         ?= pigsty
 

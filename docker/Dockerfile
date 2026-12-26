@@ -2,14 +2,14 @@
 # File      :   Dockerfile
 # Desc      :   Pigsty Docker Image based on Debian 13 (Trixie)
 # Ctime     :   2025-01-27
-# Mtime     :   2026-12-07
+# Mtime     :   2026-12-26
 # License   :   Apache-2.0 @ https://pigsty.io/docs/about/license
 # Copyright :   2018-2025  Ruohang Feng / Vonng (rh@vonng.com)
 #==============================================================#
-FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+FROM debian:13.8@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
 
 ARG VERSION=4.7.1
-ARG PIG_VERSION=1.13.0
+ARG PIG_VERSION=1.15.0
 
 LABEL maintainer="Ruohang Feng <rh@vonng.com>"
 LABEL org.opencontainers.image.title="Pigsty"
@@ -115,10 +115,13 @@ RUN echo "deb [trusted=yes] https://repo.pigsty.cc/apt/infra/ generic main" \
 ADD pigsty.tgz /root/
 WORKDIR /root/pigsty
 
-# Check the source version, install Ansible, and generate the container inventory.
+# Check the source version and install Ansible.
 RUN test "$(sed -n 's/^PIGSTY_VERSION=//p' bootstrap)" = "${PIGSTY_VERSION%%-*}" \
-    && pig sty boot \
-    && pig sty conf -c docker --ip 127.0.0.1
+    && pig sty boot
+
+# Write a new file to avoid the overwrite prompt for the sample inventory.
+RUN pig sty conf -c docker --ip 127.0.0.1 -O pigsty.docker.yml \
+    && mv pigsty.docker.yml pigsty.yml
 
 RUN mkdir -p /data
 VOLUME ["/data"]
