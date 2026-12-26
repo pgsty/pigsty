@@ -5,9 +5,9 @@
 [![Version: v4.7.1](https://img.shields.io/badge/version-v4.7.1-slategray?style=flat&logo=cilium&logoColor=white)](https://github.com/pgsty/pigsty/releases)
 [![License: Apache-2.0](https://img.shields.io/github/license/pgsty/pigsty?logo=opensourceinitiative&logoColor=green&color=slategray)](https://pigsty.io/docs/about/license/)
 [![GitHub Stars](https://img.shields.io/github/stars/pgsty/pigsty?style=flat&logo=github&logoColor=black&color=slategray)](https://star-history.com/#pgsty/pigsty&Date)
-[![Extensions: 637](https://img.shields.io/badge/extensions-637-%233E668F?style=flat&logo=postgresql&logoColor=white&labelColor=3E668F)](https://pgext.cloud/?scope=packaged)
+[![Extensions: 638](https://img.shields.io/badge/extensions-638-%233E668F?style=flat&logo=postgresql&logoColor=white&labelColor=3E668F)](https://pgext.cloud/?scope=packaged)
 
-Enterprise-Grade Open-Source **PostgreSQL** Distribution with HA, PITR, IaC, Monitor, and 637 PG extensions.
+Enterprise-Grade Open-Source **PostgreSQL** Distribution with HA, PITR, IaC, Monitor, and 638 PG extensions.
 
 > "**P**ostgreSQL **I**n **G**reat **STY**le": **P**ostgres, **I**nfras, **G**raphics, **S**ervice, **T**oolbox, it's all **Y**ours.
 
@@ -24,7 +24,7 @@ curl -fsSL https://repo.pigsty.io/get | bash -s v4.7.1
 
 ## Features
 
-- **Extensible**:   **637** [**PG Extensions**](https://pgext.cloud/?scope=packaged) & **13** [**PG Kernels**](https://pigsty.io/docs/pgsql/kernel) available, Packed for [**16 Linux Platforms**](https://pigsty.io/docs/ref/linux), Battery-Included.
+- **Extensible**:   **638** [**PG Extensions**](https://pgext.cloud/?scope=packaged) & **13** [**PG Kernels**](https://pigsty.io/docs/pgsql/kernel) available, Packed for [**16 Linux Platforms**](https://pigsty.io/docs/ref/linux), Battery-Included.
 - **Reliable**:     Self-healing [**HA**](https://pigsty.io/docs/concept/ha) clusters with pre-configured [**PITR**](https://pigsty.io/docs/pgsql/backup) and built-in [**ACL**](https://pigsty.io/docs/pgsql/config/acl), [**CA & SSL**](https://pigsty.io/docs/infra/admin/cert) secure best practice.
 - **Observable**:   SOTA monitoring for [**PG**](https://pigsty.io/docs/pgsql/monitor/) / [**Infra**](https://pigsty.io/docs/infra) / [**Node**](https://pigsty.io/docs/node) based on the **Victoria** & **Grafana** stack: [**Demo**](https://demo.pigsty.io) & [**Gallery**](https://github.com/pgsty/pigsty/wiki/Gallery).
 - **Scalable**:     Auto-routed & pooled customizable database [**Services**](https://pigsty.io/docs/pgsql/service) [**Access**](https://pigsty.io/docs/pgsql/service#access-service) with **haproxy**, **pgbouncer**, and **VIP**.
@@ -54,7 +54,7 @@ You can even use many exotic [**PG Kernel Forks**](https://pigsty.io/docs/pgsql/
 
 |                            Kernel                            |           Key Feature           | Description                                      |
 |:------------------------------------------------------------:|:-------------------------------:|:-------------------------------------------------|
-|  [PostgreSQL](https://pigsty.io/docs/pgsql/kernel/postgres)  |      **Battery-Included**       | Original PostgreSQL with 637 extensions         |
+|  [PostgreSQL](https://pigsty.io/docs/pgsql/kernel/postgres)  |      **Battery-Included**       | Original PostgreSQL with 638 extensions         |
 |       [Supabase](https://pigsty.io/docs/app/supabase)        |    **Backend as a Service**     | BaaS over PostgreSQL, Firebase alternative       |
 |      [Citus](https://pigsty.io/docs/pgsql/kernel/citus)      |     **Horizontal Scaling**      | Distributive PostgreSQL via a native extension   |
 | [Mimus](https://pigsty.io/docs/pgsql/kernel/mimus/)       |  **Multi-protocol PostgreSQL**  | PG19 with TDE/MySQL/MSSQL/MONGO Compatibility    |
@@ -69,7 +69,7 @@ You can even use many exotic [**PG Kernel Forks**](https://pigsty.io/docs/pgsql/
 |     [pgEdge](https://pigsty.io/docs/pgsql/kernel/pgedge)     |  **Multi-Master Distributive**  | Geo-Distributive multi-writer Postgres           |
 | [Cloudberry](https://pigsty.io/docs/pgsql/kernel/cloudberry) |     **MPP Data Warehouse**      | Greenplum 7 Apache OSS Fork                      |
 
-The [**637 packaged PostgreSQL extensions**](https://pgext.cloud/?scope=packaged) span multiple PostgreSQL versions and Linux distributions. Check the [package matrix](https://pgext.cloud/matrix) for availability on your target platform.
+The [**638 packaged PostgreSQL extensions**](https://pgext.cloud/?scope=packaged) span multiple PostgreSQL versions and Linux distributions. Check the [package matrix](https://pgext.cloud/matrix) for availability on your target platform.
 
 [![ecosystem](https://github.com/user-attachments/assets/c952441e-5ff7-4acb-aace-dd3021d28622)](https://pgext.cloud/)
 

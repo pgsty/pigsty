@@ -88,7 +88,7 @@ These are 1-node config template, which can be used to install pigsty on a singl
 * [fork/pgsql.yml](fork/pgsql.yml) : PostgreSQL with TimescaleDB and PostGIS (15–19)
 * [fork/mssql.yml](fork/mssql.yml) : Babelfish with SQL Server wire compatibility (PG 18 by default, also supports PG 17)
 * [fork/polar.yml](fork/polar.yml) : PolarDB PG kernel for Aurora / RAC flavor postgres (17)
-* [fork/ivory.yml](fork/ivory.yml) : IvorySQL 6.0 (PG 19) with Oracle SQL and PL/SQL compatibility. Use `-v 18` for IvorySQL 5.6.
+* [fork/ivory.yml](fork/ivory.yml) : IvorySQL 6.0 (PG 19) with Oracle SQL and PL/SQL compatibility. Use `-v 18` for IvorySQL 5.7.
 * [fork/halo.yml](fork/halo.yml) : OpenHalo Kernel for MySQL Compatibility (`pg_mode: mysql`, PG 19)
 * [fork/pgtde.yml](fork/pgtde.yml) : Percona PostgreSQL Server with [optional OpenBao and TDE](fork/tde.md) (PG 19 by default, also supports PG 18)
 * [fork/oriole.yml](fork/oriole.yml) : OrioleDB Kernel for OLTP Enhancement (16/17/18)
