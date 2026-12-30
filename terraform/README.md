@@ -318,6 +318,8 @@ All security groups/firewalls are configured to allow all traffic from anywhere 
 3. Enable cloud provider's security features (WAF, DDoS protection, etc.)
 4. Review Pigsty's [security documentation](https://pigsty.io/docs/deploy/security/)
 
+Apply the SSH restrictions during provisioning. In [a first-boot measurement on fresh Ubuntu VPSs with password login enabled](https://nocthost.com/blog/new-vps-attacked-first-hour), the first failed root login arrived about four to eight minutes after boot.
+
 
 
 ## Troubleshooting
